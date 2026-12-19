@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.3.0"; // 拡張機能と共通の表示用の関数（lib.js）
+  const APP_VERSION = "0.4.0"; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -285,6 +285,67 @@
     return b;
   }
 
+  // 授業を押したときの詳しい表示（下から出る）
+  function openSheet(c, d, p) {
+    const back = el("div", "sheet-back");
+    const sh = el("div", "sheet");
+    sh.setAttribute("role", "dialog");
+    sh.setAttribute("aria-modal", "true");
+    sh.setAttribute("aria-label", c.name);
+    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    document.addEventListener("keydown", onKey);
+
+    sh.append(el("div", "grip"));
+    const pt = periods[p - 1] || [];
+    sh.append(el("div", "sheet-when", `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
+    sh.append(el("h2", "sheet-title", c.name));
+    if (c.cat) sh.append(el("p", "muted", c.cat));
+
+    // 出席（いちばん押しやすく）
+    const a = att[c.id];
+    if (a && a.url) {
+      const b = el("a", "big-btn", "出席する");
+      b.href = a.url; b.target = "_blank"; b.rel = "noopener";
+      sh.append(b);
+    } else {
+      sh.append(el("p", "note", a ? "この授業のMoodleには、出席用の活動が見つかりませんでした。" : "出席用の活動を探しています…"));
+    }
+
+    // この授業の課題
+    const now = Date.now() / 1000;
+    const list = live().filter((e) => e.course && e.course.id === c.id);
+    const sec = el("div", "sec");
+    sec.append(el("h2", "", "この授業の課題"), el("span", "count", list.length + "件"));
+    sh.append(sec);
+    if (list.length) {
+      const ul = el("div", "list");
+      list.forEach((e) => {
+        const left = e.due - now;
+        const row = el("div", "item u-" + K.urgency(left));
+        const x = el("a");
+        x.href = e.url; x.target = "_blank"; x.rel = "noopener";
+        x.append(el("span", "t", e.title), el("span", "c", K.fmtDue(e.due) + " まで"));
+        const w = el("span", "when");
+        w.append(el("small", "", K.leftText(left).replace("あと", "")));
+        row.append(x, w);
+        ul.append(row);
+      });
+      sh.append(ul);
+    } else sh.append(el("p", "note", "今出せる課題はありません。"));
+
+    const open = el("a", "sub-btn", "Moodleで授業ページを開く");
+    open.href = c.url; open.target = "_blank"; open.rel = "noopener";
+    const cl = el("button", "plain", "閉じる");
+    cl.type = "button";
+    cl.addEventListener("click", close);
+    sh.append(open, cl);
+    back.append(sh);
+    document.body.append(back);
+    cl.focus();
+  }
+
   function renderTT() {
     let box = $("tabTT");
     if (!data) return;
@@ -310,8 +371,9 @@
         const row = el("div", "item" + (p === pNow ? " now" : ""));
         const time = el("span", "time");
         time.append(el("b", "", pt[0] || ""), p + "限");
-        const a = el("a");
-        a.href = c.url; a.target = "_blank"; a.rel = "noopener";
+        const a = el("button", "row-btn");
+        a.type = "button";
+        a.addEventListener("click", () => openSheet(c, today - 1, p));
         const t = el("span", "t", c.name);
         if (p === pNow) t.append(el("span", "pill-now", "いま"));
         const sub = el("span", "c");
@@ -323,6 +385,7 @@
           at.href = att[c.id].url; at.target = "_blank"; at.rel = "noopener";
           row.append(at);
         }
+        row.append(el("span", "chev", "›"));
         list.append(row);
       });
       box.append(sec, list);
@@ -386,20 +449,14 @@
         const td = el("td", d + 1 === today && p === pNow ? "now" : "");
         const c = cell[d + "-" + p];
         if (c) {
-          const inner = editing ? el("button", "cls") : el("a", "cls");
-          if (editing) {
-            inner.type = "button";
-            inner.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); renderTT(); });
-          } else { inner.href = c.url; inner.target = "_blank"; inner.rel = "noopener"; }
+          const inner = el("button", "cls");
+          inner.type = "button";
+          if (editing) inner.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); renderTT(); });
+          else inner.addEventListener("click", () => openSheet(c, d, p));
           inner.append(el("span", "", K.shortName(c.name)));
           const foot = el("span", "foot");
           if (tasks[c.id]) foot.append(el("span", "badge", "課題" + tasks[c.id]));
-          if (!editing && att[c.id] && att[c.id].url) {
-            const a = el("a", "att", "出席");
-            a.href = att[c.id].url; a.target = "_blank"; a.rel = "noopener";
-            a.addEventListener("click", (e) => e.stopPropagation());
-            foot.append(a);
-          }
+          if (!editing && att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);
           td.append(inner);
         } else if (editing && picked) {
