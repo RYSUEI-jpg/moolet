@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.5"
+  const APP_VERSION = "0.9.6"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -1087,7 +1087,19 @@
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
   });
 
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) {
+    // 新しい版の部品に入れ替わったら、画面も読み直して古い画面を残さない（はじめて入れたときは読み直さない）
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloaded) return;
+      reloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      // アプリに戻ってきたときにも新しい版を確かめる
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
 
   // はじめの確認
   $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });
