@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=0.6.0">
+<link rel="stylesheet" href="style.css?v=0.7.0">
 </head>
 <body>
 <header class="top">
@@ -29,11 +29,31 @@
   </div>
 </header>
 
+<!-- はじめに（利用の前の確認） -->
+<main id="viewTerms" hidden>
+  <section class="card" style="margin-top:8px">
+    <h2>はじめに確認してください</h2>
+    <p class="muted">Mooletを使う前に、次の内容を読んでください。</p>
+    <ol class="terms">
+      <li><b>個人制作の非公式アプリです。</b>大学・Moodle社とは関係ありません。大学の公式な連絡はMoodleや大学のサイトで確認してください。</li>
+      <li><b>パスワードは大学のMoodleにだけ送ります。</b>このスマホから大学のMoodleへ直接送り、スマホにも作者にも残しません。ログインの画面に、送り先のアドレスを表示します。</li>
+      <li><b>保存するのはこのスマホの中だけです。</b>Moodleが発行するログイン用の合鍵と、課題・時間割・設定です。作者のサーバーはなく、利用の記録や広告もありません。</li>
+      <li><b>大学の注意喚起について。</b>大学のID・パスワードを大学以外のアプリに入れることに、注意を呼びかけている大学があります。不安な人は使わないか、パスワードを入力しないパソコン版（Chrome拡張機能）を使ってください。</li>
+      <li><b>やめるときは</b>「設定 → ログアウトしてデータを消す」で、このスマホのデータが消えます。Moodleの「プロフィール → セキュリティキー」から合鍵を無効にすることもできます。</li>
+      <li><b>表示が正しいとは限りません。</b>締切や出席の最終確認はMoodleで行ってください。このアプリを使ったことで起きた不利益に、作者は責任を負えません。</li>
+    </ol>
+    <label class="agree"><input type="checkbox" id="agreeChk"> 上の内容を読んで、理解しました</label>
+    <button type="button" id="btnAgree" disabled>同意してはじめる</button>
+    <p class="small muted" style="margin-top:12px"><a href="#about" class="toAbout">このアプリについて・ソースコード</a></p>
+  </section>
+</main>
+
 <!-- ログイン -->
 <main id="viewLogin" hidden>
   <section class="card" style="margin-top:8px">
     <h2>Moodleにログイン</h2>
     <p class="muted">大学のMoodleのID・パスワードでログインします。パスワードはこのスマホにも保存せず、Moodleにだけ送ります。</p>
+    <p class="dest" id="dest"></p>
     <form id="loginForm" class="stack">
       <label>MoodleのURL<input type="url" id="site" required value="https://moodle.miyasankei-u.ac.jp" autocomplete="url"></label>
       <label>ユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
@@ -42,7 +62,7 @@
     </form>
     <p class="msg" id="loginMsg" role="status"></p>
   </section>
-  <p class="muted small">個人が作った非公式アプリです。大学・Moodle社とは関係ありません。Moodleは Moodle Pty Ltd の登録商標です。<br><a href="#about" class="toAbout">このアプリについて・プライバシー</a></p>
+  <p class="muted small">個人が作った非公式アプリです。大学・Moodle社とは関係ありません。Moodleは Moodle Pty Ltd の登録商標です。<br><a href="#about" class="toAbout">このアプリについて・プライバシー</a>・<a href="#terms">はじめの確認をもう一度読む</a></p>
 </main>
 
 <!-- このアプリについて -->
@@ -72,7 +92,7 @@
     <p><a href="https://github.com/RYSUEI-jpg/moolet/issues/new/choose" target="_blank" rel="noopener">GitHubで報告する</a>（GitHubのアカウントが要ります）。アカウントがない人は、作者に直接伝えてください。</p>
     <p class="muted">報告にパスワードやIDは書かないでください。</p>
   </section>
-  <p class="muted small">版：v0.6.0（2026-12-19）</p>
+  <p class="muted small">版：v0.7.0（2026-12-19）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -88,7 +108,7 @@
   <button type="button" data-tab="tabTT"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M9 4v17M15 4v17"/></svg>時間割</button>
 </nav>
 
-<script src="lib.js?v=0.6.0"></script>
-<script src="app.js?v=0.6.0"></script>
+<script src="lib.js?v=0.7.0"></script>
+<script src="app.js?v=0.7.0"></script>
 </body>
 </html>

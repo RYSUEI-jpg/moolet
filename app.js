@@ -5,7 +5,8 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.6.0"; // 拡張機能と共通の表示用の関数（lib.js）
+  const APP_VERSION = "0.7.0"
+  const TERMS_VER = 1;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -142,7 +143,10 @@
   /* ---------- 画面 ---------- */
   function show(view) {
     $("viewAbout").hidden = view !== "about";
+    if (view === "login" && store.get("terms", 0) < TERMS_VER) view = "terms";
+    $("viewTerms").hidden = view !== "terms";
     $("viewLogin").hidden = view !== "login";
+    if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
     $("btnReload").hidden = view !== "app";
@@ -643,9 +647,21 @@
 
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
+  // はじめの確認
+  $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });
+  $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER); history.replaceState(null, "", location.pathname); show("login"); });
+  // ログイン画面に送り先を出す
+  function drawDest() {
+    let host = "";
+    try { host = new URL($("site").value).host; } catch (e) {}
+    $("dest").textContent = host ? "パスワードの送り先：" + host + "（大学のMoodle）だけ" : "";
+  }
+  $("site").addEventListener("input", drawDest);
+
   // このアプリについて（#about）
   function route() {
     if (location.hash === "#about") { show("about"); window.scrollTo(0, 0); return true; }
+    if (location.hash === "#terms") { show("terms"); $("viewTerms").hidden = false; $("viewLogin").hidden = true; window.scrollTo(0, 0); return true; }
     return false;
   }
   window.addEventListener("hashchange", () => {

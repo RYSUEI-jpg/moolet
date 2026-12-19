@@ -147,3 +147,9 @@ button.cls{cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:var(--shadow)}
 .today-list .item{min-height:64px}
 .today-list .t{font-size:1rem}
+.terms{padding-left:1.2em;margin:12px 0;display:grid;gap:10px;font-size:.92rem;line-height:1.6}
+.agree{display:flex;align-items:center;gap:10px;font-weight:700;margin:14px 0 10px}
+.agree input{width:22px;height:22px;flex:none}
+#btnAgree{width:100%}
+#btnAgree:disabled{opacity:.45}
+.dest{font-size:.85rem;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:10px;padding:8px 12px}
