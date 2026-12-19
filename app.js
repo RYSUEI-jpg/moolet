@@ -155,22 +155,38 @@
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
 
+  const DOW = ["日", "月", "火", "水", "木", "金", "土"];
+  const pad = (n) => String(n).padStart(2, "0");
+  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  function setStatus(text, ng) { $("status").textContent = text; $("status").className = "status" + (ng ? " ng" : ""); }
+  function fetchedText() {
+    if (!data) return "";
+    const m = Math.round((Date.now() - data.fetchedAt) / 60000);
+    return m < 1 ? "いま更新しました" : m < 60 ? `${m}分前に更新` : `${Math.floor(m / 60)}時間前に更新`;
+  }
+  function drawDate() {
+    const d = new Date();
+    $("today").textContent = `${d.getMonth() + 1}月${d.getDate()}日（${DOW[d.getDay()]}）`;
+  }
+
   function render() {
     if (!data) return;
-    const now = Date.now() / 1000, ev = live();
-    const n48 = ev.filter((e) => e.due - now < 48 * 3600).length;
-    $("summary").textContent = ev.length ? `48時間以内 ${n48}件 ・ ぜんぶで ${ev.length}件` : "今出せる課題はありません";
-    renderTasks(ev, now);
+    drawDate();
+    setStatus(fetchedText());
+    renderTasks(live(), Date.now() / 1000);
     renderTT();
     renderSettings();
   }
 
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
-  function doneBtn(e) {
-    const b = el("button", "done", "済");
+  function checkBtn(e) {
+    const b = el("button", "check");
     b.type = "button";
+    b.innerHTML = CHECK;
+    b.title = "済にする（一覧から外す）";
     b.setAttribute("aria-label", e.title + " を済にする");
-    b.addEventListener("click", () => {
+    b.addEventListener("click", (ev) => {
+      ev.preventDefault();
       done[e.id] = e.due;
       Object.keys(done).forEach((k) => { if (done[k] < Date.now() / 1000 - 7 * 86400) delete done[k]; });
       store.set("done", done);
@@ -178,45 +194,74 @@
     });
     return b;
   }
+  function courseLine(e, cls) {
+    const c = el("span", cls);
+    if (e.course) { c.append(dot(e.course.id)); c.append(el("span", "", e.course.name)); }
+    return c;
+  }
+  // 締切の日のまとまり：今日・明日・今週・それ以降
+  function groupOf(due) {
+    const d = new Date(due * 1000), t = new Date();
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(d) - day(t)) / 86400000);
+    if (diff <= 0) return "今日";
+    if (diff === 1) return "明日";
+    if (diff < 7) return "7日以内";
+    return "それ以降";
+  }
 
   function renderTasks(ev, now) {
     const box = $("tabTasks");
     box.textContent = "";
-    const head = el("div", "head");
-    head.append(el("h2", "", "まだ出せる課題"));
     const doneN = data.events.filter((e) => done[e.id] && e.due > now).length;
-    if (doneN) {
-      const u = el("button", "ghost", `済の${doneN}件を戻す`);
-      u.type = "button";
-      u.addEventListener("click", () => { data.events.forEach((e) => delete done[e.id]); store.set("done", done); render(); });
-      head.append(u);
+
+    if (!ev.length) {
+      const em = el("div", "empty");
+      em.append(el("b", "", "🎉"), el("span", "", "今出せる課題はありません"));
+      box.append(em);
+    } else {
+      // 次の締切
+      const f = ev[0], fl = f.due - now;
+      const wrap = el("div", "next-wrap");
+      const next = el("a", "next u-" + K.urgency(fl));
+      next.href = f.url; next.target = "_blank"; next.rel = "noopener";
+      const meta = courseLine(f, "meta");
+      meta.append(el("span", "", "・ " + K.fmtDue(f.due) + " まで"));
+      next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title), meta);
+      wrap.append(next, checkBtn(f));
+      box.append(wrap);
+
+      // 残りを日ごとに
+      const groups = new Map();
+      ev.slice(1).forEach((e) => { const g = groupOf(e.due); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+      groups.forEach((list, g) => {
+        const sec = el("div", "sec");
+        sec.append(el("h2", "", g), el("span", "count", list.length + "件"));
+        const ul = el("div", "list");
+        list.forEach((e) => {
+          const left = e.due - now, d = new Date(e.due * 1000);
+          const row = el("div", "item u-" + K.urgency(left));
+          const a = el("a");
+          a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+          const t = el("span", "t", e.title);
+          if (e.extra) t.append(el("span", "tag", "タイムライン外"));
+          a.append(t, courseLine(e, "c"));
+          const when = el("span", "when");
+          when.append(el("b", "", g === "今日" || g === "明日" ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`),
+            el("small", "", K.leftText(left).replace("あと", "")));
+          row.append(a, when, checkBtn(e));
+          ul.append(row);
+        });
+        box.append(sec, ul);
+      });
     }
-    box.append(head);
-    if (!ev.length) { box.append(el("p", "muted", "今出せる課題はありません。")); return; }
-    const f = ev[0], fl = f.due - now;
-    const hero = el("a", "hero " + K.urgency(fl));
-    hero.href = f.url; hero.target = "_blank"; hero.rel = "noopener";
-    hero.append(el("div", "lab", "いちばん近い締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title));
-    const meta = el("div", "lab");
-    if (f.course) meta.append(dot(f.course.id), f.course.name + " ・ ");
-    meta.append(K.fmtDue(f.due) + " まで");
-    hero.append(meta);
-    box.append(hero);
-    const hd = doneBtn(f); hd.textContent = "済にする"; hd.style.marginBottom = "12px";
-    box.append(hd);
-    ev.slice(1).forEach((e) => {
-      const row = el("div", "row");
-      const a = el("a");
-      a.href = e.url; a.target = "_blank"; a.rel = "noopener";
-      const t = el("span", "t", e.title);
-      if (e.extra) t.append(el("span", "tag", "タイムライン外"));
-      const c = el("span", "c");
-      if (e.course) c.append(dot(e.course.id), e.course.name + " ・ ");
-      c.append(K.fmtDue(e.due));
-      a.append(t, c);
-      row.append(a, el("span", "pill " + K.urgency(e.due - now), K.leftText(e.due - now)), doneBtn(e));
-      box.append(row);
-    });
+    if (doneN) {
+      const u = el("button", "plain", `済にした${doneN}件を戻す`);
+      u.type = "button";
+      u.style.cssText = "display:block;margin:16px auto 0";
+      u.addEventListener("click", () => { data.events.forEach((e) => delete done[e.id]); store.set("done", done); render(); });
+      box.append(u);
+    }
   }
 
   function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
@@ -237,7 +282,7 @@
   }
 
   function renderTT() {
-    const box = $("tabTT");
+    let box = $("tabTT");
     if (!data) return;
     box.textContent = "";
     const now = new Date(), today = now.getDay(), pNow = K.periodNow(periods, now);
@@ -249,15 +294,48 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = Math.max(5, ...Object.keys(cell).map((k) => +k.split("-")[1]));
 
-    const head = el("div", "head");
+    // 今日の授業（土日・授業が無い日は出さない）
+    const todays = [];
+    for (let p = 1; p <= maxP; p++) { const c = cell[(today - 1) + "-" + p]; if (c) todays.push([p, c]); }
+    if (!editing && todays.length) {
+      const sec = el("div", "sec");
+      sec.append(el("h2", "", "今日の授業"), el("span", "count", todays.length + "コマ"));
+      const list = el("div", "list today-list");
+      todays.forEach(([p, c]) => {
+        const pt = periods[p - 1] || [];
+        const row = el("div", "item" + (p === pNow ? " now" : ""));
+        const time = el("span", "time");
+        time.append(el("b", "", pt[0] || ""), p + "限");
+        const a = el("a");
+        a.href = c.url; a.target = "_blank"; a.rel = "noopener";
+        const t = el("span", "t", c.name);
+        if (p === pNow) t.append(el("span", "pill-now", "いま"));
+        const sub = el("span", "c");
+        sub.append(el("span", "", tasks[c.id] ? `課題${tasks[c.id]}件` : "課題なし"));
+        a.append(t, sub);
+        row.append(time, a);
+        if (att[c.id] && att[c.id].url) {
+          const at = el("a", "att", "出席");
+          at.href = att[c.id].url; at.target = "_blank"; at.rel = "noopener";
+          row.append(at);
+        }
+        list.append(row);
+      });
+      box.append(sec, list);
+    }
+
+    const head = el("div", "sec");
     head.append(el("h2", "", "今学期の時間割"));
-    const eb = el("button", "ghost", editing ? "編集を終える" : "編集");
+    const eb = el("button", editing ? "ghost" : "plain", editing ? "編集を終える" : "編集");
     eb.type = "button";
     eb.addEventListener("click", () => { editing = !editing; picked = null; renderTT(); });
     head.append(eb);
     box.append(head);
 
     if (editing || (!used.size && unplaced.length)) {
+      const eboxOuter = box;
+      box = el("div", "card");
+      eboxOuter.append(box);
       box.append(el("p", "help", picked ? "置きたいマスを押してください。" :
         used.size ? "授業を押してから、置きたいマスを押します。置いた授業を押すと外せます。"
           : "曜日と時限はMoodleから分からなかったので、最初に1回だけ置いてください。"));
@@ -284,15 +362,21 @@
       inp.addEventListener("input", () => { query = inp.value; draw(); });
       draw();
       box.append(lab, res);
+      box = eboxOuter;
     }
 
-    const wrap = el("div", "grid-wrap"), t = el("table", "grid");
+    const wrap = el("div", "grid-card"), t = el("table", "grid");
     const hr = el("tr");
     hr.append(el("th", "per", ""));
-    for (let d = 0; d < days; d++) hr.append(el("th", d + 1 === today ? "today" : "", K.DAYS[d]));
+    for (let d = 0; d < days; d++) {
+      const th = el("th", d + 1 === today ? "today" : "");
+      th.append(el("span", "", K.DAYS[d]));
+      hr.append(th);
+    }
     t.append(hr);
     for (let p = 1; p <= maxP; p++) {
       const tr = el("tr"), ph = el("th", "per", p + "限");
+      if (periods[p - 1]) ph.append(el("small", "", periods[p - 1][0]));
       tr.append(ph);
       for (let d = 0; d < days; d++) {
         const td = el("td", d + 1 === today && p === pNow ? "now" : "");
@@ -340,7 +424,7 @@
       el("p", "muted", "1回登録すると、Moodleの締切がスマホのカレンダーに自動で入ります。カレンダーの通知（例：1日前）を設定すれば、アプリを開いていなくても届きます。"));
     const b = el("button", "", "登録用のURLを作る");
     b.type = "button";
-    const out = el("div", "stack");
+    const out = el("div", "links");
     b.addEventListener("click", async () => {
       b.disabled = true;
       out.textContent = "";
@@ -397,7 +481,8 @@
 
   async function refresh() {
     $("btnReload").disabled = true;
-    $("summary").textContent = "読み込み中…";
+    $("btnReload").classList.add("spin");
+    setStatus("更新中…");
     try {
       await loadData();
       render();
@@ -408,11 +493,12 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        $("summary").textContent = "読み込めませんでした（通信を確かめて「更新」を押してください）" + (data ? "。前回の内容を表示しています" : "");
+        setStatus("更新できませんでした" + (data ? "（" + fetchedText().replace("に更新", "の内容") + "）" : ""), true);
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
     $("btnReload").disabled = false;
+    $("btnReload").classList.remove("spin");
   }
 
   /* ---------- 起動 ---------- */
@@ -455,6 +541,7 @@
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest("a.back")) { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = ""); }
   });
+  drawDate();
   if (route()) { /* 説明を先に見せる */ }
   else if (auth) { show("app"); setTab("tabTasks"); if (data) render(); refresh(); }
   else show("login");
