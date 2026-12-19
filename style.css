@@ -137,3 +137,13 @@ button.cls{cursor:pointer}
 .note{font-size:.88rem;color:var(--muted);background:var(--card);border-radius:12px;padding:12px 14px;margin:12px 0 0}
 @keyframes up{from{transform:translateY(40px);opacity:.5}}
 @keyframes fade{from{opacity:0}}
+.cls .cname{font-size:.72rem;line-height:1.28;text-wrap:balance;word-break:auto-phrase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.cls .suf{font-size:.62rem;font-weight:700;color:var(--muted);margin-left:2px}
+.nick{margin-top:18px}
+.nick input{padding:10px 12px}
+.seg{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:12px;margin:8px 0 4px}
+.seg button{flex:1;background:none;color:var(--muted);padding:8px 0;border-radius:9px;font-size:.88rem}
+.seg button.is-today{color:var(--accent)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:var(--shadow)}
+.today-list .item{min-height:64px}
+.today-list .t{font-size:1rem}

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.5.1"; // 拡張機能と共通の表示用の関数（lib.js）
+  const APP_VERSION = "0.6.0"; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -26,7 +26,8 @@
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
   let periods = store.get("periods", K.DEFAULTS.periods);
-  let editing = false, picked = null, query = "";
+  let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
+  let editing = false, picked = null, query = "", viewDay = null;
 
   /* ---------- Moodle との通信 ---------- */
   function flat(obj, prefix, out) {
@@ -285,6 +286,16 @@
     return b;
   }
 
+  // 時間割のマスに出す名前。末尾の「B」「Ⅱ」などは小さく分けて、本体を読みやすくする
+  function cellLabel(c) {
+    const name = nick[c.id] || K.shortName(c.name);
+    const m = /^(.+?)\s*([A-ZＡ-ＺⅠ-Ⅹ]|I{1,3}|IV|[0-9０-９])$/.exec(name);
+    const box = el("span", "cname");
+    if (m && !nick[c.id]) { box.append(m[1]); box.append(el("span", "suf", m[2])); }
+    else box.append(name);
+    return box;
+  }
+
   // 授業を押したときの詳しい表示（下から出る）
   function openSheet(c, d, p) {
     const back = el("div", "sheet-back");
@@ -302,6 +313,19 @@
     sh.append(el("div", "sheet-when", `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
     sh.append(el("h2", "sheet-title", c.name));
     if (c.cat) sh.append(el("p", "muted", c.cat));
+
+    // 時間割に出す名前（略称）
+    const nk = el("label", "nick");
+    nk.append("時間割に出す名前");
+    const ni = el("input");
+    ni.type = "text"; ni.maxLength = 12; ni.value = nick[c.id] || ""; ni.placeholder = K.shortName(c.name);
+    ni.addEventListener("change", () => {
+      const v = ni.value.trim();
+      if (v) nick[c.id] = v; else delete nick[c.id];
+      store.set("nick", nick);
+      renderTT();
+    });
+    nk.append(ni);
 
     // 出席（いちばん押しやすく）
     const a = att[c.id];
@@ -340,7 +364,7 @@
     const cl = el("button", "plain", "閉じる");
     cl.type = "button";
     cl.addEventListener("click", close);
-    sh.append(open, cl);
+    sh.append(nk, open, cl);
     back.append(sh);
     document.body.append(back);
     cl.focus();
@@ -359,36 +383,63 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = Math.max(5, ...Object.keys(cell).map((k) => +k.split("-")[1]));
 
-    // 今日の授業（土日・授業が無い日は出さない）
-    const todays = [];
-    for (let p = 1; p <= maxP; p++) { const c = cell[(today - 1) + "-" + p]; if (c) todays.push([p, c]); }
-    if (!editing && todays.length) {
-      const sec = el("div", "sec");
-      sec.append(el("h2", "", "今日の授業"), el("span", "count", todays.length + "コマ"));
-      const list = el("div", "list today-list");
-      todays.forEach(([p, c]) => {
-        const pt = periods[p - 1] || [];
-        const row = el("div", "item" + (p === pNow ? " now" : ""));
-        const time = el("span", "time");
-        time.append(el("b", "", pt[0] || ""), p + "限");
-        const a = el("button", "row-btn");
-        a.type = "button";
-        a.addEventListener("click", () => openSheet(c, today - 1, p));
-        const t = el("span", "t", c.name);
-        if (p === pNow) t.append(el("span", "pill-now", "いま"));
-        const sub = el("span", "c");
-        sub.append(el("span", "", tasks[c.id] ? `課題${tasks[c.id]}件` : "課題なし"));
-        a.append(t, sub);
-        row.append(time, a);
-        if (att[c.id] && att[c.id].url) {
-          const at = el("a", "att", "出席");
-          at.href = att[c.id].url; at.target = "_blank"; at.rel = "noopener";
-          row.append(at);
-        }
-        row.append(el("span", "chev", "›"));
-        list.append(row);
+    // 曜日を選ぶ（初期は今日。土日は月曜）。「週」で表全体
+    if (viewDay === null) viewDay = today >= 1 && today <= days ? today - 1 : 0;
+    if (!editing) {
+      const seg = el("div", "seg");
+      const opts = K.DAYS.slice(0, days).map((d, i) => [i, d]).concat([["week", "週"]]);
+      opts.forEach(([v, label]) => {
+        const b = el("button", "", label);
+        b.type = "button";
+        if (v === viewDay) b.setAttribute("aria-pressed", "true");
+        if (v === today - 1) b.classList.add("is-today");
+        b.addEventListener("click", () => { viewDay = v; renderTT(); });
+        seg.append(b);
       });
-      box.append(sec, list);
+      box.append(seg);
+    }
+
+    if (!editing && viewDay !== "week") {
+      const d = viewDay, rows = [];
+      for (let p = 1; p <= maxP; p++) { const c = cell[d + "-" + p]; if (c) rows.push([p, c]); }
+      const isToday = d === today - 1;
+      const sec = el("div", "sec");
+      sec.append(el("h2", "", (isToday ? "今日・" : "") + K.DAYS[d] + "曜日"), el("span", "count", rows.length + "コマ"));
+      box.append(sec);
+      if (!rows.length) { box.append(el("p", "note", "この曜日の授業はありません。")); }
+      else {
+        const list = el("div", "list today-list");
+        rows.forEach(([p, c]) => {
+          const pt = periods[p - 1] || [];
+          const now2 = isToday && p === pNow;
+          const row = el("div", "item" + (now2 ? " now" : ""));
+          const time = el("span", "time");
+          time.append(el("b", "", pt[0] || ""), p + "限");
+          const a = el("button", "row-btn");
+          a.type = "button";
+          a.addEventListener("click", () => openSheet(c, d, p));
+          const t = el("span", "t", nick[c.id] || K.shortName(c.name));
+          if (now2) t.append(el("span", "pill-now", "いま"));
+          const sub = el("span", "c");
+          sub.append(el("span", "", tasks[c.id] ? `課題${tasks[c.id]}件` : "課題なし"));
+          a.append(t, sub);
+          row.append(time, a);
+          if (att[c.id] && att[c.id].url) {
+            const at = el("a", "att", "出席");
+            at.href = att[c.id].url; at.target = "_blank"; at.rel = "noopener";
+            row.append(at);
+          }
+          row.append(el("span", "chev", "›"));
+          list.append(row);
+        });
+        box.append(list);
+      }
+      const eb2 = el("button", "plain", "時間割を編集");
+      eb2.type = "button";
+      eb2.style.cssText = "display:block;margin:14px auto 0";
+      eb2.addEventListener("click", () => { editing = true; picked = null; renderTT(); });
+      box.append(eb2);
+      return;
     }
 
     const head = el("div", "sec");
@@ -453,7 +504,7 @@
           inner.type = "button";
           if (editing) inner.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); renderTT(); });
           else inner.addEventListener("click", () => openSheet(c, d, p));
-          inner.append(el("span", "", K.shortName(c.name)));
+          inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (tasks[c.id]) foot.append(el("span", "badge", "課題" + tasks[c.id]));
           if (!editing && att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
