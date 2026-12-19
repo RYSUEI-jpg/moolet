@@ -153,3 +153,4 @@ button.cls{cursor:pointer}
 #btnAgree{width:100%}
 #btnAgree:disabled{opacity:.45}
 .dest{font-size:.85rem;font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:10px;padding:8px 12px}
+.pick-list{max-height:16rem;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px}

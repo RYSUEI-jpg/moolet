@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.7.0"
+  const APP_VERSION = "0.7.1"
   const TERMS_VER = 1;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -461,24 +461,34 @@
       box.append(el("p", "help", picked ? "置きたいマスを押してください。" :
         used.size ? "授業を押してから、置きたいマスを押します。置いた授業を押すと外せます。"
           : "曜日と時限はMoodleから分からなかったので、最初に1回だけ置いてください。"));
-      if (unplaced.length) {
-        const chips = el("div", "chips");
-        unplaced.forEach((c) => chips.append(chip(c)));
-        box.append(chips);
-      }
       // ゼミ・通年など
-      const lab = el("label", "", "ほかの授業を探す（ゼミ・通年など）");
+      const lab = el("label", "", "授業を探す（ゼミ・通年も出ます）");
       const inp = el("input");
-      inp.type = "search"; inp.placeholder = "授業名やカテゴリで検索"; inp.value = query;
+      inp.type = "search"; inp.placeholder = "授業名の一部でOK（例：でーた）"; inp.value = query;
       lab.append(inp);
-      const res = el("div", "chips");
+      const res = el("div", "chips pick-list");
       const shown = new Set(ttCourses().map((c) => c.id));
+      // 何も打っていなければ今学期の授業を全部並べ、打つほど近い順に絞る
+      const norm = (x) => (x || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)).replace(/[\s　・()（）【】\[\]]/g, "");
+      const score = (c, q) => {
+        const name = norm(c.name), all = name + norm(c.cat) + norm(c.hint);
+        if (name.startsWith(q)) return 100;
+        if (name.includes(q)) return 80;
+        if (all.includes(q)) return 60;
+        let i = 0, hit = 0; // 1文字ずつ順に含むか（「でーた」→「データサイエンス」等の飛ばし打ち）
+        for (const ch of q) { const j = name.indexOf(ch, i); if (j >= 0) { hit++; i = j + 1; } }
+        const r = hit / q.length;
+        return r >= 0.6 ? Math.round(r * 50) : 0;
+      };
       const draw = () => {
         res.textContent = "";
-        const q = query.trim().toLowerCase();
-        if (!q) return;
-        const hits = (data.others || []).filter((c) => !shown.has(c.id) && (c.name + " " + c.cat).toLowerCase().includes(q)).slice(0, 12);
-        if (!hits.length) res.append(el("span", "help", "見つかりませんでした。"));
+        const q = norm(query), nowS = Date.now() / 1000;
+        const pool = unplaced.concat((data.others || []).filter((c) => !shown.has(c.id)));
+        let hits;
+        if (!q) hits = pool.filter((c) => !c.end || c.end > nowS);
+        else hits = pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
+          .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
+        if (!hits.length) res.append(el("span", "help", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。"));
         hits.forEach((c) => res.append(chip(c, "search")));
       };
       inp.addEventListener("input", () => { query = inp.value; draw(); });
