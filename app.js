@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.8.0"
+  const APP_VERSION = "0.9.0"
   const TERMS_VER = 1;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -27,6 +27,9 @@
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
   let periods = store.get("periods", K.DEFAULTS.periods);
+  let cnt = store.get("cnt", {});             // 授業id → { dates: ["2026-12-20"…], adj: 手で足し引きした数 }
+  const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
   let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
   let viewDay = null;
 
@@ -386,6 +389,29 @@
       sh.append(el("p", "note", a ? "この授業のMoodleには、出席用の活動が見つかりませんでした。" : "出席用の活動を探しています…"));
     }
 
+    // 自分で数える出席（紙の出席など）
+    const ac = el("div", "att-count");
+    const drawAc = () => {
+      ac.textContent = "";
+      const x = cnt[c.id] || { dates: [], adj: 0 };
+      const done = x.dates.includes(todayKey());
+      const n = el("div", "ac-n");
+      n.append(el("small", "", "出席した回数"), el("b", "", String(attN(c.id))), el("small", "", "回"));
+      const save = () => { cnt[c.id] = x; store.set("cnt", cnt); drawAc(); renderTT(); };
+      const mk = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
+      const row = el("div", "ac-row");
+      row.append(
+        mk("−", "ac-step", () => { if (attN(c.id) > 0) { x.adj = (x.adj || 0) - 1; save(); } }),
+        mk(done ? "今日は記録ずみ ✓" : "今日 出席した", "ac-today" + (done ? " on" : ""), () => {
+          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey()); save(); }),
+        mk("＋", "ac-step", () => { x.adj = (x.adj || 0) + 1; save(); }));
+      ac.append(n, row);
+      const last = x.dates.slice(-3).reverse().map((d) => d.slice(5).replace("-", "/"));
+      if (last.length) ac.append(el("p", "muted", "最近：" + last.join("、") + (done ? "（今日をもう一度押すと取り消し）" : "")));
+    };
+    drawAc();
+    sh.append(ac);
+
     // この授業の課題
     const now = Date.now() / 1000;
     const list = live().filter((e) => e.course && e.course.id === c.id);
@@ -474,6 +500,7 @@
           if (now2) t.append(el("span", "pill-now", "いま"));
           const sub = el("span", "c");
           sub.append(el("span", "", tasks[c.id] ? `課題${tasks[c.id]}件` : "課題なし"));
+          if (attN(c.id)) sub.append(el("span", "", `・出席${attN(c.id)}回`));
           a.append(t, sub);
           row.append(time, a);
           if (att[c.id] && att[c.id].url) {
@@ -513,6 +540,7 @@
           inner.addEventListener("click", () => openSheet(c, d, p));
           inner.append(cellLabel(c));
           const foot = el("span", "foot");
+          if (attN(c.id)) foot.append(el("span", "cnt-badge" + (((cnt[c.id] || {}).dates || []).includes(todayKey()) ? " on" : ""), "✓" + attN(c.id)));
           if (tasks[c.id]) foot.append(el("span", "badge", "課題" + tasks[c.id]));
           if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);

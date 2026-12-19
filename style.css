@@ -166,3 +166,15 @@ button.cls{cursor:pointer}
 .pick-row{display:grid;gap:2px;text-align:left;background:var(--soft);color:var(--fg);padding:12px 14px;border-radius:12px;border:none;font-size:.95rem}
 .pick-row .c{font-size:.75rem;color:var(--muted);font-weight:400}
 button.danger{color:#c62828}
+/* 自分で数える出席 */
+.att-count{background:var(--soft);border-radius:14px;padding:12px;margin:12px 0;display:grid;gap:10px}
+.ac-n{display:flex;align-items:baseline;justify-content:center;gap:6px}
+.ac-n b{font-size:2.2rem;line-height:1}
+.ac-n small{color:var(--muted);font-size:.8rem}
+.ac-row{display:flex;gap:8px}
+.ac-step{flex:none;width:48px;font-size:1.3rem;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px}
+.ac-today{flex:1;padding:12px;border-radius:12px;font-weight:700}
+.ac-today.on{background:var(--card);color:var(--accent);border:1.5px solid var(--accent)}
+.att-count .muted{margin:0;text-align:center;font-size:.75rem}
+.cnt-badge{font-size:.6rem;font-weight:700;color:var(--muted);background:var(--soft);border-radius:6px;padding:1px 4px}
+.cnt-badge.on{color:#fff;background:var(--accent)}
