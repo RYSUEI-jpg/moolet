@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a4fb8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="きょうの課題">
+<title>きょうの課題</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>きょうの課題</h1>
+  <button type="button" id="btnReload" class="ghost" hidden>更新</button>
+</header>
+
+<!-- ログイン -->
+<main id="viewLogin" hidden>
+  <section class="card">
+    <h2>Moodleにログイン</h2>
+    <p class="muted">大学のMoodleのID・パスワードでログインします。パスワードはこのスマホにも保存せず、Moodleにだけ送ります。</p>
+    <form id="loginForm" class="stack">
+      <label>MoodleのURL<input type="url" id="site" required value="https://moodle.miyasankei-u.ac.jp" autocomplete="url"></label>
+      <label>ユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
+      <label>パスワード<input type="password" id="pass" required autocomplete="current-password"></label>
+      <button type="submit" id="btnLogin">ログイン</button>
+    </form>
+    <p class="msg" id="loginMsg" role="status"></p>
+  </section>
+  <p class="muted small">個人が作った非公式アプリです。大学・Moodle社とは関係ありません。</p>
+</main>
+
+<!-- 本体 -->
+<main id="viewApp" hidden>
+  <p class="summary" id="summary"></p>
+  <section id="tabTasks"></section>
+  <section id="tabTT" hidden></section>
+  <section id="tabSet" hidden></section>
+</main>
+
+<nav class="tabs" id="tabs" hidden>
+  <button type="button" data-tab="tabTasks" aria-current="page">課題</button>
+  <button type="button" data-tab="tabTT">時間割</button>
+  <button type="button" data-tab="tabSet">設定</button>
+</nav>
+
+<script src="lib.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
