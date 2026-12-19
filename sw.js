@@ -1,9 +1,12 @@
 // 画面の部品だけを保存して、電波が弱くても開けるようにする。Moodle とのやりとりは保存しない。
-const CACHE = "kym-app-v0.9.4";
-const FILES = ["./", "index.html", "style.css?v=0.9.4", "lib.js?v=0.9.4", "app.js?v=0.9.4", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
-self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
+const CACHE = "kym-app-v0.9.5";
+const FILES = ["./", "index.html", "style.css?v=0.9.5", "lib.js?v=0.9.5", "app.js?v=0.9.5", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+// 新しい版は、古い版が閉じるのを待たずにすぐ入れ替わる（通知を受け取る部分を古いまま残さない）
+self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(
-  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))));
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+// アプリから「いまの版は？」と聞かれたら答える（通知のページの「受け取りの準備」用）
+self.addEventListener("message", (e) => { if (e.data === "ver" && e.ports[0]) e.ports[0].postMessage(CACHE); });
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin || e.request.method !== "GET") return;

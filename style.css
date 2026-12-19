@@ -216,3 +216,5 @@ button.danger{color:#c62828}
 .icon-btn.on{color:var(--accent)}
 .icon-btn.on svg{fill:currentColor}
 #tabNt .rm,#tabFr .rm{display:block;margin:24px auto 0}
+.nt-btns{display:flex;flex-wrap:wrap;gap:8px}
+.nt-diag{text-align:left;margin:10px 0 0}

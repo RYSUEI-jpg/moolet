@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.4"
+  const APP_VERSION = "0.9.5"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -894,7 +894,7 @@
           const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (ch) => ch.charCodeAt(0)) });
           if (!opts.some(([k]) => p[k])) srv.prefs = { day1: true, h3: true };
           await call("PUT", "/me", { push: sub.toJSON(), prefs: srv.prefs });
-          srv.push = true; saveSrv(); lastSync = ""; srvSync(); drawBell();
+          srv.push = true; saveSrv(); store.set("pushEp", sub.endpoint); lastSync = ""; srvSync(); drawBell();
           renderNotify();
         } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; b.disabled = false; }
       });
@@ -915,7 +915,19 @@
         try { await call("POST", "/test-push"); msg.textContent = "送りました。数秒で届きます。"; msg.className = "msg ok"; }
         catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
       });
-      c.append(list, t);
+      // サーバーを通さず、このスマホだけで通知を出す（設定の問題か、アプリの問題かを分ける）
+      const local = el("button", "ghost", "このスマホで表示を試す"); local.type = "button";
+      local.addEventListener("click", async () => {
+        try {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification("Moolet（表示テスト）", { body: "これが見えれば、このスマホは通知を表示できます。", icon: "icon-192.png", tag: "moolet-local" });
+          msg.textContent = "出しました。見えなければ、スマホの通知の設定を確かめてください。"; msg.className = "msg ok";
+        } catch (e) { msg.textContent = "出せませんでした：" + e.message; msg.className = "msg ng"; }
+      });
+      const btns = el("div", "nt-btns"); btns.append(t, local);
+      const diag = el("p", "muted small nt-diag", "受け取りの準備を確かめています…");
+      c.append(list, btns, diag);
+      checkPush(diag);
     }
     c.append(msg);
     const stop = el("button", "plain danger rm", "通知をやめる"); stop.type = "button";
@@ -929,6 +941,24 @@
       } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
     });
     box.append(stop);
+  }
+  // 受け取りの準備：Service Worker の版と、通知の宛先がサーバーと同じか。違えば登録し直す
+  async function checkPush(out) {
+    const say = (t) => { if (out) out.textContent = t; };
+    try {
+      let reg = await navigator.serviceWorker.ready;
+      try { await reg.update(); reg = await navigator.serviceWorker.getRegistration() || reg; } catch (e) { /* 電波がなければそのまま */ }
+      const ver = await new Promise((res) => {
+        const ch = new MessageChannel(); ch.port1.onmessage = (e) => res(e.data);
+        (reg.active || navigator.serviceWorker.controller).postMessage("ver", [ch.port2]);
+        setTimeout(() => res("古い版（通知を表示できない可能性）"), 1500);
+      });
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) { srv.push = false; saveSrv(); say("通知の宛先がありません。もう一度「通知を許可する」を押してください。"); renderNotify(); return; }
+      const key = "pushEp", ep = sub.endpoint;
+      if (store.get(key, "") !== ep) { await call("PUT", "/me", { push: sub.toJSON() }); store.set(key, ep); }
+      say(`受け取りの準備：OK（部品 ${String(ver).replace("kym-app-", "")}）`);
+    } catch (e) { say("受け取りの準備を確かめられませんでした：" + e.message); }
   }
   // ベルの見た目：通知が動いているときは塗る
   function drawBell() { $("btnNt").classList.toggle("on", notifyOn()); }

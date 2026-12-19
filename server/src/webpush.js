@@ -69,5 +69,6 @@ export async function sendPush(sub, data, env) {
     },
     body,
   });
+  if (r.status >= 300) console.log("push", r.status, new URL(sub.endpoint).host, (await r.text()).slice(0, 300));
   return r.status;
 }
