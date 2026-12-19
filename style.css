@@ -213,3 +213,6 @@ button.danger{color:#c62828}
 .fr-leg .fr-them{background:var(--soft)}
 .nt-opts{display:grid;gap:0;margin:4px 0 8px}
 .nt-opts .agree{margin:6px 0;font-weight:400;color:var(--fg)}
+.icon-btn.on{color:var(--accent)}
+.icon-btn.on svg{fill:currentColor}
+#tabNt .rm,#tabFr .rm{display:block;margin:24px auto 0}

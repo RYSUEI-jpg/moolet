@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.3"
+  const APP_VERSION = "0.9.4"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -162,19 +162,22 @@
     $("tabs").hidden = view !== "app";
     $("btnReload").hidden = view !== "app";
     $("btnSet").hidden = view !== "app";
+    $("btnNt").hidden = view !== "app" || !API;
   }
   let lastTab = "tabTasks";                    // 設定を閉じたときに戻る先
   function setTab(id) {
-    if (id !== "tabSet") lastTab = id;
-    ["tabTasks", "tabTT", "tabFr", "tabSet"].forEach((t) => { $(t).hidden = t !== id; });
+    if (id !== "tabSet" && id !== "tabNt") lastTab = id;
+    ["tabTasks", "tabTT", "tabFr", "tabSet", "tabNt"].forEach((t) => { $(t).hidden = t !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     $("btnSet").setAttribute("aria-pressed", String(id === "tabSet"));
+    $("btnNt").setAttribute("aria-pressed", String(id === "tabNt"));
     window.scrollTo(0, 0);
     if (id === "tabTT") renderTT();
     if (id === "tabFr") renderFriends(true);
     if (id === "tabSet" && data) renderSettings();
+    if (id === "tabNt") renderNotify();
   }
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
@@ -201,6 +204,7 @@
     renderTT();
     renderSettings();
     srvSync();
+    drawBell();
   }
 
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
@@ -596,12 +600,15 @@
     box.append(wrap);
   }
 
-  /* ---------- サーバー機能（通知とフレンド）：使う人だけ ---------- */
-  // 送るのは：表示名・時間割・（通知を使うときだけ）締切。大学のID・パスワード・Moodleの合鍵は送らない
+  /* ---------- サーバー機能：通知とフレンドは別々に、使う人だけ ---------- */
+  // 通知だけ使う人：締切だけを送る（名前・時間割は送らない）
+  // フレンドだけ使う人：名前と時間割だけを送る（締切は送らない）
+  // 大学のID・パスワード・Moodleの合鍵は、どちらでも送らない
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const API_PROD = "https://moolet-api.moolet.workers.dev/api"; // 空にするとサーバー機能を出さない
   const API = LOCAL ? "http://127.0.0.1:8787/api" : API_PROD;
-  let srv = store.get("srv", null);           // { id, secret, code, name }
+  let srv = store.get("srv", null);           // { id, secret, code, name, prefs, push, fr: フレンド中, nt: 通知中 }
+  if (srv && srv.fr === undefined) { srv.fr = !!srv.name; srv.nt = !!srv.push; store.set("srv", srv); }
   let friends = store.get("friends", []);     // [{ id, name, tt, updated }]
 
   async function call(method, path, body) {
@@ -614,15 +621,16 @@
     if (!r.ok) throw new Error(j.error || "サーバーにつながりませんでした");
     return j;
   }
-  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.push && (p.day1 || p.h3 || p.h1 || p.morning)); };
+  const saveSrv = () => store.set("srv", srv);
+  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning)); };
 
-  // 時間割と締切をサーバーへ（変わったときだけ、まとめて）
+  // 時間割（フレンド中だけ）と締切（通知中だけ）をサーバーへ。変わったときだけ、まとめて
   let syncTimer = null, lastSync = "";
   function srvSync() {
     if (!srv || !API || !data) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
-      const ttOut = ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
+      const ttOut = !srv.fr ? [] : ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl }, key = JSON.stringify(body);
@@ -631,41 +639,66 @@
     }, 800);
   }
 
-  // はじめる前の確認（何を送るか）
-  function openJoin(after) {
+  // サーバーに自分の枠を作る（まだなければ）。名前は空のまま
+  async function ensureSrv() {
+    if (srv) return;
+    const r = await call("POST", "/register", {});
+    srv = { id: r.id, secret: r.secret, code: r.code, name: "", prefs: {}, push: false, fr: false, nt: false };
+    saveSrv();
+  }
+  // 通知もフレンドも使わなくなったら、サーバーの枠ごと消す
+  async function dropSrvIfUnused() {
+    if (!srv || srv.fr || srv.nt) return;
+    try { await call("DELETE", "/me"); } catch (e) { /* 消えていれば 401 */ }
+    srv = null; store.del("srv");
+  }
+
+  // はじめる前の確認。kind = "nt"（通知）か "fr"（フレンド）
+  function openJoin(kind, after) {
+    const NT = kind === "nt";
     const back = el("div", "sheet-back"), sh = el("div", "sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    sh.append(el("div", "grip"), el("h2", "sheet-title", "通知とフレンドを使う"),
-      el("p", "muted", "この2つは、作者のサーバー（Cloudflare）を使います。使わなければ、今までどおり何も送りません。"));
+    sh.append(el("div", "grip"), el("h2", "sheet-title", NT ? "締切の通知を始める" : "フレンドを始める"),
+      el("p", "muted", NT ? "アプリを開いていなくても、締切が近づくとスマホに通知が届きます。そのために、作者のサーバー（Cloudflare）を使います。"
+        : "友だちと時間割を見せ合います。そのために、作者のサーバー（Cloudflare）を使います。"));
     const ol = el("ol", "terms");
-    [["送るもの：", "友だちに見せる名前、時間割（授業名・曜日・時限）、通知を使うときだけ締切（課題名と日時）。"],
-     ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
-     ["友だちに見えるもの：", "名前と時間割だけです。締切や出席の回数は見えません。友だちになるのは、フレンドコードを教え合った人だけです。"],
-     ["やめるとき：", "「設定 → サーバーのデータを消す」で、サーバーにあるあなたのデータがすべて消えます。"]]
+    (NT ? [["送るもの：", "締切（課題名・授業名・日時）だけ。名前や時間割は送りません。"],
+           ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
+           ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
+           ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切は消えます。"]]
+        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）だけ。締切は送りません。"],
+           ["見える人：", "フレンドコードを教え合った友だちだけ。名前と時間割が見えます。"],
+           ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
+           ["やめるとき：", "フレンドのタブ →「フレンドをやめる」で、名前と時間割が消え、友だちのつながりも切れます。"]])
       .forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
-    const nl = el("label", "nick"); nl.append("友だちに見せる名前（20文字まで）");
-    const ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：りゅうせい"; ni.autocomplete = "nickname";
-    nl.append(ni);
+    sh.append(ol);
+    let ni = null;
+    if (!NT) {
+      const nl = el("label", "nick"); nl.append("友だちに見せる名前（20文字まで）");
+      ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：りゅうせい"; ni.autocomplete = "nickname";
+      nl.append(ni); sh.append(nl);
+    }
     const ag = el("label", "agree"), chk = el("input"); chk.type = "checkbox";
     ag.append(chk, " 上の内容を読んで、理解しました");
     const go = el("button", "", "はじめる"); go.type = "button"; go.disabled = true; go.style.width = "100%";
     const msg = el("p", "msg");
-    const upd = () => { go.disabled = !(chk.checked && ni.value.trim()); };
-    chk.addEventListener("change", upd); ni.addEventListener("input", upd);
+    const upd = () => { go.disabled = !(chk.checked && (NT || ni.value.trim())); };
+    chk.addEventListener("change", upd); if (ni) ni.addEventListener("input", upd);
     go.addEventListener("click", async () => {
       go.disabled = true; msg.textContent = "準備中…"; msg.className = "msg";
       try {
-        const r = await call("POST", "/register", { name: ni.value.trim() });
-        srv = { id: r.id, secret: r.secret, code: r.code, name: ni.value.trim(), prefs: {}, push: false };
-        store.set("srv", srv); lastSync = ""; srvSync();
+        await ensureSrv();
+        if (NT) { srv.nt = true; }
+        else { await call("PUT", "/me", { name: ni.value.trim() }); srv.name = ni.value.trim(); srv.fr = true; }
+        saveSrv(); lastSync = ""; srvSync();
         close(); after && after();
       } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; go.disabled = false; }
     });
     const cl = el("button", "plain", "やめておく"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(ol, nl, ag, go, msg, cl);
-    back.append(sh); document.body.append(back); ni.focus();
+    sh.append(ag, go, msg, cl);
+    back.append(sh); document.body.append(back); (ni || chk).focus();
   }
 
   const fmtCode = (c) => (c || "").slice(0, 4) + "-" + (c || "").slice(4);
@@ -675,12 +708,12 @@
     const box = $("tabFr");
     box.textContent = "";
     if (!API) { box.append(el("p", "note", "フレンド機能は準備中です。")); return; }
-    if (!srv) {
+    if (!srv || !srv.fr) {
       const c = el("div", "card");
       c.append(el("h2", "", "友だちと時間割を見せ合う"),
         el("p", "muted", "同じ授業を取っているか、空きコマが重なるかが分かります。フレンドコードを教え合った人とだけつながります。"));
       const b = el("button", "", "はじめる"); b.type = "button";
-      b.addEventListener("click", () => openJoin(() => renderFriends(true)));
+      b.addEventListener("click", () => openJoin("fr", () => renderFriends(true)));
       c.append(b);
       box.append(c);
       return;
@@ -748,7 +781,16 @@
       list.append(ul);
     };
     drawList();
-    box.append(me, add, sec, list);
+    const stop = el("button", "plain danger rm", "フレンドをやめる"); stop.type = "button";
+    stop.addEventListener("click", async () => {
+      if (!confirm("フレンドをやめますか？サーバーから名前と時間割が消え、友だち全員とのつながりが切れます。")) return;
+      try {
+        await call("DELETE", "/friends");
+        srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends");
+        await dropSrvIfUnused(); lastSync = ""; renderFriends();
+      } catch (e) { alert(e.message); }
+    });
+    box.append(me, add, sec, list, stop);
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); }
       catch (e) { /* 前回の一覧のまま */ }
@@ -809,38 +851,38 @@
     back.append(sh); document.body.append(back);
   }
 
-  // 設定の「締切の通知」
-  function notifyCard() {
+  // ベルのボタンから開く「締切の通知」のページ
+  function renderNotify() {
+    const box = $("tabNt");
+    box.textContent = "";
+    const head = el("div", "set-head");
+    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
+    bk.addEventListener("click", () => setTab(lastTab));
+    head.append(bk, el("h2", "", "締切の通知"));
+    box.append(head);
     const c = el("div", "card");
-    c.append(el("h2", "", "締切の通知"));
-    if (!API) { c.append(el("p", "muted", "準備中です。今は上のカレンダー登録で通知を受け取れます。")); return c; }
-    if (!srv) {
-      c.append(el("p", "muted", "締切が近づくと、スマホに通知します。作者のサーバーを使います（送るのは課題名と日時だけ）。"));
-      const b = el("button", "", "通知を使う"); b.type = "button";
-      b.addEventListener("click", () => openJoin(renderSettings));
+    box.append(c);
+    if (!API) { c.append(el("p", "muted", "準備中です。今は「設定 → 締切をスマホのカレンダーに入れる」で通知を受け取れます。")); return; }
+    if (!srv || !srv.nt) {
+      c.append(el("h2", "", "締切が近づいたら知らせる"),
+        el("p", "muted", "アプリを開いていなくても、「明日締切」「あと3時間」などをスマホに通知します。いつ知らせるかは自分で選べます。"));
+      const b = el("button", "", "通知を始める"); b.type = "button";
+      b.addEventListener("click", () => openJoin("nt", renderNotify));
       c.append(b);
-      return c;
+      return;
     }
     const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     const p = srv.prefs || {};
     const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時に、今日と明日の締切をまとめて"]];
-    const box = el("div", "nt-opts");
-    opts.forEach(([k, label]) => {
-      const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
-      i.addEventListener("change", async () => {
-        srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); store.set("srv", srv);
-        try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
-      });
-      l.append(i, " " + label); box.append(l);
-    });
     const msg = el("p", "msg");
     if (!can && ios && !standalone) {
-      c.append(el("p", "note", "iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」で入れたMooletからだけ通知を受け取れます。ホーム画面のMooletを開いて、ここをもう一度押してください。"));
+      c.append(el("h2", "", "あと1歩"),
+        el("p", "note", "iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」で入れたMooletからだけ通知を受け取れます。ホーム画面のMooletを開いて、もう一度ベルを押してください。"));
     } else if (!can) {
       c.append(el("p", "note", "このブラウザは通知に対応していません。"));
     } else if (!srv.push || Notification.permission !== "granted") {
-      c.append(el("p", "muted", "通知を受け取るには、このスマホで許可が必要です。"));
+      c.append(el("h2", "", "あと1歩"), el("p", "muted", "通知を受け取るには、このスマホで許可が必要です。"));
       const b = el("button", "", "通知を許可する"); b.type = "button";
       b.addEventListener("click", async () => {
         b.disabled = true;
@@ -852,31 +894,44 @@
           const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (ch) => ch.charCodeAt(0)) });
           if (!opts.some(([k]) => p[k])) srv.prefs = { day1: true, h3: true };
           await call("PUT", "/me", { push: sub.toJSON(), prefs: srv.prefs });
-          srv.push = true; store.set("srv", srv); lastSync = ""; srvSync();
-          renderSettings();
+          srv.push = true; saveSrv(); lastSync = ""; srvSync(); drawBell();
+          renderNotify();
         } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; b.disabled = false; }
       });
       c.append(b);
     } else {
-      c.append(el("p", "muted", "いつ知らせるか（いくつでも）："), box);
+      c.append(el("h2", "", "いつ知らせるか"), el("p", "muted", "いくつでも選べます。"));
+      const list = el("div", "nt-opts");
+      opts.forEach(([k, label]) => {
+        const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
+        i.addEventListener("change", async () => {
+          srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
+          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+        });
+        l.append(i, " " + label); list.append(l);
+      });
       const t = el("button", "ghost", "試しに1通送る"); t.type = "button";
       t.addEventListener("click", async () => {
         try { await call("POST", "/test-push"); msg.textContent = "送りました。数秒で届きます。"; msg.className = "msg ok"; }
         catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
       });
-      c.append(t);
+      c.append(list, t);
     }
-    const del = el("button", "plain danger", "サーバーのデータを消す"); del.type = "button";
-    del.addEventListener("click", async () => {
-      if (!confirm("サーバーにある、あなたの名前・時間割・締切・友だちのつながりをすべて消しますか？通知も止まり、フレンドコードも使えなくなります。")) return;
-      try { await call("DELETE", "/me"); } catch (e) { if (srv) { alert(e.message); return; } }
-      srv = null; friends = []; store.del("srv"); store.del("friends");
-      try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
-      renderSettings();
+    c.append(msg);
+    const stop = el("button", "plain danger rm", "通知をやめる"); stop.type = "button";
+    stop.addEventListener("click", async () => {
+      if (!confirm("通知をやめますか？サーバーに送った締切は消えます。")) return;
+      try {
+        await call("PUT", "/me", { push: null, prefs: {}, dl: [] });
+        try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
+        srv.nt = false; srv.push = false; srv.prefs = {}; saveSrv();
+        await dropSrvIfUnused(); lastSync = ""; drawBell(); renderNotify();
+      } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
     });
-    c.append(msg, el("p", "muted small", `サーバーに登録中（名前：${srv.name || "なし"}）`), del);
-    return c;
+    box.append(stop);
   }
+  // ベルの見た目：通知が動いているときは塗る
+  function drawBell() { $("btnNt").classList.toggle("on", notifyOn()); }
 
   function renderSettings() {
     const box = $("tabSet");
@@ -936,8 +991,12 @@
       el("p", "muted", `${auth.sitename || auth.site} にログイン中。データはこのスマホの中に保存します（通知・フレンドを使う場合は、その分だけサーバーへ）。`));
     const out2 = el("button", "ghost", "ログアウトしてデータを消す");
     out2.type = "button";
-    out2.addEventListener("click", () => {
-      if (!confirm("ログアウトして、このスマホに保存した課題・時間割を消しますか？" + (srv ? "\n（サーバーのデータは残ります。消すときは先に「サーバーのデータを消す」を押してください）" : ""))) return;
+    out2.addEventListener("click", async () => {
+      if (!confirm("ログアウトして、このスマホに保存した課題・時間割を消しますか？" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だちとのつながりも切れます。" : ""))) return;
+      if (srv) {
+        try { await call("DELETE", "/me"); } catch (e) { if (srv) { alert("サーバーのデータを消せませんでした。通信を確かめて、もう一度押してください。"); return; } }
+        try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
+      }
       Object.keys(localStorage).filter((k) => k.startsWith("kym:")).forEach((k) => localStorage.removeItem(k));
       location.reload();
     });
@@ -945,7 +1004,7 @@
     ab.href = "#about";
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
-    box.append(cal, notifyCard(), per, acc, ver);
+    box.append(cal, per, acc, ver);
   }
 
   async function refresh() {
@@ -992,6 +1051,7 @@
   });
   $("btnReload").addEventListener("click", refresh);
   $("btnSet").addEventListener("click", () => setTab($("tabSet").hidden ? "tabSet" : lastTab));
+  $("btnNt").addEventListener("click", () => setTab($("tabNt").hidden ? "tabNt" : lastTab));
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();

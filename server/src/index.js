@@ -135,9 +135,10 @@ async function api(req, env) {
   // コードを入れると、お互いに友だちになる（コードを教えた＝見せてよい、という扱い）
   if (path === "/api/friends" && req.method === "POST") {
     const code = normCode(body.code);
+    if (!me.name) return ng("先にフレンドを始めてください", 400, req, env);
     if (code.length !== 8) return ng("コードは8文字です", 400, req, env);
     const f = await env.DB.prepare("SELECT id, name, tt, updated FROM users WHERE code = ?").bind(code).first();
-    if (!f) return ng("そのコードの人は見つかりませんでした", 404, req, env);
+    if (!f || !f.name) return ng("そのコードの人は見つかりませんでした", 404, req, env);
     if (f.id === me.id) return ng("自分のコードです", 400, req, env);
     const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM friends WHERE a = ?").bind(me.id).first();
     if (n.n >= MAX_FRIENDS) return ng(`友だちは${MAX_FRIENDS}人までです`, 400, req, env);
@@ -146,6 +147,15 @@ async function api(req, env) {
       env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(f.id, me.id, now),
     ]);
     return json({ id: f.id, name: f.name, tt: JSON.parse(f.tt), updated: f.updated }, 200, req, env);
+  }
+  // フレンドをやめる：つながりを全部切り、名前と時間割を消し、コードも作り直す（通知はそのまま）
+  if (path === "/api/friends" && req.method === "DELETE") {
+    const code = await newCode(env);
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
+      env.DB.prepare("UPDATE users SET name = '', tt = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
+    ]);
+    return json({ ok: true, code }, 200, req, env);
   }
   const fm = /^\/api\/friends\/([a-z0-9]+)$/.exec(path);
   if (fm && req.method === "DELETE") {
