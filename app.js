@@ -4,7 +4,8 @@
 // 保存するのはこの端末の localStorage だけ。パスワードは保存しない。
 (function () {
   "use strict";
-  const K = globalThis.KYM; // 拡張機能と共通の表示用の関数（lib.js）
+  const K = globalThis.KYM;
+  const APP_VERSION = "0.3.0"; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -144,12 +145,15 @@
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
     $("btnReload").hidden = view !== "app";
+    $("btnSet").hidden = view !== "app";
   }
   function setTab(id) {
     ["tabTasks", "tabTT", "tabSet"].forEach((t) => { $(t).hidden = t !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
+    $("btnSet").setAttribute("aria-pressed", String(id === "tabSet"));
+    window.scrollTo(0, 0);
     if (id === "tabTT") renderTT();
   }
 
@@ -476,7 +480,8 @@
     const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
     ab.href = "#about";
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
-    box.append(cal, per, acc);
+    const ver = el("p", "small", "きょうの課題 Ver. " + APP_VERSION);
+    box.append(cal, per, acc, ver);
   }
 
   async function refresh() {
@@ -493,7 +498,7 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        setStatus("更新できませんでした" + (data ? "（" + fetchedText().replace("に更新", "の内容") + "）" : ""), true);
+        setStatus("更新できませんでした" + (data ? "（前回の内容を表示中）" : ""), true);
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
@@ -522,6 +527,7 @@
     $("btnLogin").disabled = false;
   });
   $("btnReload").addEventListener("click", refresh);
+  $("btnSet").addEventListener("click", () => setTab($("tabSet").hidden ? "tabSet" : "tabTasks"));
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();

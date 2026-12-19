@@ -121,3 +121,5 @@ table.per-tbl input{width:auto;padding:8px 10px}
 .tabs button[aria-current=page]{color:var(--accent)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .card .muted+form{margin-top:14px}
+.top-btns{display:flex;gap:8px}
+.icon-btn[aria-pressed=true]{background:var(--accent);color:#fff}
