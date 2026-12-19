@@ -41,7 +41,7 @@ Moodleの締切と時間割を、スマホでひと目で確認するWebアプ�
 
 1. 手元で動かして（下の「手元で動かす」）、ログイン・課題・時間割・設定を一通り確かめる
 2. 版を上げる：`index.html` の「版」と `?v=` の3か所、`sw.js` の `CACHE` とファイル名の `?v=`（古い部品が残らないように）
-3. GitHub に送る。数分で https://rysuei-jpg.github.io/kyou-no-kadai/ に反映される
+3. GitHub に送る。数分で https://rysuei-jpg.github.io/moolet/ に反映される
 4. 大きく変えるときは、`beta` ブランチで作業し、試してくれる人にだけ手元で確かめてもらってから `main` に入れる
 
 ## 手元で動かす
