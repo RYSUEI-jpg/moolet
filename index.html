@@ -31,7 +31,38 @@
     </form>
     <p class="msg" id="loginMsg" role="status"></p>
   </section>
-  <p class="muted small">個人が作った非公式アプリです。大学・Moodle社とは関係ありません。</p>
+  <p class="muted small">個人が作った非公式アプリです。大学・Moodle社とは関係ありません。<br><a href="#about" class="toAbout">このアプリについて・プライバシー</a></p>
+</main>
+
+<!-- このアプリについて -->
+<main id="viewAbout" hidden>
+  <section class="card">
+    <h2>このアプリについて</h2>
+    <p>「きょうの課題」は、宮崎産業経営大学の学生（松田隆聖）が授業「データサイエンス演習」で作った、個人制作の非公式アプリです。大学・Moodle社とは関係ありません。</p>
+  </section>
+  <section class="card">
+    <h2>データの扱い</h2>
+    <ul>
+      <li><b>パスワード：</b>ログインのときにMoodleへ直接送るだけで、保存しません。作者にも届きません。</li>
+      <li><b>読み取るもの：</b>自分の課題の締切、受講している授業の一覧、授業の中の活動の名前（出席リンクを探すため）。成績や提出物は読みません。</li>
+      <li><b>保存する場所：</b>このスマホのブラウザの中だけです（Moodleが発行するログイン用の合鍵、課題、時間割、設定）。</li>
+      <li><b>送り先：</b>大学のMoodleとだけ通信します。作者のサーバーはなく、利用状況の記録や広告もありません。</li>
+      <li><b>カレンダー登録：</b>使った場合だけ、Moodleが発行したカレンダー用のURLを、自分でGoogleなどのカレンダーに登録します。</li>
+      <li><b>消し方：</b>「設定」の「ログアウトしてデータを消す」で、このスマホに保存したものはすべて消えます。Moodleの「プロフィール → セキュリティキー」からも合鍵を無効にできます。</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h2>確かめられること</h2>
+    <p>プログラムはすべて公開しています。データをどこにも送っていないことは、だれでも確かめられます。</p>
+    <p><a href="https://github.com/RYSUEI-jpg/kyou-no-kadai" target="_blank" rel="noopener">ソースコード（GitHub）</a></p>
+  </section>
+  <section class="card">
+    <h2>不具合・要望</h2>
+    <p><a href="https://github.com/RYSUEI-jpg/kyou-no-kadai/issues/new/choose" target="_blank" rel="noopener">GitHubで報告する</a>（GitHubのアカウントが要ります）。アカウントがない人は、作者に直接伝えてください。</p>
+    <p class="muted">報告にパスワードやIDは書かないでください。</p>
+  </section>
+  <p class="muted small">版：v0.1.0（2026-12-19）</p>
+  <p><a href="#" class="back">← もどる</a></p>
 </main>
 
 <!-- 本体 -->

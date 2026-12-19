@@ -139,6 +139,7 @@
 
   /* ---------- 画面 ---------- */
   function show(view) {
+    $("viewAbout").hidden = view !== "about";
     $("viewLogin").hidden = view !== "login";
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
@@ -388,7 +389,9 @@
       Object.keys(localStorage).filter((k) => k.startsWith("kym:")).forEach((k) => localStorage.removeItem(k));
       location.reload();
     });
-    acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"));
+    const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
+    ab.href = "#about";
+    acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     box.append(cal, per, acc);
   }
 
@@ -440,6 +443,19 @@
 
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
-  if (auth) { show("app"); setTab("tabTasks"); if (data) render(); refresh(); }
+  // このアプリについて（#about）
+  function route() {
+    if (location.hash === "#about") { show("about"); window.scrollTo(0, 0); return true; }
+    return false;
+  }
+  window.addEventListener("hashchange", () => {
+    if (route()) return;
+    if (auth) { show("app"); render(); } else show("login");
+  });
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest("a.back")) { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = ""); }
+  });
+  if (route()) { /* 説明を先に見せる */ }
+  else if (auth) { show("app"); setTab("tabTasks"); if (data) render(); refresh(); }
   else show("login");
 })();
