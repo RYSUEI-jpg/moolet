@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.2"
+  const APP_VERSION = "0.9.3"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -599,7 +599,7 @@
   /* ---------- サーバー機能（通知とフレンド）：使う人だけ ---------- */
   // 送るのは：表示名・時間割・（通知を使うときだけ）締切。大学のID・パスワード・Moodleの合鍵は送らない
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-  const API_PROD = "";                         // 公開したら Workers の URL を入れる（空のあいだはサーバー機能を出さない）
+  const API_PROD = "https://moolet-api.moolet.workers.dev/api"; // 空にするとサーバー機能を出さない
   const API = LOCAL ? "http://127.0.0.1:8787/api" : API_PROD;
   let srv = store.get("srv", null);           // { id, secret, code, name }
   let friends = store.get("friends", []);     // [{ id, name, tt, updated }]
