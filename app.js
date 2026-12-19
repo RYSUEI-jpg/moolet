@@ -1,11 +1,11 @@
-// ムーレット（Moolet）
+// Moolet
 // サーバーを使わない Web アプリ。スマホのブラウザから大学の Moodle の
 // モバイル用 Web サービス（公式アプリと同じ入り口）を直接呼ぶ。
 // 保存するのはこの端末の localStorage だけ。パスワードは保存しない。
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.5.0"; // 拡張機能と共通の表示用の関数（lib.js）
+  const APP_VERSION = "0.5.1"; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -537,7 +537,7 @@
     const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
     ab.href = "#about";
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
-    const ver = el("p", "small", "ムーレット（Moolet） Ver. " + APP_VERSION);
+    const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
     box.append(cal, per, acc, ver);
   }
 
