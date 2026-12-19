@@ -438,7 +438,7 @@
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
   });
 
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 
   if (auth) { show("app"); setTab("tabTasks"); if (data) render(); refresh(); }
   else show("login");
