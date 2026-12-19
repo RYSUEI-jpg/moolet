@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.0"
+  const APP_VERSION = "0.9.1"
   const TERMS_VER = 1;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -124,23 +124,31 @@
     store.set("data", data);
   }
 
+  // 出席用の活動を探す。探し中・失敗はこの起動の間だけ覚える
+  const attBusy = new Set(), attFail = new Set();
+  async function findAtt(c) {
+    attBusy.add(c.id); attFail.delete(c.id);
+    try {
+      const sections = await ws("core_course_get_contents", { courseid: c.id, options: [{ name: "excludecontents", value: true }] });
+      let url = null;
+      const mods = sections.flatMap((s) => s.modules || []).filter((m) => m.uservisible !== false && m.url);
+      const hit = mods.find((m) => m.modname === "attendance") ||
+        mods.filter((m) => ATT_WORDS.test(m.name)).pop();
+      if (hit) url = hit.url;
+      att[c.id] = { url, at: Date.now() };
+      store.set("att", att);
+      return true;
+    } catch (e) { attFail.add(c.id); return false; }
+    finally { attBusy.delete(c.id); }
+  }
   async function checkAttendance() {
     const DAY = 86400000;
     let changed = false;
     for (const c of ttCourses().filter((x) => place(x))) {
       if (att[c.id] && Date.now() - att[c.id].at < DAY) continue;
-      try {
-        const sections = await ws("core_course_get_contents", { courseid: c.id, options: [{ name: "excludecontents", value: true }] });
-        let url = null;
-        const mods = sections.flatMap((s) => s.modules || []).filter((m) => m.uservisible !== false && m.url);
-        const hit = mods.find((m) => m.modname === "attendance") ||
-          mods.filter((m) => ATT_WORDS.test(m.name)).pop();
-        if (hit) url = hit.url;
-        att[c.id] = { url, at: Date.now() };
-        changed = true;
-      } catch (e) { /* 次の機会に */ }
+      if (await findAtt(c)) changed = true;
     }
-    if (changed) { store.set("att", att); renderTT(); }
+    if (changed) renderTT();
   }
 
   /* ---------- 画面 ---------- */
@@ -155,7 +163,9 @@
     $("btnReload").hidden = view !== "app";
     $("btnSet").hidden = view !== "app";
   }
+  let lastTab = "tabTasks";                    // 設定を閉じたときに戻る先
   function setTab(id) {
+    if (id !== "tabSet") lastTab = id;
     ["tabTasks", "tabTT", "tabSet"].forEach((t) => { $(t).hidden = t !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
@@ -237,9 +247,8 @@
       const wrap = el("div", "next-wrap");
       const next = el("a", "next u-" + K.urgency(fl));
       next.href = f.url; next.target = "_blank"; next.rel = "noopener";
-      const meta = courseLine(f, "meta");
-      meta.append(el("span", "", "・ " + K.fmtDue(f.due) + " まで"));
-      next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title), meta);
+      next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title),
+        courseLine(f, "meta"), el("div", "due", K.fmtDue(f.due) + " まで"));
       wrap.append(next, checkBtn(f));
       box.append(wrap);
 
@@ -259,8 +268,9 @@
           if (e.extra) t.append(el("span", "tag", "タイムライン外"));
           a.append(t, courseLine(e, "c"));
           const when = el("span", "when");
-          when.append(el("b", "", g === "今日" || g === "明日" ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`),
-            el("small", "", K.leftText(left).replace("あと", "")));
+          // 今日：時刻＋残り時間、明日：時刻だけ（見出しが「明日」）、それ以降：日付＋残り日数
+          when.append(el("b", "", g === "今日" || g === "明日" ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`));
+          if (g !== "明日") when.append(el("small", "", K.leftText(left).replace("あと", "")));
           row.append(a, when, checkBtn(e));
           ul.append(row);
         });
@@ -288,7 +298,8 @@
   function cellLabel(c) {
     const name = nick[c.id] || K.shortName(c.name);
     const m = /^(.+?)\s*([A-ZＡ-ＺⅠ-Ⅹ]|I{1,3}|IV|[0-9０-９])$/.exec(name);
-    const box = el("span", "cname");
+    // 長い名前は字を小さくして4行まで（略称を付ければ大きく出る）
+    const box = el("span", "cname" + (name.length > 10 ? " long" : ""));
     if (m && !nick[c.id]) { box.append(m[1]); box.append(el("span", "suf", m[2])); }
     else box.append(name);
     return box;
@@ -380,14 +391,33 @@
     nk.append(ni);
 
     // 出席（いちばん押しやすく）
-    const a = att[c.id];
-    if (a && a.url) {
-      const b = el("a", "big-btn", "出席する");
-      b.href = a.url; b.target = "_blank"; b.rel = "noopener";
-      sh.append(b);
-    } else {
-      sh.append(el("p", "note", a ? "この授業のMoodleには、出席用の活動が見つかりませんでした。" : "出席用の活動を探しています…"));
-    }
+    const attBox = el("div");
+    const drawAtt = () => {
+      attBox.textContent = "";
+      const a = att[c.id];
+      if (a && a.url) {
+        const b = el("a", "big-btn", "出席する");
+        b.href = a.url; b.target = "_blank"; b.rel = "noopener";
+        attBox.append(b);
+      } else if (a) {
+        attBox.append(el("p", "note", "この授業のMoodleには、出席用の活動が見つかりませんでした。"));
+      } else if (attBusy.has(c.id)) {
+        attBox.append(el("p", "note", "出席用の活動を探しています…"));
+      } else {
+        const n = el("div", "note note-ng");
+        n.append(el("span", "", "出席用の活動を探せませんでした。通信を確かめてください。"));
+        const r = el("button", "ghost", "もう一度探す"); r.type = "button";
+        r.addEventListener("click", async () => {
+          const p = findAtt(c); drawAtt();
+          if (await p) renderTT();
+          drawAtt();
+        });
+        n.append(r);
+        attBox.append(n);
+      }
+    };
+    drawAtt();
+    sh.append(attBox);
 
     // 自分で数える出席（紙の出席など）
     const ac = el("div", "att-count");
@@ -439,10 +469,13 @@
     const cl = el("button", "plain", "閉じる");
     cl.type = "button";
     cl.addEventListener("click", close);
-    const rm = el("button", "plain danger", "時間割から外す");
+    const rm = el("button", "plain danger rm", "時間割から外す");
     rm.type = "button";
-    rm.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); close(); renderTT(); });
-    sh.append(nk, open, rm, cl);
+    rm.addEventListener("click", () => {
+      if (!confirm(`「${c.name}」を時間割から外しますか？\n（あとで空いたマスの＋から置き直せます）`)) return;
+      tt[c.id] = "none"; saveTT(); close(); renderTT();
+    });
+    sh.append(nk, open, cl, rm);
     back.append(sh);
     document.body.append(back);
     cl.focus();
@@ -563,6 +596,11 @@
   function renderSettings() {
     const box = $("tabSet");
     box.textContent = "";
+    const head = el("div", "set-head");
+    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
+    bk.addEventListener("click", () => setTab(lastTab));
+    head.append(bk, el("h2", "", "設定"));
+    box.append(head);
     // スマホに通知（カレンダー登録）
     const cal = el("div", "card");
     cal.append(el("h2", "", "締切をスマホのカレンダーに入れる"),
@@ -639,7 +677,7 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        setStatus("更新できませんでした" + (data ? "（前回の内容を表示中）" : ""), true);
+        setStatus(data ? "更新できず・前回の内容です" : "更新できませんでした", true);
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
@@ -668,7 +706,7 @@
     $("btnLogin").disabled = false;
   });
   $("btnReload").addEventListener("click", refresh);
-  $("btnSet").addEventListener("click", () => setTab($("tabSet").hidden ? "tabSet" : "tabTasks"));
+  $("btnSet").addEventListener("click", () => setTab($("tabSet").hidden ? "tabSet" : lastTab));
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
