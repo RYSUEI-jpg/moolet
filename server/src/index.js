@@ -1,0 +1,245 @@
+// Moolet サーバー：締切の通知とフレンド（時間割の見せ合い）
+// 大学のパスワードとMoodleの合鍵は受け取らない。本人が送った名前・時間割・締切・通知設定だけを置く。
+import { sendPush } from "./webpush.js";
+
+const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 見間違えやすい 0 O 1 I L を除く
+const MAX_FRIENDS = 100;
+const H = 3600 * 1000;
+
+/* ---------- 小物 ---------- */
+const rand = (n, abc) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => abc[b % abc.length]).join("");
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const sha = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+const normCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const str = (v, max) => String(v == null ? "" : v).slice(0, max);
+
+function cors(req, env) {
+  const o = req.headers.get("Origin") || "";
+  const ok = (env.ALLOW_ORIGINS || "").split(",").includes(o);
+  return ok ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : {};
+}
+const json = (data, status, req, env) => new Response(JSON.stringify(data), {
+  status: status || 200, headers: { "Content-Type": "application/json; charset=utf-8", ...cors(req, env) },
+});
+const ng = (msg, status, req, env) => json({ error: msg }, status, req, env);
+
+// 送られてきたデータを、決まった形・大きさに切りそろえる
+function cleanTT(tt) {
+  if (!Array.isArray(tt)) return [];
+  return tt.slice(0, 60).map((x) => ({
+    d: Math.max(0, Math.min(6, x.d | 0)), p: Math.max(1, Math.min(8, x.p | 0)),
+    cid: x.cid | 0, name: str(x.name, 80),
+  })).filter((x) => x.name);
+}
+function cleanDL(dl) {
+  if (!Array.isArray(dl)) return [];
+  return dl.slice(0, 100).map((x) => ({ id: x.id | 0, title: str(x.title, 120), due: x.due | 0, course: str(x.course, 80) }))
+    .filter((x) => x.title && x.due > 0);
+}
+function cleanPrefs(p) {
+  p = p || {};
+  return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning };
+}
+function cleanPush(s) {
+  if (!s || typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || !s.keys) return null;
+  return { endpoint: s.endpoint.slice(0, 1000), keys: { p256dh: str(s.keys.p256dh, 200), auth: str(s.keys.auth, 100) } };
+}
+
+async function auth(req, env) {
+  const m = /^Bearer ([A-Za-z0-9]+)\.([A-Za-z0-9]+)$/.exec(req.headers.get("Authorization") || "");
+  if (!m) return null;
+  const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(m[1]).first();
+  if (!u || u.secret_hash !== await sha(m[2])) return null;
+  return u;
+}
+const pubMe = (u) => ({ id: u.id, code: u.code, name: u.name, prefs: JSON.parse(u.prefs), push: !!u.push });
+
+async function newCode(env) {
+  for (let i = 0; i < 5; i++) {
+    const c = rand(8, CODE_ABC);
+    if (!await env.DB.prepare("SELECT 1 FROM users WHERE code = ?").bind(c).first()) return c;
+  }
+  throw new Error("code");
+}
+
+/* ---------- 窓口 ---------- */
+async function api(req, env) {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const now = Date.now();
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: { ...cors(req, env), "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE",
+      "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Max-Age": "86400" } });
+  }
+  let body = {};
+  if (req.method === "POST" || req.method === "PUT") {
+    const t = await req.text();
+    if (t.length > 64 * 1024) return ng("大きすぎます", 413, req, env);
+    try { body = t ? JSON.parse(t) : {}; } catch (e) { return ng("形が違います", 400, req, env); }
+  }
+
+  if (path === "/api/vapid" && req.method === "GET") return json({ key: env.VAPID_PUBLIC }, 200, req, env);
+
+  // はじめて使う：端末ごとの鍵を作る（大学のIDとは無関係）
+  if (path === "/api/register" && req.method === "POST") {
+    const id = rand(16, "abcdefghijklmnopqrstuvwxyz0123456789");
+    const secret = rand(32, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
+    const code = await newCode(env);
+    await env.DB.prepare("INSERT INTO users (id, secret_hash, code, name, created, updated) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(id, await sha(secret), code, str(body.name, 20).trim(), now, now).run();
+    return json({ id, secret, code }, 200, req, env);
+  }
+
+  const me = await auth(req, env);
+  if (!me) return ng("鍵が違います", 401, req, env);
+
+  if (path === "/api/me") {
+    if (req.method === "GET") return json(pubMe(me), 200, req, env);
+    if (req.method === "PUT") {
+      const set = [], val = [];
+      if ("name" in body) { set.push("name = ?"); val.push(str(body.name, 20).trim()); }
+      if ("tt" in body) { set.push("tt = ?"); val.push(JSON.stringify(cleanTT(body.tt))); }
+      if ("dl" in body) { set.push("dl = ?"); val.push(JSON.stringify(cleanDL(body.dl))); }
+      if ("prefs" in body) { set.push("prefs = ?"); val.push(JSON.stringify(cleanPrefs(body.prefs))); }
+      if ("push" in body) { set.push("push = ?"); const p = cleanPush(body.push); val.push(p ? JSON.stringify(p) : null); }
+      if (set.length) {
+        set.push("updated = ?"); val.push(now);
+        await env.DB.prepare(`UPDATE users SET ${set.join(", ")} WHERE id = ?`).bind(...val, me.id).run();
+      }
+      const u = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(me.id).first();
+      return json(pubMe(u), 200, req, env);
+    }
+    // やめる：自分のデータと友だちのつながりを全部消す
+    if (req.method === "DELETE") {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
+        env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(me.id),
+        env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me.id),
+      ]);
+      return json({ ok: true }, 200, req, env);
+    }
+  }
+
+  // フレンドコードを作り直す（前のコードは使えなくなる）
+  if (path === "/api/me/code" && req.method === "POST") {
+    const code = await newCode(env);
+    await env.DB.prepare("UPDATE users SET code = ?, updated = ? WHERE id = ?").bind(code, now, me.id).run();
+    return json({ code }, 200, req, env);
+  }
+
+  if (path === "/api/friends" && req.method === "GET") {
+    const rs = await env.DB.prepare(
+      "SELECT u.id, u.name, u.tt, u.updated FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
+    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated })), 200, req, env);
+  }
+  // コードを入れると、お互いに友だちになる（コードを教えた＝見せてよい、という扱い）
+  if (path === "/api/friends" && req.method === "POST") {
+    const code = normCode(body.code);
+    if (code.length !== 8) return ng("コードは8文字です", 400, req, env);
+    const f = await env.DB.prepare("SELECT id, name, tt, updated FROM users WHERE code = ?").bind(code).first();
+    if (!f) return ng("そのコードの人は見つかりませんでした", 404, req, env);
+    if (f.id === me.id) return ng("自分のコードです", 400, req, env);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM friends WHERE a = ?").bind(me.id).first();
+    if (n.n >= MAX_FRIENDS) return ng(`友だちは${MAX_FRIENDS}人までです`, 400, req, env);
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(me.id, f.id, now),
+      env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(f.id, me.id, now),
+    ]);
+    return json({ id: f.id, name: f.name, tt: JSON.parse(f.tt), updated: f.updated }, 200, req, env);
+  }
+  const fm = /^\/api\/friends\/([a-z0-9]+)$/.exec(path);
+  if (fm && req.method === "DELETE") {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(me.id, fm[1]),
+      env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(fm[1], me.id),
+    ]);
+    return json({ ok: true }, 200, req, env);
+  }
+
+  // 試しに通知を1通送る
+  if (path === "/api/test-push" && req.method === "POST") {
+    if (!me.push) return ng("通知が許可されていません", 400, req, env);
+    const st = await sendPush(JSON.parse(me.push), { title: "Moolet", body: "通知が届きました。締切が近づくとお知らせします。" }, env);
+    return json({ status: st }, st < 300 ? 200 : 502, req, env);
+  }
+
+  return ng("見つかりません", 404, req, env);
+}
+
+/* ---------- 通知（10分ごと） ---------- */
+// 日本時間の日付と時刻
+const jst = (ms) => { const d = new Date(ms + 9 * H); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), dow: d.getUTCDay() }; };
+const jstMidnight = (ms) => { const j = jst(ms); return Date.UTC(j.y, j.m - 1, j.d) - 9 * H; };
+const DOW = ["日", "月", "火", "水", "木", "金", "土"];
+const fmt = (sec) => { const j = jst(sec * 1000); return `${j.m}/${j.d}（${DOW[j.dow]}）${String(j.h).padStart(2, "0")}:${String(j.mi).padStart(2, "0")}`; };
+
+// 1人分：いま送るべき通知と、その記録用の鍵を決める（テストしやすいよう外に出す）
+export function plan(user, now, sentKeys) {
+  const p = JSON.parse(user.prefs || "{}");
+  const dl = JSON.parse(user.dl || "[]").filter((e) => e.due * 1000 > now);
+  const keys = [], hits = [];
+  for (const e of dl) {
+    const due = e.due * 1000;
+    const rules = [
+      ["h1", p.h1, due - 1 * H],
+      ["h3", p.h3, due - 3 * H],
+      ["d1", p.day1, jstMidnight(due) - 3 * H], // 前日の21時
+    ];
+    let hit = false;
+    for (const [k, on, at] of rules) {
+      const key = `${k}:${e.id}:${e.due}`;
+      if (on && now >= at && !sentKeys.has(key)) { keys.push(key); hit = true; }
+    }
+    if (hit) hits.push(e);
+  }
+  let morning = null;
+  const j = jst(now);
+  const mKey = `m:${j.y}-${j.m}-${j.d}`;
+  if (p.morning && j.h >= 8 && j.h < 11 && !sentKeys.has(mKey)) {
+    keys.push(mKey);
+    const end = jstMidnight(now) + 48 * H; // 明日いっぱい
+    morning = dl.filter((e) => e.due * 1000 < end);
+  }
+  let msg = null;
+  if (hits.length) {
+    hits.sort((a, b) => a.due - b.due);
+    const left = hits[0].due * 1000 - now;
+    // 「あと40分で締切」「あと3時間で締切」「明日締切」
+    const lt = left < H ? `あと${Math.max(1, Math.round(left / 60000))}分で締切`
+      : left < 24 * H ? `あと${Math.floor(left / H)}時間で締切` : "明日締切";
+    msg = hits.length === 1
+      ? { title: `${lt}：${hits[0].title}`, body: `${hits[0].course ? hits[0].course + "・" : ""}${fmt(hits[0].due)} まで` }
+      : { title: `締切が近い課題 ${hits.length}件（いちばん近いのは${lt.replace("で締切", "").replace("明日締切", "明日")}）`,
+        body: hits.slice(0, 4).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n") };
+  } else if (morning && morning.length) {
+    msg = { title: `今日・明日の締切 ${morning.length}件`, body: morning.slice(0, 4).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n") };
+  }
+  return { keys, msg };
+}
+
+async function tick(env) {
+  const now = Date.now();
+  const users = (await env.DB.prepare("SELECT id, prefs, dl, push FROM users WHERE push IS NOT NULL").all()).results;
+  for (const u of users) {
+    try {
+      const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
+      const { keys, msg } = plan(u, now, sent);
+      if (!keys.length) continue;
+      if (msg) {
+        const st = await sendPush(JSON.parse(u.push), { ...msg, url: "/" }, env);
+        if (st === 404 || st === 410) { await env.DB.prepare("UPDATE users SET push = NULL WHERE id = ?").bind(u.id).run(); continue; }
+        if (st >= 300) continue; // 次の回にもう一度
+      }
+      await env.DB.batch(keys.map((k) => env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
+    } catch (e) { console.log("tick", u.id, e.message); }
+  }
+  await env.DB.prepare("DELETE FROM sent WHERE at < ?").bind(now - 40 * 24 * H).run();
+}
+
+export default {
+  async fetch(req, env) {
+    try { return await api(req, env); }
+    catch (e) { console.log(e.stack); return ng("サーバーで問題が起きました", 500, req, env); }
+  },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(tick(env)); },
+};

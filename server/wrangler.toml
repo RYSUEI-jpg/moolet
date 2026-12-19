@@ -1,0 +1,16 @@
+name = "moolet-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "moolet"
+database_id = "local-dev"   # 公開するときに wrangler d1 create moolet で作った id に置き換える
+
+[triggers]
+crons = ["*/10 * * * *"]   # 10分ごとに通知を確かめる
+
+[vars]
+ALLOW_ORIGINS = "https://moolet.pages.dev,http://localhost:8765,http://localhost:8766,http://127.0.0.1:8765"
+VAPID_SUBJECT = "https://moolet.pages.dev/"
+# VAPID_PUBLIC / VAPID_PRIVATE は .dev.vars（手元）と wrangler secret（本番）に置く
