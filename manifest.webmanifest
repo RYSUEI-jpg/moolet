@@ -1,6 +1,6 @@
 {
-  "name": "きょうの課題",
-  "short_name": "きょうの課題",
+  "name": "ムーレット（Moolet）",
+  "short_name": "ムーレット",
   "description": "Moodleの締切と時間割をひと目で（個人制作の非公式アプリ）",
   "start_url": "./",
   "scope": "./",
