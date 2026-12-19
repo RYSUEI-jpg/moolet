@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.7.1"
+  const APP_VERSION = "0.8.0"
   const TERMS_VER = 1;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -28,7 +28,7 @@
   let att = store.get("att", {});             // 授業id → { url, at }
   let periods = store.get("periods", K.DEFAULTS.periods);
   let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
-  let editing = false, picked = null, query = "", viewDay = null;
+  let viewDay = null;
 
   /* ---------- Moodle との通信 ---------- */
   function flat(obj, prefix, out) {
@@ -280,15 +280,6 @@
   }
   function saveTT() { store.set("tt", tt); }
 
-  function chip(c, onPick) {
-    const b = el("button", "chip");
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(picked === c.id));
-    b.append(K.shortName(c.name));
-    if (c.cat !== undefined && onPick === "search" && c.cat) b.append(el("small", "", c.cat));
-    b.addEventListener("click", () => { editing = true; picked = picked === c.id ? null : c.id; renderTT(); });
-    return b;
-  }
 
   // 時間割のマスに出す名前。末尾の「B」「Ⅱ」などは小さく分けて、本体を読みやすくする
   function cellLabel(c) {
@@ -298,6 +289,60 @@
     if (m && !nick[c.id]) { box.append(m[1]); box.append(el("span", "suf", m[2])); }
     else box.append(name);
     return box;
+  }
+
+
+  // 空いたマスを押したとき：検索窓と、自分の授業の一覧（打つほど近い順に絞る）
+  const norm = (x) => (x || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)).replace(/[\s　・()（）【】\[\]]/g, "");
+  function score(c, q) {
+    const name = norm(c.name), all = name + norm(c.cat) + norm(c.hint);
+    if (name.startsWith(q)) return 100;
+    if (name.includes(q)) return 80;
+    if (all.includes(q)) return 60;
+    let i = 0, hit = 0; // 1文字ずつ順に含むか（飛ばし打ち）
+    for (const ch of q) { const j = name.indexOf(ch, i); if (j >= 0) { hit++; i = j + 1; } }
+    const r = hit / q.length;
+    return r >= 0.6 ? Math.round(r * 50) : 0;
+  }
+  function openPicker(d, p) {
+    const back = el("div", "sheet-back");
+    const sh = el("div", "sheet picker");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
+    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    const top = el("div", "picker-top");
+    const cl = el("button", "plain", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+    const pt = periods[p - 1] || [];
+    top.append(el("h2", "", `${K.DAYS[d]}曜 ${p}限` + (pt[0] ? `（${pt[0]}〜）` : "")), cl);
+    const inp = el("input");
+    inp.type = "search"; inp.placeholder = "授業名で探す（ひらがなでもOK）";
+    const list = el("div", "pick-rows");
+    const placed = new Set(ttCourses().filter((c) => place(c)).map((c) => c.id));
+    const nowS = Date.now() / 1000;
+    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id));
+    const draw = () => {
+      list.textContent = "";
+      const q = norm(inp.value);
+      const hits = !q ? pool.filter((c) => !c.end || c.end > nowS)
+        : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
+          .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
+      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。前の学期の授業は名前で探せます。"));
+      hits.forEach((c) => {
+        const b = el("button", "pick-row"); b.type = "button";
+        b.append(el("span", "t", c.name), el("span", "c", c.cat || ""));
+        b.addEventListener("click", () => {
+          Object.keys(tt).forEach((id) => { const v = tt[id]; if (v && v.d === d && v.p === p) tt[id] = "none"; });
+          tt[c.id] = { d, p }; saveTT(); close(); renderTT(); checkAttendance();
+        });
+        list.append(b);
+      });
+    };
+    inp.addEventListener("input", draw);
+    draw();
+    sh.append(top, inp, list);
+    back.append(sh);
+    document.body.append(back);
   }
 
   // 授業を押したときの詳しい表示（下から出る）
@@ -368,7 +413,10 @@
     const cl = el("button", "plain", "閉じる");
     cl.type = "button";
     cl.addEventListener("click", close);
-    sh.append(nk, open, cl);
+    const rm = el("button", "plain danger", "時間割から外す");
+    rm.type = "button";
+    rm.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); close(); renderTT(); });
+    sh.append(nk, open, rm, cl);
     back.append(sh);
     document.body.append(back);
     cl.focus();
@@ -388,10 +436,10 @@
     const maxP = Math.max(5, ...Object.keys(cell).map((k) => +k.split("-")[1]));
 
     // 曜日を選ぶ（初期は今日。土日は月曜）。「週」で表全体
-    if (viewDay === null) viewDay = today >= 1 && today <= days ? today - 1 : 0;
-    if (!editing) {
+    if (viewDay === null) viewDay = "week";
+    {
       const seg = el("div", "seg");
-      const opts = K.DAYS.slice(0, days).map((d, i) => [i, d]).concat([["week", "週"]]);
+      const opts = [["week", "週"]].concat(K.DAYS.slice(0, days).map((d, i) => [i, d]));
       opts.forEach(([v, label]) => {
         const b = el("button", "", label);
         b.type = "button";
@@ -403,7 +451,7 @@
       box.append(seg);
     }
 
-    if (!editing && viewDay !== "week") {
+    if (viewDay !== "week") {
       const d = viewDay, rows = [];
       for (let p = 1; p <= maxP; p++) { const c = cell[d + "-" + p]; if (c) rows.push([p, c]); }
       const isToday = d === today - 1;
@@ -438,64 +486,10 @@
         });
         box.append(list);
       }
-      const eb2 = el("button", "plain", "時間割を編集");
-      eb2.type = "button";
-      eb2.style.cssText = "display:block;margin:14px auto 0";
-      eb2.addEventListener("click", () => { editing = true; picked = null; renderTT(); });
-      box.append(eb2);
       return;
     }
 
-    const head = el("div", "sec");
-    head.append(el("h2", "", "今学期の時間割"));
-    const eb = el("button", editing ? "ghost" : "plain", editing ? "編集を終える" : "編集");
-    eb.type = "button";
-    eb.addEventListener("click", () => { editing = !editing; picked = null; renderTT(); });
-    head.append(eb);
-    box.append(head);
-
-    if (editing || (!used.size && unplaced.length)) {
-      const eboxOuter = box;
-      box = el("div", "card");
-      eboxOuter.append(box);
-      box.append(el("p", "help", picked ? "置きたいマスを押してください。" :
-        used.size ? "授業を押してから、置きたいマスを押します。置いた授業を押すと外せます。"
-          : "曜日と時限はMoodleから分からなかったので、最初に1回だけ置いてください。"));
-      // ゼミ・通年など
-      const lab = el("label", "", "授業を探す（ゼミ・通年も出ます）");
-      const inp = el("input");
-      inp.type = "search"; inp.placeholder = "授業名の一部でOK（例：でーた）"; inp.value = query;
-      lab.append(inp);
-      const res = el("div", "chips pick-list");
-      const shown = new Set(ttCourses().map((c) => c.id));
-      // 何も打っていなければ今学期の授業を全部並べ、打つほど近い順に絞る
-      const norm = (x) => (x || "").normalize("NFKC").toLowerCase().replace(/[ぁ-ゖ]/g, (h) => String.fromCharCode(h.charCodeAt(0) + 0x60)).replace(/[\s　・()（）【】\[\]]/g, "");
-      const score = (c, q) => {
-        const name = norm(c.name), all = name + norm(c.cat) + norm(c.hint);
-        if (name.startsWith(q)) return 100;
-        if (name.includes(q)) return 80;
-        if (all.includes(q)) return 60;
-        let i = 0, hit = 0; // 1文字ずつ順に含むか（「でーた」→「データサイエンス」等の飛ばし打ち）
-        for (const ch of q) { const j = name.indexOf(ch, i); if (j >= 0) { hit++; i = j + 1; } }
-        const r = hit / q.length;
-        return r >= 0.6 ? Math.round(r * 50) : 0;
-      };
-      const draw = () => {
-        res.textContent = "";
-        const q = norm(query), nowS = Date.now() / 1000;
-        const pool = unplaced.concat((data.others || []).filter((c) => !shown.has(c.id)));
-        let hits;
-        if (!q) hits = pool.filter((c) => !c.end || c.end > nowS);
-        else hits = pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
-          .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
-        if (!hits.length) res.append(el("span", "help", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。"));
-        hits.forEach((c) => res.append(chip(c, "search")));
-      };
-      inp.addEventListener("input", () => { query = inp.value; draw(); });
-      draw();
-      box.append(lab, res);
-      box = eboxOuter;
-    }
+    if (!used.size) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
     const wrap = el("div", "grid-card"), t = el("table", "grid");
     const hr = el("tr");
@@ -516,22 +510,19 @@
         if (c) {
           const inner = el("button", "cls");
           inner.type = "button";
-          if (editing) inner.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); renderTT(); });
-          else inner.addEventListener("click", () => openSheet(c, d, p));
+          inner.addEventListener("click", () => openSheet(c, d, p));
           inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (tasks[c.id]) foot.append(el("span", "badge", "課題" + tasks[c.id]));
-          if (!editing && att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
+          if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);
           td.append(inner);
-        } else if (editing && picked) {
-          const s = el("button", "slot", "ここに置く");
-          s.type = "button";
-          s.addEventListener("click", () => {
-            Object.keys(tt).forEach((id) => { const v = tt[id]; if (v && v.d === d && v.p === p) tt[id] = "none"; });
-            tt[picked] = { d, p }; picked = null; saveTT(); renderTT(); checkAttendance();
-          });
-          td.append(s);
+        } else {
+          const s2 = el("button", "slot", "＋");
+          s2.type = "button";
+          s2.setAttribute("aria-label", `${K.DAYS[d]}曜${p}限に授業を入れる`);
+          s2.addEventListener("click", () => openPicker(d, p));
+          td.append(s2);
         }
         tr.append(td);
       }
