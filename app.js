@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.17"
+  const APP_VERSION = "0.9.18"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -26,6 +26,8 @@
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
+  // ログイン：URL の欄は閉じてあるので、入力に問題があれば開いて見せる
+  $("site").addEventListener("invalid", () => { const d = $("site").closest("details"); if (d) d.open = true; });
   const MAXP = 5;                                // 時限は5限まで（6限はない）
   let periods = store.get("periods", K.DEFAULTS.periods).slice(0, MAXP);
   let cnt = store.get("cnt", {});             // 授業id → { dates: ["2026-12-20"…], adj: 手で足し引きした数 }
@@ -564,6 +566,40 @@
     const r = hit / q.length;
     return r >= 0.6 ? Math.round(r * 50) : 0;
   }
+  // 時限が分からない授業を、曜日と時限を選んで置く
+  function openPlace(c) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", c.name + "を置く");
+    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    let d = 0, p = 1;
+    const seg = (labels, get, set) => {
+      const g = el("div", "seg");
+      labels.forEach((lab, i) => {
+        const b = el("button", "", lab); b.type = "button";
+        const sync = () => g.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === get())));
+        b.addEventListener("click", () => { set(i); sync(); });
+        g.append(b);
+      });
+      setTimeout(() => g.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === get()))));
+      return g;
+    };
+    const ok = el("button", "", "ここに置く"); ok.type = "button";
+    ok.addEventListener("click", () => {
+      const taken = ttCourses().find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
+      if (taken && !confirm(`${K.DAYS[d]}曜${p + 1}限には「${taken.name}」が入っています。入れ替えますか？`)) return;
+      if (taken) tt[taken.id] = "none";
+      tt[c.id] = { d, p: p + 1 }; saveTT(); close(); renderTT();
+    });
+    const hide = el("button", "plain", "この授業は時間割に出さない"); hide.type = "button";
+    hide.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); close(); renderTT(); });
+    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+    sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 5), () => d, (i) => { d = i; }),
+      el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, hide);
+    back.append(sh); document.body.append(back); ok.focus();
+  }
   function openPicker(d, p) {
     const back = el("div", "sheet-back");
     const sh = el("div", "sheet picker");
@@ -712,10 +748,10 @@
 
     const open = el("a", "sub-btn", "Moodleで授業ページを開く");
     open.href = c.url; open.target = "_blank"; open.rel = "noopener";
-    const cl = el("button", "plain", "閉じる");
+    const cl = el("button", "ghost sheet-close", "閉じる");
     cl.type = "button";
     cl.addEventListener("click", close);
-    const rm = el("button", "plain danger rm", "時間割から外す");
+    const rm = el("button", "plain danger rm", "この授業を時間割から外す");
     rm.type = "button";
     rm.addEventListener("click", () => {
       if (!confirm(`「${c.name}」を時間割から外しますか？\n（あとで空いたマスの＋から置き直せます）`)) return;
@@ -749,7 +785,7 @@
     }
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
-    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id));
+    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none");   // 「出さない」にした授業は除く
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
@@ -833,7 +869,11 @@
           inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (attN(c.id)) foot.append(el("span", "cnt-badge" + (((cnt[c.id] || {}).dates || []).includes(todayKey()) ? " on" : ""), "✓" + attN(c.id)));
-          if (tasks[c.id]) foot.append(el("span", "badge", "課題" + tasks[c.id]));
+          if (tasks[c.id]) {
+            // マスが狭い（文字が大きい）ときは「課題」を隠して数字だけにする
+            const bd = el("span", "badge"); bd.setAttribute("aria-label", `課題${tasks[c.id]}件`);
+            bd.append(el("span", "bw", "課題"), String(tasks[c.id])); foot.append(bd);
+          }
           if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);
           td.append(inner);
@@ -853,6 +893,18 @@
     wrap.append(t);
     box.append(wrap);
     if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
+    if (!past && unplaced.length) {
+      const sec = el("div", "sec");
+      sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", unplaced.length + "つ"));
+      const list = el("div", "list");
+      unplaced.forEach((c) => {
+        const b = el("button", "item row-btn unplaced"); b.type = "button";
+        b.append(el("span", "t", c.name), el("span", "c", "押して曜日と時限を選ぶ"));
+        b.addEventListener("click", () => openPlace(c));
+        list.append(b);
+      });
+      box.append(sec, list);
+    }
     if (past) {
       const rest = ttCourses(viewTerm).filter((c) => !used.has(c.id));
       if (rest.length) {
@@ -1306,7 +1358,7 @@
     head.append(bk, el("h2", "", "設定"));
     box.append(head);
     const hc = el("div", "card");
-    const hb = el("button", "", "使い方を見る"); hb.type = "button";
+    const hb = el("button", "ghost", "使い方を見る"); hb.type = "button";
     hb.addEventListener("click", () => setTab("tabHelp"));
     hc.append(el("h2", "", "はじめての人へ"), el("p", "muted", "ホーム画面への入れ方や、それぞれの画面でできることを説明します。"), hb);
     box.append(hc);

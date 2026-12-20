@@ -294,3 +294,29 @@ h1 .logo{height:26px;margin:0}
 .hd-p{font-size:var(--fs-sm);color:var(--faint)}
 .hd-n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .home-more{margin-top:12px}
+/* ---- 見直し（v0.9.18） ---- */
+/* 1：済の丸は見た目30pxのまま、押せる範囲を44pxに */
+.check{position:relative}
+.check::after{content:"";position:absolute;inset:-7px}
+.next-wrap .check{right:16px;bottom:16px}
+/* 5：小さい押しボタンを高さ44に */
+.set-head .plain{min-height:44px;padding:0 10px 0 0}
+.seg button{min-height:44px;padding:0}
+.home-more,button.plain{min-height:44px}
+button.ghost{min-height:44px}
+/* 3：授業の画面の下：閉じるを大きく、外すは離して赤く */
+.sheet-close{display:block;width:100%;margin-top:12px;font-size:var(--fs-body)}
+.sheet .rm{display:block;margin:28px auto 0;color:var(--ur)}
+/* 2：時間割に入っていない授業 */
+.unplaced{width:100%;text-align:left;background:none;color:var(--fg);border-radius:0;font-weight:400;display:block}
+.unplaced .t{display:block}
+/* 6：文字が大きいときは、時間割の課題の印を数字だけに */
+.badge{white-space:nowrap}
+.grid .cls{container-type:inline-size}
+@container (max-width:2.45rem){.badge .bw{display:none}}
+/* 7：同意画面の「ほかに知っておいてほしいこと」 */
+.terms-more{margin:4px 0 12px;border-top:1px solid var(--line);padding-top:8px}
+.terms-more summary,.site-more summary{cursor:pointer;color:var(--accent);font-weight:600;min-height:44px;display:flex;align-items:center}
+/* 8：ログインの「ほかの大学」 */
+.site-more{margin:0}
+.site-more[open] summary{margin-bottom:6px}
