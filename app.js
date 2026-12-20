@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.6"
+  const APP_VERSION = "0.9.7"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -166,8 +166,8 @@
   }
   let lastTab = "tabTasks";                    // 設定を閉じたときに戻る先
   function setTab(id) {
-    if (id !== "tabSet" && id !== "tabNt") lastTab = id;
-    ["tabTasks", "tabTT", "tabFr", "tabSet", "tabNt"].forEach((t) => { $(t).hidden = t !== id; });
+    if (id !== "tabSet" && id !== "tabNt" && id !== "tabHelp") lastTab = id;
+    ["tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp"].forEach((t) => { $(t).hidden = t !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
@@ -178,6 +178,7 @@
     if (id === "tabFr") renderFriends(true);
     if (id === "tabSet" && data) renderSettings();
     if (id === "tabNt") renderNotify();
+    if (id === "tabHelp") renderHelp();
   }
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
@@ -963,6 +964,62 @@
   // ベルの見た目：通知が動いているときは塗る
   function drawBell() { $("btnNt").classList.toggle("on", notifyOn()); }
 
+  // 使い方講座：項目ごとに開いて読む
+  const HELP = [
+    ["ホーム画面に入れる", [
+      "アプリのように、ホーム画面から1回で開けるようになります。",
+      "iPhone：Safari で開き、下の共有ボタン（□に↑）→「ホーム画面に追加」。",
+      "Android：Chrome で開き、右上の︙ →「ホーム画面に追加」または「アプリをインストール」。",
+      "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
+    ["課題", [
+      "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
+      "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",
+      "上の ↻ を押すと、Moodle から最新の課題を読み直します。"]],
+    ["時間割", [
+      "空いているマスを押すと、そこに入れる授業を選べます。",
+      "授業のマスを押すと、その授業の課題、出席の記録、Moodle の授業ページへのリンクが出ます。",
+      "出席は「今日 出席した」を押すと1回ふえます。数がずれたら −・＋ で直せます。出席の記録はこのスマホの中だけで、大学には送りません。",
+      "時限の時刻は、設定の「時限の時刻」で変えられます。"]],
+    ["締切の通知（ベル）", [
+      "上のベルから始めます。「明日締切」「あと3時間」などを、アプリを開いていなくても知らせます。",
+      "いつ知らせるかは、前日の21時・3時間前・1時間前・毎朝8時のまとめ から選べます。",
+      "サーバーに送るのは締切だけです。名前や時間割は送りません。",
+      "やめるときは、ベル →「通知をやめる」。"]],
+    ["締切をカレンダーに入れる", [
+      "通知の代わりに、スマホのカレンダーに締切を入れることもできます。",
+      "設定 →「登録用のURLを作る」→ iPhone か Android のリンクを押します。",
+      "このURLを人に送らないでください。知っている人は締切を見られます。"]],
+    ["フレンド", [
+      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。",
+      "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
+      "見えるのは名前と時間割だけです。課題や締切、出席は見えません。",
+      "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
+    ["困ったとき", [
+      "通知が来ない：アプリを完全に閉じて開き直し、設定のいちばん下の版が新しくなっているか見てください。そのあと、ベル →「このスマホで表示を試す」で、スマホが通知を出せるか確かめられます。",
+      "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って ↻ を押してください。",
+      "ログインし直したい・やめたい：設定 →「ログアウトしてデータを消す」。このスマホとサーバーのデータが消えます。"]],
+    ["安全のために", [
+      "大学のパスワードは保存しません。ログインしたあとは、Moodle が出す合鍵だけをこのスマホの中に置きます。",
+      "Moolet は大学公式のアプリではありません。学生が個人で作ったものです。"]],
+  ];
+  function renderHelp() {
+    const box = $("tabHelp");
+    box.textContent = "";
+    const head = el("div", "set-head");
+    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
+    bk.addEventListener("click", () => setTab("tabSet"));
+    head.append(bk, el("h2", "", "使い方"));
+    box.append(head);
+    const c = el("div", "card help-list");
+    HELP.forEach(([title, lines], i) => {
+      const d = el("details", "help-item");
+      if (i === 0) d.open = true;
+      d.append(el("summary", "", title));
+      lines.forEach((t) => d.append(el("p", "", t)));
+      c.append(d);
+    });
+    box.append(c);
+  }
   function renderSettings() {
     const box = $("tabSet");
     box.textContent = "";
@@ -971,6 +1028,11 @@
     bk.addEventListener("click", () => setTab(lastTab));
     head.append(bk, el("h2", "", "設定"));
     box.append(head);
+    const hc = el("div", "card");
+    const hb = el("button", "", "使い方を見る"); hb.type = "button";
+    hb.addEventListener("click", () => setTab("tabHelp"));
+    hc.append(el("h2", "", "はじめての人へ"), el("p", "muted", "ホーム画面への入れ方や、それぞれの画面でできることを説明します。"), hb);
+    box.append(hc);
     // スマホに通知（カレンダー登録）
     const cal = el("div", "card");
     cal.append(el("h2", "", "締切をスマホのカレンダーに入れる"),
