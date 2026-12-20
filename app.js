@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.23"
+  const APP_VERSION = "0.9.24"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -253,8 +253,10 @@
     renderSettings();
     srvSync();
     drawBell();
+    if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
     if (!store.get("tour", 0) && !tourOn) setTimeout(startTour, 500);
   }
+  let polled = false;
 
   // はじめてのツアー：周りを暗くして、光っているところを押しながら覚える
   let tourOn = false;
@@ -1215,7 +1217,7 @@
     const rbox = el("div");
     const reqDo = async (btn, method, path, after) => {
       btn.disabled = true;
-      try { const r = await call(method, path); after(r); store.set("reqs", reqs); store.set("friends", friends); drawReqs(); drawBlocked(); drawList(); }
+      try { const r = await call(method, path); after(r); store.set("reqs", reqs); store.set("friends", friends); drawReqs(); drawBlocked(); drawList(); drawBell(); }
       catch (e) { alert(e.message); btn.disabled = false; }
     };
     const drawReqs = () => {
@@ -1346,7 +1348,7 @@
     box.append(rbox, me, add, sec, list, gsec, glist, blBox, stop);
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); } catch (e) { /* 前回の一覧のまま */ }
-      try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); } catch (e) { /* 前回のまま */ }
+      try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
       try { setGroups(await call("GET", "/groups")); drawGroups(); }
       catch (e) { /* 前回の一覧のまま */ }
     }
@@ -1362,7 +1364,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.23 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.24 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1518,6 +1520,13 @@
     bk.addEventListener("click", () => setTab(lastTab));
     head.append(bk, el("h2", "", "締切の通知"));
     box.append(head);
+    if (srv && srv.fr && reqs.in.length) {
+      const rc = el("div", "card grp-inv");
+      rc.append(el("p", "", `友だち申請が ${reqs.in.length}件 届いています（${reqs.in.map((q) => (q.name || "名前なし") + "さん").join("・")}）。`));
+      const go = el("button", "", "フレンドで確かめる"); go.type = "button";
+      go.addEventListener("click", () => setTab("tabFr"));
+      rc.append(go); box.append(rc);
+    }
     const c = el("div", "card");
     box.append(c);
     if (!API) { c.append(el("p", "muted", "準備中です。今は「設定 → 締切をスマホのカレンダーに入れる」で通知を受け取れます。")); return; }
@@ -1584,6 +1593,14 @@
       });
       const btns = el("div", "nt-btns"); btns.append(t, local);
       const diag = el("p", "muted small nt-diag", "受け取りの準備を確かめています…");
+      if (srv.fr) {
+        const fl = el("label", "agree"), fi = el("input"); fi.type = "checkbox"; fi.checked = p.freq !== false;
+        fi.addEventListener("change", async () => {
+          srv.prefs = Object.assign({}, srv.prefs, { freq: fi.checked }); saveSrv();
+          try { await call("PUT", "/me", { prefs: srv.prefs }); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+        });
+        fl.append(fi, " フレンド申請が届いたとき"); list.append(fl);
+      }
       c.append(list, btns, diag);
       checkPush(diag);
     }
@@ -1619,7 +1636,20 @@
     } catch (e) { say("受け取りの準備を確かめられませんでした：" + e.message); }
   }
   // ベルの見た目：通知が動いているときは塗る
-  function drawBell() { $("btnNt").classList.toggle("on", notifyOn()); }
+  function drawBell() {
+    $("btnNt").classList.toggle("on", notifyOn());
+    // 友だち申請が届いていたら、ベルとフレンドのタブに赤い点
+    const n = (srv && srv.fr && reqs.in.length) || 0;
+    $("btnNt").classList.toggle("dot", !!n);
+    $("btnNt").setAttribute("aria-label", n ? `締切の通知（友だち申請 ${n}件）` : "締切の通知");
+    const ft = document.querySelector('#tabs button[data-tab="tabFr"]');
+    if (ft) ft.classList.toggle("dot", !!n);
+  }
+  // 届いた申請を確かめる（開いたとき・戻ってきたとき）
+  async function pollReqs() {
+    if (!API || !srv || !srv.fr) return;
+    try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawBell(); } catch (e) { /* 次の機会に */ }
+  }
 
   // 使い方講座：項目ごとに開いて読む
   const HELP = [
@@ -1654,6 +1684,7 @@
       "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。",
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
+      "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「フレンド申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割だけです。課題や締切、出席は見えません。",
       "グループ：友だちを招待してまとめると、みんなが空いているコマ（「みんな空き」）と、全員が同じ授業のコマが分かります。マスを押すと、空いている人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
@@ -1819,7 +1850,11 @@
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
+    if (!document.hidden) pollReqs();
   });
+  // 通知を押して開いたとき：目当ての画面へ
+  const openFromNotice = (h) => { if (h === "fr" && data) setTab("tabFr"); };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.open) openFromNotice(e.data.open); });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) {
     // 新しい版の部品に入れ替わったら、画面も読み直して古い画面を残さない（はじめて入れたときは読み直さない）

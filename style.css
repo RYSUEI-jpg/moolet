@@ -345,3 +345,8 @@ button.ghost{min-height:44px}
 .fr-blocked{margin:18px 0 0}
 .fr-blocked summary{min-height:44px;display:flex;align-items:center;color:var(--muted);cursor:pointer}
 .grp-inv .fr-row{flex-wrap:wrap;gap:8px}
+/* 友だち申請の赤い点（v0.9.24） */
+.icon-btn.dot,#tabs button.dot{position:relative}
+.icon-btn.dot::after,#tabs button.dot::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:#e0452b;box-shadow:0 0 0 2px var(--bg)}
+.icon-btn.dot::after{top:8px;right:8px}
+#tabs button.dot::after{top:6px;left:calc(50% + 8px)}

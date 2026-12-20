@@ -39,7 +39,7 @@ function cleanDL(dl) {
 }
 function cleanPrefs(p) {
   p = p || {};
-  return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning };
+  return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning, freq: p.freq !== false };
 }
 function cleanPush(s) {
   if (!s || typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || !s.keys) return null;
@@ -61,6 +61,15 @@ async function newCode(env) {
     if (!await env.DB.prepare("SELECT 1 FROM users WHERE code = ?").bind(c).first()) return c;
   }
   throw new Error("code");
+}
+
+/* ---------- 申請が届いたことを知らせる ---------- */
+async function notifyRequest(env, to, fromName) {
+  try {
+    const u = await env.DB.prepare("SELECT push, prefs FROM users WHERE id = ?").bind(to).first();
+    if (!u || !u.push || JSON.parse(u.prefs || "{}").freq === false) return;
+    await sendPush(JSON.parse(u.push), { title: "友だち申請が届きました", body: `${fromName}さんから友だち申請が届いています。開いて承認するか選んでください。`, url: "./#fr", tag: "moolet-freq" }, env);
+  } catch (e) { console.log("freq push", e.message); }
 }
 
 /* ---------- 友だちになる（申請を消して、お互いをつなぐ） ---------- */
@@ -215,7 +224,9 @@ async function api(req, env) {
     if (!await env.DB.prepare("SELECT 1 FROM blocks WHERE a = ? AND b = ?").bind(f.id, me.id).first()) {
       const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM freq WHERE src = ?").bind(me.id).first();
       if (n.n >= MAX_REQ) return ng(`申請中は${MAX_REQ}人までです`, 400, req, env);
-      await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
+      const r = await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
+      // 新しい申請なら、相手に通知する（通知を使っていて、「フレンド申請」を切っていない人だけ）
+      if (r.meta && r.meta.changes) await notifyRequest(env, f.id, me.name);
     }
     return json({ ...pub, pending: true }, 200, req, env);
   }
