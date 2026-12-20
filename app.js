@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.42"
+  const APP_VERSION = "0.9.43"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -354,15 +354,18 @@
   })();
 
   /* ---------- 画面 ---------- */
+  let curView = "";
   function show(view) {
     $("viewAbout").hidden = view !== "about";
     if (view === "login" && store.get("terms", 0) < TERMS_VER) view = "terms";
+    curView = view;
     $("viewTerms").hidden = view !== "terms";
     $("viewLogin").hidden = view !== "login";
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = view !== "app";
+    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.43）。ボタンは使わない
+    drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
@@ -556,7 +559,7 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.42）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.43）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
@@ -686,6 +689,13 @@
       bt.addEventListener("click", () => { store.set("buddy", k); srvSync(); renderProfile(); });
       pick.append(bt);
     });
+    // 名前：はじめは「相棒」。自分で付けられる（このスマホの中だけ）
+    const nr = el("div", "buddy-name-row"), ni2 = el("input"); ni2.type = "text"; ni2.maxLength = 10;
+    ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
+    const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
+    ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
+    nr.append(ni2, ns);
+    buddy.append(nr);
     // 性格：押すとその性格でひとこと
     const pr = el("div", "persona-pick");
     pr.append(el("span", "persona-lab", "性格"));
@@ -697,8 +707,8 @@
     });
     buddy.append(pr);
     const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
-    hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); renderHome(); });
-    hl.append(hc, el("span", "", "ホームのカードに相棒を出す"));
+    hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); drawTopBuddy(); });
+    hl.append(hc, el("span", "", "上のバーに相棒を出す"));
     buddy.append(pick, hl);
     box.append(buddy);
     const save = () => { store.set("prof", prof); };
@@ -775,6 +785,27 @@
     return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
+  // 上のバーの相棒。表情で今の状況を伝える（v0.9.43。前はホームのカードの角）
+  const buddyName = () => store.get("buddyName", "") || "相棒";
+  function drawTopBuddy() {
+    const tb = $("topBuddy");
+    tb.hidden = !(curView === "app" && store.get("buddyHome", true));
+    if (tb.hidden || tb.classList.contains("pulling")) return;
+    const now = new Date(), ev = data ? live() : [], first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
+    const h = now.getHours(), { rows } = data ? todayClasses() : { rows: [] };
+    const mood = first && first - now / 1000 < 24 * 3600 ? "worry"
+      : h < 6 ? "sleep"
+      : !ev.length ? "happy"
+      : !rows.length ? "sleep" : "look";
+    const face = tb.querySelector(".tb-face"), old = face.querySelector("svg");
+    if (!old || old.dataset.b !== myBuddy() || !old.classList.contains("m-" + mood) || old.classList.contains("petted")) {
+      if (!(old && old.classList.contains("petted"))) {
+        const mc = mascot(mood, 40); mc.classList.add("home-buddy");
+        face.replaceChildren(mc);
+      }
+    }
+    tb.querySelector(".tb-name").textContent = buddyName();
+  }
   function renderHome() {
     const box = $("tabHome");
     if (!box || !data) return;
@@ -787,17 +818,7 @@
     const nxt = cur ? null : rows.find(([p]) => toMin((periods[p - 1] || [])[0]) > mins);
     const pick = cur || nxt;
     const top = el("div", "card home-now");
-    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.42、仮想テスターの案C）
-    if (store.get("buddyHome", true)) {
-      const ev = live(), first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
-      const h = now.getHours();
-      const mood = first && first - now / 1000 < 24 * 3600 ? "worry"
-        : h < 6 ? "sleep"
-        : !ev.length ? "happy"
-        : !rows.length ? "sleep" : "look";
-      const mc = mascot(mood, 40); mc.classList.add("home-buddy");
-      top.classList.add("has-buddy"); top.append(mc);
-    }
+    drawTopBuddy();
     if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       top.append(el("div", "lab", cur ? "いまの授業" : "次の授業"),
@@ -806,7 +827,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.42）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.43）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1196,7 +1217,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.42）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.43）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1626,7 +1647,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.42 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.43 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -2133,6 +2154,7 @@
     $("btnReload").disabled = true;
     $("btnReload").classList.add("spin");
     setStatus("更新中…");
+    $("topBuddy").classList.add("loading");
     try {
       await loadData();
       render();
@@ -2143,12 +2165,13 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        setStatus(data ? "更新できず・前回の内容です" : "更新できませんでした", true);
+        setStatus(data ? "更新できず" : "更新できませんでした", true);
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
     $("btnReload").disabled = false;
     $("btnReload").classList.remove("spin");
+    $("topBuddy").classList.remove("loading");
   }
 
   /* ---------- 起動 ---------- */
@@ -2172,6 +2195,31 @@
     $("btnLogin").disabled = false;
   });
   $("btnReload").addEventListener("click", refresh);
+  // 下に引っぱって更新：いちばん上で下へ70px以上引いて離すと更新。引いている間は相棒の札が案内する
+  {
+    let y0 = null, pulled = 0;
+    const tb = $("topBuddy"), nm = () => tb.querySelector(".tb-name");
+    const busy = () => curView !== "app" || document.querySelector(".sheet-back:not([hidden])");
+    document.addEventListener("touchstart", (e) => {
+      y0 = window.scrollY <= 0 && !busy() && e.touches.length === 1 && !e.target.closest(".sheet, input, textarea, select") ? e.touches[0].clientY : null;
+      pulled = 0;
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (y0 == null) return;
+      pulled = e.touches[0].clientY - y0;
+      if (pulled <= 0 || window.scrollY > 0) { if (tb.classList.contains("pulling")) { tb.classList.remove("pulling"); drawTopBuddy(); } return; }
+      tb.classList.add("pulling");
+      tb.style.setProperty("--pull", Math.min(pulled, 110) / 110);
+      nm().textContent = pulled > 70 ? "はなすと更新" : "引っぱって更新";
+    }, { passive: true });
+    document.addEventListener("touchend", () => {
+      if (y0 == null) return;
+      const go = pulled > 70 && tb.classList.contains("pulling");
+      y0 = null; tb.classList.remove("pulling"); tb.style.removeProperty("--pull");
+      drawTopBuddy();
+      if (go) refresh();
+    });
+  }
   $("btnSet").addEventListener("click", () => setTab($("tabSet").hidden ? "tabSet" : lastTab));
   $("btnNt").addEventListener("click", () => setTab($("tabNt").hidden ? "tabNt" : lastTab));
   $("btnProf").addEventListener("click", () => setTab($("tabProf").hidden ? "tabProf" : lastTab));
