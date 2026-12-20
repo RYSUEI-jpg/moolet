@@ -407,3 +407,5 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .att-btn.on .cap{color:var(--accent)}
 .att-btn.later{opacity:.55}
 .att-link{flex:none;font-size:var(--fs-cap);font-weight:600;color:var(--accent);text-decoration:none;padding:12px 4px;white-space:nowrap}
+/* v0.9.29 ログインの説明 */
+.login-lead{margin:8px 0 4px;padding:10px 12px;border-left:3px solid var(--accent);line-height:1.6}

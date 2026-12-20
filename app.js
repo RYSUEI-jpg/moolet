@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.28"
+  const APP_VERSION = "0.9.29"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -920,7 +920,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.28）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.29）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1318,7 +1318,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.28 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.29 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1800,7 +1800,7 @@
       show("app"); setTab("tabHome");
       await refresh();
     } catch (err) {
-      msg.textContent = err.message === "Failed to fetch" ? "Moodleにつながりませんでした。URLと通信を確かめてください。" : err.message;
+      msg.textContent = err.message === "Failed to fetch" ? "Moodleにつながりませんでした。URLと通信を確かめてください。" : err.message + "（入れるのは、ふだん大学のMoodleに入るときのユーザー名とパスワードです）";
       msg.className = "msg ng";
     }
     $("btnLogin").disabled = false;

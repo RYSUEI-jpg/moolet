@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.28">
+<link rel="stylesheet" href="style.css?v=0.9.29">
 </head>
 <body>
 <header class="top">
@@ -63,16 +63,16 @@
 <!-- ログイン -->
 <main id="viewLogin" hidden>
   <section class="card" style="margin-top:8px">
-    <h2>Moodleにログイン</h2>
-    <p class="muted">大学のMoodleのID・パスワードでログインします。パスワードはこのスマホにも保存せず、Moodleにだけ送ります。</p>
+    <h2>いつものMoodleのIDでログイン</h2>
+    <p class="login-lead"><b>新しくアカウントを作る必要はありません。</b>ふだん大学のMoodleに入るときのユーザー名とパスワードを、そのまま入れてください。</p>
     <p class="dest" id="dest"></p>
     <form id="loginForm" class="stack">
       <details class="site-more">
         <summary>ほかの大学のMoodleを使う</summary>
         <label>MoodleのURL<input type="url" id="site" required value="https://moodle.miyasankei-u.ac.jp" autocomplete="url"></label>
       </details>
-      <label>ユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
-      <label>パスワード<input type="password" id="pass" required autocomplete="current-password"></label>
+      <label>Moodleのユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
+      <label>Moodleのパスワード<input type="password" id="pass" required autocomplete="current-password"></label>
       <button type="submit" id="btnLogin">ログイン</button>
     </form>
     <p class="msg" id="loginMsg" role="status"></p>
@@ -108,7 +108,7 @@
     <p><a href="https://github.com/RYSUEI-jpg/moolet/issues/new/choose" target="_blank" rel="noopener">GitHubで報告する</a>（GitHubのアカウントが要ります）。アカウントがない人は、作者に直接伝えてください。</p>
     <p class="muted">報告にパスワードやIDは書かないでください。</p>
   </section>
-  <p class="muted small">版：v0.9.28（2026-12-20）</p>
+  <p class="muted small">版：v0.9.29（2026-12-20）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -131,7 +131,7 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.28"></script>
-<script src="app.js?v=0.9.28"></script>
+<script src="lib.js?v=0.9.29"></script>
+<script src="app.js?v=0.9.29"></script>
 </body>
 </html>
