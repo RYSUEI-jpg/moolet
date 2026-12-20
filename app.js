@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.15"
+  const APP_VERSION = "0.9.16"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -371,11 +371,15 @@
   }
 
   /* ---------- ホーム：今の授業・今日明日の締切・今日の時間割 ---------- */
-  function todayClasses() {
-    const wd = new Date().getDay() - 1;                       // 月=0 … 土=5、日曜は -1
+  // その曜日（月=0 … 土=5）の授業を時限の順に
+  function dayClasses(wd) {
     const rows = [];
     ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1) rows.push([p.p, c]); });
-    return { wd, rows: rows.sort((a, b) => a[0] - b[0]) };
+    return rows.sort((a, b) => a[0] - b[0]);
+  }
+  function todayClasses() {
+    const wd = new Date().getDay() - 1;                       // 日曜は -1
+    return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
   function renderHome() {
@@ -410,13 +414,33 @@
         row.append(a);
       }
       top.append(row, el("p", "muted small", `出席 ${attN(c.id)}回（このスマホに記録）`));
+    } else if (!ttCourses().some((c) => place(c))) {
+      top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
+        el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
+      const go = el("button", "ghost home-go", "時間割に授業を入れる"); go.type = "button";
+      go.addEventListener("click", () => setTab("tabTT"));
+      top.append(go);
     } else {
-      top.append(el("div", "lab", "授業"),
-        el("div", "home-cls static", wd < 0 || wd > 5 ? "今日は授業がありません" : rows.length ? "今日の授業は終わりました" : "今日は時間割に授業がありません"));
-      if (!ttCourses().some((c) => place(c))) {
-        const go = el("button", "ghost", "時間割に授業を入れる"); go.type = "button";
-        go.addEventListener("click", () => setTab("tabTT"));
-        top.append(go);
+      // 今日はもう授業がない：次に授業がある日の時間割を見せる
+      let k = 1, nd = null, nrows = [];
+      for (; k <= 7; k++) {
+        const d = new Date(now); d.setDate(d.getDate() + k);
+        const r = dayClasses(d.getDay() - 1);
+        if (r.length) { nd = d; nrows = r; break; }
+      }
+      top.append(el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
+      if (nd) {
+        const when = (k === 1 ? "明日" : k === 2 ? "あさって" : "") + `${k <= 2 ? "・" : ""}${nd.getMonth() + 1}/${nd.getDate()}（${DOW[nd.getDay()]}）`;
+        top.append(el("div", "home-cls static", "次の授業日 " + when));
+        const ul = el("div", "home-day");
+        nrows.forEach(([p, c]) => {
+          const pt = periods[p - 1] || [];
+          const b = el("button", "home-day-row"); b.type = "button";
+          b.append(el("span", "hd-t", pt[0] || p + "限"), el("span", "hd-p", p + "限"), el("span", "hd-n", nick[c.id] || K.shortName(c.name)));
+          b.addEventListener("click", () => openSheet(c, nd.getDay() - 1, p));
+          ul.append(b);
+        });
+        top.append(ul);
       }
     }
     box.append(top);
@@ -424,26 +448,32 @@
     // 今日・明日の締切
     const ev = live(), nowS = Date.now() / 1000;
     const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
-    const soon = ev.filter((e) => e.due < end.getTime() / 1000);
+    const nSoon = ev.filter((e) => e.due < end.getTime() / 1000).length;
+    const soon = ev.slice(0, Math.min(Math.max(nSoon, 3), 5));
     const sec = el("div", "sec");
-    sec.append(el("h2", "", "今日・明日の締切"), el("span", "count", soon.length + "件"));
+    sec.append(el("h2", "", "近い締切"), el("span", "count", `今日・明日 ${nSoon}件`));
     box.append(sec);
-    if (!soon.length) box.append(el("p", "note", ev.length ? `今日・明日の締切はありません。次は ${K.fmtDue(ev[0].due)}。` : "今出せる課題はありません 🎉"));
+    if (!soon.length) box.append(el("p", "note", "今出せる課題はありません 🎉"));
     else {
       const ul = el("div", "list");
-      soon.slice(0, 5).forEach((e) => {
+      const dayLabel = (d) => {
+        const t = new Date(now); t.setHours(0, 0, 0, 0);
+        const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - t) / 86400000);
+        return diff === 0 ? "今日" : diff === 1 ? "明日" : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`;
+      };
+      soon.forEach((e) => {
         const left = e.due - nowS, d = new Date(e.due * 1000);
         const row = el("div", "item u-" + K.urgency(left));
         const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const when = el("span", "when");
-        when.append(el("b", "", `${d.getDate() === now.getDate() ? "今日" : "明日"} ${pad(d.getHours())}:${pad(d.getMinutes())}`), el("small", "", K.leftText(left).replace("あと", "")));
+        when.append(el("b", "", `${dayLabel(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`), el("small", "", K.leftText(left).replace("あと", "")));
         row.append(a, when, checkBtn(e));
         ul.append(row);
       });
       box.append(ul);
     }
-    if (ev.length) {
+    if (ev.length > soon.length) {
       const all = el("button", "plain home-more", `課題をすべて見る（${ev.length}件）›`); all.type = "button";
       all.addEventListener("click", () => setTab("tabTasks"));
       box.append(all);
