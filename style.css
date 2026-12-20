@@ -511,7 +511,9 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .empty .mascot{margin:0 auto 10px}
 .empty b{font-size:var(--fs-h3)}
 .next .mascot{position:absolute;top:12px;right:14px}
-.home-now .mascot{float:right;margin:-2px -2px 0 8px}
+.home-now{position:relative}
+.home-now.has-buddy{padding-right:62px !important}
+.home-now .home-buddy{position:absolute;top:10px;right:12px;-webkit-touch-callout:none}
 .home-empty{display:flex;align-items:center;gap:10px}
 /* 起動画面・アイコンと同じ色 */
 #splash{background:#2b7a57}
@@ -562,3 +564,4 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 .rank-row:first-child .rank-no{color:var(--accent)}
 .rank-n{font-weight:700;font-variant-numeric:tabular-nums}
 .rank-row.me{background:var(--accent-soft)}
+.buddy-home{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--fs-cap);color:var(--muted)}

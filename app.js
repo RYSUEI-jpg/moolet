@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.38"
+  const APP_VERSION = "0.9.39"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -60,7 +60,8 @@
   function setMood(sv, mood) {
     const nw = mascot(mood, sv.getAttribute("width"), sv.dataset.b);
     sv.replaceChildren(...nw.childNodes);
-    sv.setAttribute("class", nw.getAttribute("class") + " petted");
+    const keep = [...sv.classList].filter((c) => !/^(mascot|petted|m-|b-)/.test(c));   // home-buddy などは残す
+    sv.setAttribute("class", [nw.getAttribute("class"), ...keep, "petted"].join(" "));
   }
   function heartAt(x, y) {
     const h = el("span", "pet-heart", "♥");
@@ -73,6 +74,8 @@
     setMood(sv, "happy");
     sv.classList.remove("petted"); void sv.getBoundingClientRect(); sv.classList.add("petted");
     heartAt(x, y);
+    if (Date.now() - lastCount < 1000) return;   // 回数は1秒に1回まで（ランキングを公平に）
+    lastCount = Date.now();
     store.set("pets", store.get("pets", 0) + 1);
     const mon = monthKey(), pm = store.get("petm", {});
     store.set("petm", pm.m === mon ? { m: mon, n: pm.n + 1 } : { m: mon, n: 1 });
@@ -81,23 +84,28 @@
     clearTimeout(sv._t);
     sv._t = setTimeout(() => { setMood(sv, sv.dataset.mood); sv.classList.remove("petted"); }, 1100);
   }
+  let lastCount = 0;
   const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
   const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
   const petText = () => `なでた回数 ${store.get("pets", 0)}回`;
   {
-    let cur = null, lx = 0, run = 0;
+    let cur = null, lx = 0, run = 0, hold = 0;
     document.addEventListener("pointerdown", (e) => {
       const sv = e.target.closest && e.target.closest("svg.mascot");
       if (!sv || sv.classList.contains("no-pet")) return;
       cur = sv; lx = e.clientX; run = 0;
+      // ホームの相棒は長押しでプロフィール（相棒の画面）へ
+      clearTimeout(hold);
+      if (sv.classList.contains("home-buddy")) hold = setTimeout(() => { cur = null; setTab("tabProf"); }, 600);
       pet(sv, e.clientX, e.clientY);
     });
     document.addEventListener("pointermove", (e) => {
       if (!cur) return;
       run += Math.abs(e.clientX - lx); lx = e.clientX;
+      if (run > 8) clearTimeout(hold);
       if (run > 45) { run = 0; pet(cur, e.clientX, e.clientY); }   // こするたびにハート
     });
-    const up = () => { cur = null; };
+    const up = () => { cur = null; clearTimeout(hold); };
     document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
     // キャラがリンクの中にいても、なでたときはリンクを開かない
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest("svg.mascot"); if (m && !m.classList.contains("no-pet")) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -666,7 +674,10 @@
       bt.addEventListener("click", () => { store.set("buddy", k); srvSync(); renderProfile(); });
       pick.append(bt);
     });
-    buddy.append(pick);
+    const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
+    hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); renderHome(); });
+    hl.append(hc, el("span", "", "ホームのカードに相棒を出す"));
+    buddy.append(pick, hl);
     box.append(buddy);
     const save = () => { store.set("prof", prof); };
 
@@ -754,6 +765,17 @@
     const nxt = cur ? null : rows.find(([p]) => toMin((periods[p - 1] || [])[0]) > mins);
     const pick = cur || nxt;
     const top = el("div", "card home-now");
+    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.39、仮想テスターの案C）
+    if (store.get("buddyHome", true)) {
+      const ev = live(), first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
+      const h = now.getHours();
+      const mood = first && first - now / 1000 < 24 * 3600 ? "worry"
+        : h < 6 ? "sleep"
+        : !ev.length ? "happy"
+        : !rows.length ? "sleep" : "look";
+      const mc = mascot(mood, 40); mc.classList.add("home-buddy");
+      top.classList.add("has-buddy"); top.append(mc);
+    }
     if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       top.append(el("div", "lab", cur ? "いまの授業" : "次の授業"),
@@ -762,7 +784,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.38）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.39）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -792,7 +814,7 @@
         const r = dayClasses(d.getDay() - 1);
         if (r.length) { nd = d; nrows = r; break; }
       }
-      top.append(mascot(rows.length ? "happy" : "sleep", 44), el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
+      top.append(el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
       if (nd) {
         const when = (k === 1 ? "明日" : k === 2 ? "あさって" : "") + `${k <= 2 ? "・" : ""}${nd.getMonth() + 1}/${nd.getDate()}（${DOW[nd.getDay()]}）`;
         top.append(el("div", "home-cls static", "次の授業日 " + when));
@@ -1152,7 +1174,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.38）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.39）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1582,7 +1604,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.38 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.39 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
