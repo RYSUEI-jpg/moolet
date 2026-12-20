@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.20"
+  const APP_VERSION = "0.9.21"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -609,8 +609,16 @@
         const t = el("span", "t", nick[c.id] || K.shortName(c.name));
         if (p === pNow) t.append(el("span", "pill-now", "いま"));
         b.append(t);
-        if (((cnt[c.id] || {}).dates || []).includes(todayKey())) b.append(el("span", "c", "出席 ✓"));
-        row.append(time, b, el("span", "chev", "›"));
+        // 右の大きいボタンで、その場で出席を記録（もう一度押すと取り消し）
+        const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
+        const ab = el("button", "att-btn" + (done ? " on" : ""), done ? "出席 ✓" : "出席");
+        ab.type = "button"; ab.setAttribute("aria-pressed", String(done));
+        ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：${done ? "出席を記録ずみ（押すと取り消し）" : "今日 出席した"}`);
+        ab.addEventListener("click", () => {
+          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey());
+          cnt[c.id] = x; store.set("cnt", cnt); renderHome(); renderTT();
+        });
+        row.append(time, b, ab);
         list.append(row);
       });
       box.append(s2, list);
@@ -1290,7 +1298,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.20 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.21 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1555,7 +1563,7 @@
     ["ホーム", [
       "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
       "「今日 出席した」で出席の回数を記録できます。Moodle に出席の画面がある授業は「Moodleで出席する」も出ます。",
-      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
+      "その下に今日・明日の締切と、今日の時間割が並びます。今日の時間割の右の「出席」を押すと、その授業の出席をすぐ記録できます（もう一度押すと取り消し）。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",

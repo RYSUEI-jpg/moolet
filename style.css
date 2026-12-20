@@ -334,3 +334,6 @@ button.ghost{min-height:44px}
 .grp-detail{min-height:2.8em;margin:10px 2px 0}
 .grp-inv{border:1.5px solid var(--accent)}
 .grp-inv p{margin:0 0 6px}
+/* ホームの今日の時間割：右の出席ボタン（v0.9.21） */
+.att-btn{flex:none;min-width:76px;min-height:44px;padding:0 14px;border-radius:12px;font-size:var(--fs-body);font-weight:700;margin-left:6px}
+.att-btn.on{background:var(--soft);color:var(--accent)}
