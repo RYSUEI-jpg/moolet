@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.30"
+  const APP_VERSION = "0.9.31"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -191,6 +191,18 @@
     }
     if (changed) renderTT();
   }
+
+
+  // 起動のアニメーション：終わったら取り除く。押せばすぐ消える
+  (() => {
+    const sp = document.getElementById("splash");
+    if (!sp) return;
+    const bye = () => sp.remove();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return bye();
+    sp.addEventListener("click", bye);
+    sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
+    setTimeout(bye, 2500);
+  })();
 
   /* ---------- 画面 ---------- */
   function show(view) {
@@ -954,7 +966,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.30）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.31）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1352,7 +1364,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.30 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.31 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1795,6 +1807,24 @@
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
     box.append(cal, per, acc, ver);
+    foldCards(box);
+  }
+
+  // 設定のカードを、見出しだけの1行に畳む（押すと開く）。画面を1枚に収めるため
+  function foldCards(box) {
+    box.querySelectorAll(":scope > .card").forEach((card) => {
+      const h = card.querySelector(":scope > h2");
+      if (!h) return;
+      const body = el("div", "fold-body");
+      [...card.children].filter((c) => c !== h).forEach((c) => body.append(c));
+      const bt = el("button", "fold-head"); bt.type = "button";
+      bt.append(el("span", "", h.textContent), el("span", "fold-mark", "›"));
+      bt.setAttribute("aria-expanded", "false");
+      body.hidden = true;
+      bt.addEventListener("click", () => { body.hidden = !body.hidden; bt.setAttribute("aria-expanded", String(!body.hidden)); });
+      h.textContent = ""; h.append(bt);
+      card.classList.add("fold"); card.append(body);
+    });
   }
 
   async function refresh() {

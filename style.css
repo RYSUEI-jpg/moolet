@@ -419,3 +419,37 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .inapp a.btn{display:flex;align-items:center;justify-content:center;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;text-decoration:none}
 .inapp button.quiet{background:none;color:var(--accent);border:1px solid var(--line)}
 .inapp button.link{background:none;color:var(--muted);padding:8px 0;min-height:44px;text-decoration:underline;font-weight:400}
+/* v0.9.31 1画面に収める：詰める・畳む */
+.card{padding:14px 16px;margin-bottom:10px}
+.item{padding:10px 14px}
+.sec{margin:18px 4px 6px}
+#tabHome .home-now{padding:14px 16px}
+.home-cls{padding:0 0 6px}
+.home-go{margin-top:6px}
+.home-day{margin:4px -8px -6px}
+.home-day-row{padding:7px 8px}
+.home-more{margin-top:2px}
+.next{padding:14px 16px 12px}
+.next .left{font-size:calc(var(--fs-h2) * 1.27);margin:2px 0 4px}
+.set-head{margin-bottom:8px}
+.card.fold{padding:0}
+.card.fold>h2{margin:0;font-size:var(--fs-body)}
+.fold-head{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;padding:0 16px;background:none;color:var(--fg);font:inherit;font-weight:700;text-align:left;border-radius:var(--r)}
+.fold-mark{color:var(--faint);font-size:1.3em;transition:transform .2s}
+.fold-head[aria-expanded="true"] .fold-mark{transform:rotate(90deg)}
+.fold-body{padding:0 16px 16px}
+.fold-body>p:first-child{margin-top:0}
+/* v0.9.31 起動のアニメーション：Mの谷間から目がのぞく */
+#splash{position:fixed;inset:0;z-index:999;display:grid;place-items:center;background:var(--accent);animation:sp-out .35s ease-in 1.45s forwards}
+#splash svg{width:44vmin;max-width:200px;overflow:visible}
+.sp-m{fill:var(--on-accent);transform-box:fill-box;transform-origin:50% 100%;animation:sp-pop .35s cubic-bezier(.3,1.6,.5,1) both}
+.sp-white{fill:#fff}
+.sp-pupil{fill:#0d1430;animation:sp-look 1.6s ease-in-out both}
+.sp-eyes{animation:sp-rise 1.6s cubic-bezier(.3,1.3,.5,1) both}
+.sp-eye{transform-box:fill-box;transform-origin:50% 50%;animation:sp-blink 1.6s both}
+@keyframes sp-pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes sp-rise{0%,15%{transform:translateY(300px)}38%,100%{transform:none}}
+@keyframes sp-look{0%,40%{transform:none}50%,58%{transform:translate(-22px,-6px)}68%,100%{transform:translate(22px,-6px)}}
+@keyframes sp-blink{0%,74%,82%,100%{transform:none}78%{transform:scaleY(.1)}}
+@keyframes sp-out{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#splash{display:none}}
