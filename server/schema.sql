@@ -46,3 +46,19 @@ CREATE TABLE IF NOT EXISTS gmembers (
   PRIMARY KEY (g, user)
 );
 CREATE INDEX IF NOT EXISTS gmembers_user ON gmembers (user);
+
+-- フレンド申請（承認されるまでは名前だけ見え、時間割は見えない）
+CREATE TABLE IF NOT EXISTS freq (
+  src TEXT NOT NULL,              -- 申請した人
+  dst TEXT NOT NULL,              -- 申請された人
+  created INTEGER NOT NULL,
+  PRIMARY KEY (src, dst)
+);
+CREATE INDEX IF NOT EXISTS freq_dst ON freq (dst);
+-- ブロック（a が b をブロック。b からの申請は a に届かない。b には知らせない）
+CREATE TABLE IF NOT EXISTS blocks (
+  a TEXT NOT NULL,
+  b TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (a, b)
+);

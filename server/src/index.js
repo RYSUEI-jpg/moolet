@@ -4,7 +4,7 @@ import { sendPush } from "./webpush.js";
 
 const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 見間違えやすい 0 O 1 I L を除く
 const MAX_FRIENDS = 100;
-const MAX_GROUPS = 20, MAX_MEMBERS = 30;
+const MAX_GROUPS = 20, MAX_MEMBERS = 30, MAX_REQ = 50;
 const H = 3600 * 1000;
 
 /* ---------- 小物 ---------- */
@@ -61,6 +61,18 @@ async function newCode(env) {
     if (!await env.DB.prepare("SELECT 1 FROM users WHERE code = ?").bind(c).first()) return c;
   }
   throw new Error("code");
+}
+
+/* ---------- 友だちになる（申請を消して、お互いをつなぐ） ---------- */
+async function befriend(env, a, b, now) {
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM friends WHERE a = ?").bind(a).first();
+  if (n.n >= MAX_FRIENDS) return `友だちは${MAX_FRIENDS}人までです`;
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM freq WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)").bind(a, b, b, a),
+    env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(a, b, now),
+    env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(b, a, now),
+  ]);
+  return "";
 }
 
 /* ---------- グループの小物 ---------- */
@@ -161,6 +173,8 @@ async function api(req, env) {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
         env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
+        env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
+        env.DB.prepare("DELETE FROM blocks WHERE a = ? OR b = ?").bind(me.id, me.id),
         env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(me.id),
         env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me.id),
       ]);
@@ -181,7 +195,7 @@ async function api(req, env) {
       "SELECT u.id, u.name, u.tt, u.updated FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
     return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated })), 200, req, env);
   }
-  // コードを入れると、お互いに友だちになる（コードを教えた＝見せてよい、という扱い）
+  // コードを入れると申請になる。相手が承認したら友だち。相手からも申請が来ていれば、その場で友だち
   if (path === "/api/friends" && req.method === "POST") {
     const code = normCode(body.code);
     if (!me.name) return ng("先にフレンドを始めてください", 400, req, env);
@@ -189,13 +203,59 @@ async function api(req, env) {
     const f = await env.DB.prepare("SELECT id, name, tt, updated FROM users WHERE code = ?").bind(code).first();
     if (!f || !f.name) return ng("そのコードの人は見つかりませんでした", 404, req, env);
     if (f.id === me.id) return ng("自分のコードです", 400, req, env);
-    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM friends WHERE a = ?").bind(me.id).first();
-    if (n.n >= MAX_FRIENDS) return ng(`友だちは${MAX_FRIENDS}人までです`, 400, req, env);
-    await env.DB.batch([
-      env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(me.id, f.id, now),
-      env.DB.prepare("INSERT OR IGNORE INTO friends (a, b, created) VALUES (?, ?, ?)").bind(f.id, me.id, now),
-    ]);
-    return json({ id: f.id, name: f.name, tt: JSON.parse(f.tt), updated: f.updated }, 200, req, env);
+    const pub = { id: f.id, name: f.name, tt: [], updated: 0 };
+    if (await env.DB.prepare("SELECT 1 FROM friends WHERE a = ? AND b = ?").bind(me.id, f.id).first())
+      return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
+    if (await env.DB.prepare("SELECT 1 FROM freq WHERE src = ? AND dst = ?").bind(f.id, me.id).first()) {
+      const r = await befriend(env, me.id, f.id, now);
+      if (r) return ng(r, 400, req, env);
+      return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
+    }
+    // ブロックされていても、申請した人には「申請しました」と同じに見せる（ブロックを知らせない）
+    if (!await env.DB.prepare("SELECT 1 FROM blocks WHERE a = ? AND b = ?").bind(f.id, me.id).first()) {
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM freq WHERE src = ?").bind(me.id).first();
+      if (n.n >= MAX_REQ) return ng(`申請中は${MAX_REQ}人までです`, 400, req, env);
+      await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
+    }
+    return json({ ...pub, pending: true }, 200, req, env);
+  }
+  // 届いた申請と、出した申請（名前だけ）
+  if (path === "/api/friends/requests" && req.method === "GET") {
+    const inc = await env.DB.prepare("SELECT u.id, u.name, q.created FROM freq q JOIN users u ON u.id = q.src WHERE q.dst = ? ORDER BY q.created DESC").bind(me.id).all();
+    const out = await env.DB.prepare("SELECT u.id, u.name, q.created FROM freq q JOIN users u ON u.id = q.dst WHERE q.src = ? ORDER BY q.created DESC").bind(me.id).all();
+    const bl = await env.DB.prepare("SELECT u.id, u.name FROM blocks k JOIN users u ON u.id = k.b WHERE k.a = ? ORDER BY k.created DESC").bind(me.id).all();
+    return json({ in: inc.results, out: out.results, blocked: bl.results }, 200, req, env);
+  }
+  const rq = /^\/api\/friends\/requests\/([a-z0-9]+)(\/accept|\/block)?$/.exec(path);
+  if (rq) {
+    const other = rq[1];
+    // 承認：届いた申請だけ
+    if (rq[2] === "/accept" && req.method === "POST") {
+      if (!await env.DB.prepare("SELECT 1 FROM freq WHERE src = ? AND dst = ?").bind(other, me.id).first()) return ng("その申請は見つかりませんでした", 404, req, env);
+      const r = await befriend(env, me.id, other, now);
+      if (r) return ng(r, 400, req, env);
+      const u = await env.DB.prepare("SELECT id, name, tt, updated FROM users WHERE id = ?").bind(other).first();
+      return json({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated }, 200, req, env);
+    }
+    // ブロック：申請を消し、これからの申請も届かないようにする
+    if (rq[2] === "/block" && req.method === "POST") {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM freq WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)").bind(other, me.id, me.id, other),
+        env.DB.prepare("INSERT OR IGNORE INTO blocks (a, b, created) VALUES (?, ?, ?)").bind(me.id, other, now),
+      ]);
+      return json({ ok: true }, 200, req, env);
+    }
+    // 断る（届いた申請）・取り消す（出した申請）
+    if (!rq[2] && req.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM freq WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)").bind(other, me.id, me.id, other).run();
+      return json({ ok: true }, 200, req, env);
+    }
+  }
+  // ブロックを解除する
+  const bm = /^\/api\/blocks\/([a-z0-9]+)$/.exec(path);
+  if (bm && req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM blocks WHERE a = ? AND b = ?").bind(me.id, bm[1]).run();
+    return json({ ok: true }, 200, req, env);
   }
   // フレンドをやめる：つながりを全部切り、名前と時間割を消し、コードも作り直す（通知はそのまま）
   if (path === "/api/friends" && req.method === "DELETE") {
@@ -204,6 +264,7 @@ async function api(req, env) {
       env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
       env.DB.prepare("UPDATE users SET name = '', tt = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
       env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
+      env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
     ]);
     await dropEmptyGroups(env);
     return json({ ok: true, code }, 200, req, env);

@@ -339,3 +339,9 @@ button.ghost{min-height:44px}
 .att-btn.on{background:var(--soft);color:var(--accent)}
 .grp-wait{background:var(--soft);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-size:var(--fs-cap);line-height:1.6}
 .fr-grid td.fr-me .cname{color:var(--muted)}
+/* フレンド申請（v0.9.23） */
+.req-wait{color:var(--muted);margin-left:auto;margin-right:8px}
+.item .req-name{flex:1}
+.fr-blocked{margin:18px 0 0}
+.fr-blocked summary{min-height:44px;display:flex;align-items:center;color:var(--muted);cursor:pointer}
+.grp-inv .fr-row{flex-wrap:wrap;gap:8px}
