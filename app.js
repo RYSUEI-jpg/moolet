@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.34"
+  const APP_VERSION = "0.9.35"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -34,41 +34,82 @@
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
-  /* ---------- 下から出る画面：外の暗いところを押す・上から下へ引っぱると閉じる ---------- */
-  // 閉じるときは、その画面の「閉じる」ボタンを押したことにする（各画面の後片付けを通すため）
-  function closeSheet(back) {
+  /* ---------- 下から出る画面（Base UI の Drawer にならった動き） ----------
+     ・下から滑らかに出る。指に吸い付いて動き、引いた分だけ後ろの暗さが薄くなる
+     ・下へ3割以上引くか、さっと払うと閉じる。上へ引くとゴムのように少しだけ伸びる
+     ・外の暗いところ・Esc・「閉じる」でも、下へ滑って閉じる
+     閉じるときは、その画面の「閉じる」ボタンを押したことにする（各画面の後片付けを通すため） */
+  const EASE = "cubic-bezier(.32,.72,0,1)", DIM = 0.45;
+  const dimOf = (p) => `rgba(10,14,24,${(DIM * Math.max(0, 1 - p)).toFixed(3)})`;
+  let closingBy = null;                                   // 滑り終えてから本当に押す「閉じる」
+  function slideAway(back, then, ms = 280) {
+    const sh = back.querySelector(".sheet");
+    if (!sh || back.dataset.closing) return then();
+    back.dataset.closing = "1";
+    sh.style.transition = `transform ${ms}ms ${EASE}`; sh.style.transform = "translateY(100%)";
+    back.style.transition = `background-color ${ms}ms ${EASE}`; back.style.backgroundColor = dimOf(1);
+    setTimeout(then, ms);
+  }
+  function closeSheet(back, ms) {
     if (!back || !back.isConnected) return;
     const cl = [...back.querySelectorAll("button")].find((b) => b.textContent.trim() === "閉じる");
-    if (cl) cl.click(); else back.remove();
+    slideAway(back, () => { if (cl) { closingBy = cl; cl.click(); closingBy = null; } if (back.isConnected) back.remove(); }, ms);
   }
-  document.addEventListener("click", (e) => { if (e.target.classList && e.target.classList.contains("sheet-back")) closeSheet(e.target); });
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.classList && t.classList.contains("sheet-back")) return closeSheet(t);
+    // 画面の中の「閉じる」を押したとき：先に下へ滑らせてから、本来の処理をする
+    const b = t.closest && t.closest(".sheet-back .sheet button");
+    if (b && b !== closingBy && b.textContent.trim() === "閉じる") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      closeSheet(b.closest(".sheet-back"));
+    }
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const all = document.querySelectorAll(".sheet-back"); if (all.length) closeSheet(all[all.length - 1]);
+  });
   // 新しく出た画面に取っ手を付ける
   new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
     const sh = n.nodeType === 1 && n.classList.contains("sheet-back") && n.querySelector(".sheet");
     if (sh && !sh.querySelector(".grip")) sh.prepend(el("div", "grip"));
   }))).observe(document.body, { childList: true });
   {
-    let sh = null, y0 = 0, dy = 0, fromTop = false;
+    let sh = null, back = null, y0 = 0, dy = 0, fromTop = false, h = 1, pts = [];
     document.addEventListener("touchstart", (e) => {
       const s = e.target.closest && e.target.closest(".sheet");
-      if (!s) return;
+      if (!s || s.closest(".sheet-back").dataset.closing) return;
       // 取っ手のあたりを触ったか、いちばん上まで巻き戻っているときだけ引っぱれる
       const top = s.getBoundingClientRect().top, ty = e.touches[0].clientY;
       fromTop = ty - top < 48;
       if (!fromTop && s.scrollTop > 0) return;
-      sh = s; y0 = ty; dy = 0;
+      sh = s; back = s.closest(".sheet-back"); y0 = ty; dy = 0; h = s.offsetHeight || 1; pts = [[ty, e.timeStamp]];
     }, { passive: true });
     document.addEventListener("touchmove", (e) => {
       if (!sh) return;
-      dy = e.touches[0].clientY - y0;
-      if (dy > 0 && (fromTop || sh.scrollTop <= 0)) { sh.style.transition = "none"; sh.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }
+      const y = e.touches[0].clientY;
+      dy = y - y0; pts.push([y, e.timeStamp]); if (pts.length > 6) pts.shift();
+      if (dy < 0 && !fromTop) return;                     // 上へは中身のスクロールに任せる
+      if (dy > 0 && !fromTop && sh.scrollTop > 0) return;
+      const off = dy >= 0 ? dy : -Math.sqrt(-dy) * 2;     // 上へはゴムのように少しだけ
+      sh.style.transition = "none"; back.style.transition = "none";
+      sh.style.transform = `translateY(${off}px)`;
+      back.style.backgroundColor = dimOf(Math.max(0, dy) / h);
+      if (e.cancelable) e.preventDefault();
     }, { passive: false });
     document.addEventListener("touchend", () => {
       if (!sh) return;
-      const s = sh; sh = null;
-      s.style.transition = "transform .2s ease";
-      if (dy > 90) { s.style.transform = "translateY(100%)"; setTimeout(() => closeSheet(s.closest(".sheet-back")), 180); }
-      else s.style.transform = "";
+      const s = sh, bk = back; sh = null;
+      const [a, b] = [pts[0], pts[pts.length - 1]];
+      const v = b && a && b[1] > a[1] ? (b[0] - a[0]) / (b[1] - a[1]) : 0;   // px/ms、下向きが正
+      if (dy > 0 && (dy > h * 0.3 || (v > 0.45 && dy > 12))) {
+        // 速く払ったほど速く閉じる
+        const ms = Math.round(Math.min(320, Math.max(140, (h - dy) / Math.max(v, 1.2))));
+        closeSheet(bk, ms);
+      } else {
+        s.style.transition = `transform 360ms ${EASE}`; s.style.transform = "";
+        bk.style.transition = `background-color 360ms ${EASE}`; bk.style.backgroundColor = "";
+      }
     });
   }
 
@@ -209,9 +250,10 @@
     if (!sp) return;
     const bye = () => sp.remove();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return bye();
-    const day = new Date().toDateString();                 // 1日1回だけ。2回目からはすぐ開く
-    if (localStorage.getItem(PFX + "splash") === day) return bye();
-    try { localStorage.setItem(PFX + "splash", day); } catch (e) {}
+    // アプリを新しく開いたときだけ出す。裏に残っていたアプリに戻ったとき・読み直したとき（新しい版への入れ替えも）は出さない。
+    // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
+    if (sessionStorage.getItem("moolet-splash")) return bye();
+    try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
     sp.addEventListener("click", bye);
     sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
     setTimeout(bye, 2500);
@@ -594,7 +636,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.34）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.35）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -983,7 +1025,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.34）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.35）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1389,7 +1431,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.34 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.35 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）

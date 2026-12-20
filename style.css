@@ -474,3 +474,10 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .demo-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(4px + env(safe-area-inset-top)) 16px 4px;background:var(--accent);color:var(--on-accent);font-size:var(--fs-sm);font-weight:700}
 .demo-bar button{background:none;color:inherit;border:1px solid currentColor;border-radius:999px;padding:2px 12px;min-height:32px;font-size:var(--fs-sm)}
 .demo-go{width:100%;margin-top:10px}
+/* v0.9.35 下から出る画面：Base UI の Drawer にならう */
+.sheet-back{background:rgba(10,14,24,.45);animation:sheet-dim .45s cubic-bezier(.32,.72,0,1)}
+.sheet{animation:sheet-in .45s cubic-bezier(.32,.72,0,1);will-change:transform;overscroll-behavior:contain}
+.grip{width:36px;height:5px;margin:6px auto 12px;background:var(--faint);opacity:.45}
+@keyframes sheet-in{from{transform:translateY(100%)}}
+@keyframes sheet-dim{from{background-color:rgba(10,14,24,0)}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet-back{animation:none}}
