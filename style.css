@@ -350,3 +350,21 @@ button.ghost{min-height:44px}
 .icon-btn.dot::after,#tabs button.dot::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:#e0452b;box-shadow:0 0 0 2px var(--bg)}
 .icon-btn.dot::after{top:8px;right:8px}
 #tabs button.dot::after{top:6px;left:calc(50% + 8px)}
+/* グループの表：何人空いているかを色と点で（v0.9.25） */
+.gq-leg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.gq-leg .gq{font-size:var(--fs-cap);padding:4px 10px;border-radius:99px}
+.gq-all{background:#2f9e5b;color:#fff}
+.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*55% + 12%),var(--card));color:#1d6b3c}
+.gq-none{background:var(--soft);color:var(--muted)}
+.gq-grid td.gq{height:58px;text-align:center;vertical-align:middle;border-radius:10px;cursor:pointer;padding:4px 2px}
+.gq-grid td.gq.sel{outline:2.5px solid var(--accent);outline-offset:-2px}
+.gq-n{display:block;font-weight:700;font-size:var(--fs-body)}
+.gq-dots{display:flex;justify-content:center;flex-wrap:wrap;gap:2px;margin-top:3px}
+.gq-dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.25}
+.gq-dots i.f{opacity:1}
+.gq-all .gq-dots i{background:#fff}
+@media (prefers-color-scheme:dark){.gq-some{color:#bfe8cf}}
+.gq-grid td.gq-all{background:#2f9e5b!important;color:#fff!important}
+.gq-grid td.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*45% + 15%),var(--card))!important;color:#1d6b3c!important}
+.gq-grid td.gq-none{background:var(--soft)!important;color:var(--muted)!important}
+.gq-grid td.gq-none .gq-n{font-weight:400}

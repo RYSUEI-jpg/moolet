@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.24"
+  const APP_VERSION = "0.9.25"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -72,7 +72,6 @@
   const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
   let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
-  let viewDay = null;
   let viewTerm = null;                         // 時間割で見ている学期（null は今の学期）
 
   /* ---------- Moodle との通信 ---------- */
@@ -913,60 +912,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日を選ぶ（初期は今日。土日は月曜）。「週」で表全体
-    if (viewDay === null) viewDay = "week";
-    {
-      const seg = el("div", "seg");
-      const opts = [["week", "週"]].concat(K.DAYS.slice(0, days).map((d, i) => [i, d]));
-      opts.forEach(([v, label]) => {
-        const b = el("button", "", label);
-        b.type = "button";
-        if (v === viewDay) b.setAttribute("aria-pressed", "true");
-        if (v === today - 1) b.classList.add("is-today");
-        b.addEventListener("click", () => { viewDay = v; renderTT(); });
-        seg.append(b);
-      });
-      box.append(seg);
-    }
-
-    if (viewDay !== "week") {
-      const d = viewDay, rows = [];
-      for (let p = 1; p <= maxP; p++) { const c = cell[d + "-" + p]; if (c) rows.push([p, c]); }
-      const isToday = d === today - 1;
-      const sec = el("div", "sec");
-      sec.append(el("h2", "", (isToday ? "今日・" : "") + K.DAYS[d] + "曜日"), el("span", "count", rows.length + "コマ"));
-      box.append(sec);
-      if (!rows.length) { box.append(el("p", "note", "この曜日の授業はありません。")); }
-      else {
-        const list = el("div", "list today-list");
-        rows.forEach(([p, c]) => {
-          const pt = periods[p - 1] || [];
-          const now2 = isToday && p === pNow;
-          const row = el("div", "item" + (now2 ? " now" : ""));
-          const time = el("span", "time");
-          time.append(el("b", "", pt[0] || ""), p + "限");
-          const a = el("button", "row-btn");
-          a.type = "button";
-          a.addEventListener("click", () => openSheet(c, d, p));
-          const t = el("span", "t", nick[c.id] || K.shortName(c.name));
-          if (now2) t.append(el("span", "pill-now", "いま"));
-          const sub = el("span", "c");
-          sub.append(el("span", "", tasks[c.id] ? `課題${tasks[c.id]}件` : "課題なし"));
-          if (attN(c.id)) sub.append(el("span", "", `・出席${attN(c.id)}回`));
-          a.append(t, sub);
-          row.append(time, a);
-          if (att[c.id] && att[c.id].url) {
-            const at = el("a", "att", "出席");
-            at.href = att[c.id].url; at.target = "_blank"; at.rel = "noopener";
-            row.append(at);
-          }
-          row.append(el("span", "chev", "›"));
-          list.append(row);
-        });
-        box.append(list);
-      }
-      return;
-    }
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.25）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1364,7 +1310,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.24 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.25 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1421,10 +1367,11 @@
     if (n === 1) sh.append(el("p", "grp-wait", inv.length
       ? `${inv.join("・")}さんが「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけで表示しています。`
       : "参加している友だちがいません。「友だちを招待する」から招待してください。"));
-    const leg = el("div", "fr-leg");
-    leg.append(el("span", "fr-free", "みんな空き"), el("span", "fr-same", "みんな同じ授業"), el("span", "fr-them", "空いている人の数"), el("span", "fr-me", "みんな授業"));
+    // 見るのは「何人空いているか」だけ。色の濃さと点で表し、授業名は出さない（押すと誰が空きか分かる）
+    const leg = el("div", "gq-leg");
+    leg.append(el("span", "gq gq-all", "全員空き"), el("span", "gq gq-some", "一部空き"), el("span", "gq gq-none", "空きなし"));
     sh.append(leg);
-    const t = el("table", "grid fr-grid"), hr = el("tr");
+    const t = el("table", "grid gq-grid"), hr = el("tr");
     hr.append(el("th", "per", ""));
     for (let d = 0; d < 5; d++) hr.append(el("th", "", K.DAYS[d]));
     t.append(hr);
@@ -1432,17 +1379,24 @@
     for (let p = 1; p <= MAXP; p++) {
       const tr = el("tr"); tr.append(el("th", "per", p + "限"));
       for (let d = 0; d < 5; d++) {
-        const k = d + "-" + p, busy = people.filter((x) => x.cells[k]), freeN = n - busy.length;
-        const names = busy.map((x) => K.shortName(x.cells[k].name));
-        let td;
-        if (!busy.length) { td = el("td", "fr-free"); td.append(el("span", "cname", "みんな空き")); }
-        else if (n > 1 && busy.length === n && names.every((x) => x === names[0])) { td = el("td", "fr-same"); td.append(el("span", "cname", names[0])); }
-        else if (freeN) { td = el("td", "fr-them"); td.append(el("span", "cname", `空き ${freeN}/${n}`)); }
-        else { td = el("td", "fr-me"); td.append(el("span", "cname", n === 1 ? names[0] : "みんな授業")); }
+        const k = d + "-" + p, free = people.filter((x) => !x.cells[k]), busy = people.filter((x) => x.cells[k]);
+        const fn = free.length;
+        const td = el("td", "gq " + (fn === n ? "gq-all" : fn ? "gq-some" : "gq-none"));
+        if (fn && fn < n) td.style.setProperty("--r", (fn / n).toFixed(2));
+        td.append(el("span", "gq-n", fn === n ? (n === 1 ? "空き" : "全員") : fn ? `${fn}人` : "－"));
+        if (n > 1 && n <= 8) {
+          const dots = el("span", "gq-dots");
+          people.forEach((x) => dots.append(el("i", x.cells[k] ? "" : "f")));
+          td.append(dots);
+        }
         td.tabIndex = 0;
+        td.setAttribute("aria-label", `${K.DAYS[d]}曜${p}限 空き${fn}人／${n}人`);
         td.addEventListener("click", () => {
-          const fr = people.filter((x) => !x.cells[k]).map((x) => x.name);
-          detail.textContent = `${K.DAYS[d]}曜${p}限：` + (fr.length ? `空いている人 ${fr.join("・")}` : "みんな授業");
+          t.querySelectorAll("td.sel").forEach((x) => x.classList.remove("sel")); td.classList.add("sel");
+          detail.textContent = "";
+          detail.append(el("b", "", `${K.DAYS[d]}曜${p}限　`),
+            el("span", "gq-free-t", fn ? `空き：${free.map((x) => x.name).join("・")}` : "空いている人はいません"));
+          if (busy.length) detail.append(el("br"), el("span", "", "授業：" + busy.map((x) => `${x.name}（${K.shortName(x.cells[k].name)}）`).join("・")));
         });
         tr.append(td);
       }
@@ -1686,7 +1640,7 @@
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「フレンド申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割だけです。課題や締切、出席は見えません。",
-      "グループ：友だちを招待してまとめると、みんなが空いているコマ（「みんな空き」）と、全員が同じ授業のコマが分かります。マスを押すと、空いている人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
+      "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [
       "右上の人の形のボタンから開きます。",
