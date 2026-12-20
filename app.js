@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.8"
+  const APP_VERSION = "0.9.9"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -32,6 +32,7 @@
   const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
   let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
   let viewDay = null;
+  let viewTerm = null;                         // 時間割で見ている学期（null は今の学期）
 
   /* ---------- Moodle との通信 ---------- */
   function flat(obj, prefix, out) {
@@ -115,7 +116,7 @@
     if (!cats.size) allCourses.filter((c) => !c.hidden && c.enddate * 1000 > Date.now()).slice(0, 1).forEach((c) => cats.add(c.coursecategory));
     const courses = [], others = [];
     allCourses.forEach((c) => {
-      const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", end: c.enddate || 0,
+      const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", start: c.startdate || 0, end: c.enddate || 0,
         hint: [c.shortname, c.idnumber, (c.summary || "").replace(/<[^>]*>/g, " ")].join(" ") };
       (cats.has(c.coursecategory) ? courses : others).push(x);
     });
@@ -366,9 +367,38 @@
   }
 
   function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
-  function ttCourses() {
+  // 学期：授業の開始日から「2026-1（前期）」「2026-2（後期）」。年度は4月はじまり。
+  // 4〜8月に始まる授業は前期、9〜3月は後期。7か月より長い前期の授業は通年として後期にも出す
+  function termKeys(c) {
+    if (!c.start) return [];
+    const d = new Date(c.start * 1000), m = d.getMonth();
+    const y = m >= 3 ? d.getFullYear() : d.getFullYear() - 1, h = m >= 3 && m <= 7 ? 1 : 2;
+    const keys = [y + "-" + h];
+    if (h === 1 && c.end && c.end - c.start > 210 * 86400) keys.push(y + "-2");
+    return keys;
+  }
+  const termName = (k) => { const [y, h] = k.split("-"); return `${y}年度 ${h === "1" ? "前期" : "後期"}`; };
+  // 今の学期：今の授業（data.courses）にいちばん多い学期。日付がなければ今日から
+  function curTerm() {
+    const n = {};
+    (data ? data.courses : []).forEach((c) => termKeys(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }));
+    const best = Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? 1 : -1))[0];
+    if (best) return best;
+    const d = new Date(), m = d.getMonth();
+    return (m >= 3 ? d.getFullYear() : d.getFullYear() - 1) + "-" + (m >= 3 && m <= 7 ? 1 : 2);
+  }
+  // 時間割に出す授業。学期を言わなければ今の学期（フレンドや出席にも使う）
+  function ttCourses(term) {
     if (!data) return [];
-    return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none"));
+    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none"));
+    // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
+    return data.courses.concat(data.others || []).filter((c) => termKeys(c).includes(term));
+  }
+  // 選べる学期：今の学期と、時間割に入る授業がある前の学期（新しい順）
+  function termList() {
+    const cur = curTerm(), set = new Set([cur]);
+    (data.others || []).forEach((c) => { if (place(c)) termKeys(c).forEach((k) => { if (k < cur) set.add(k); }); });
+    return [...set].sort().reverse();
   }
   function saveTT() { store.set("tt", tt); srvSync(); }
 
@@ -567,9 +597,22 @@
     const now = new Date(), today = now.getDay(), pNow = K.periodNow(periods, now);
     const tasks = {};
     live().forEach((e) => { if (e.course) tasks[e.course.id] = (tasks[e.course.id] || 0) + 1; });
+    const terms = termList(), cur = curTerm();
+    if (!viewTerm || !terms.includes(viewTerm)) viewTerm = cur;
+    const past = viewTerm !== cur;
+    if (terms.length > 1) {
+      const bar = el("div", "term-bar");
+      const sel = el("select", "term-sel");
+      sel.setAttribute("aria-label", "学期を選ぶ");
+      terms.forEach((k) => { const o = el("option", "", termName(k) + (k === cur ? "（いま）" : "")); o.value = k; if (k === viewTerm) o.selected = true; sel.append(o); });
+      sel.addEventListener("change", () => { viewTerm = sel.value; renderTT(); });
+      bar.append(sel);
+      box.append(bar);
+      if (past) box.append(el("p", "help", "前の学期の時間割です。Moodle の授業の情報から作っているので、見るだけです。"));
+    }
     const cell = {}, used = new Set();
-    ttCourses().forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
-    const unplaced = data.courses.filter((c) => !used.has(c.id));
+    ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
+    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id));
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = Math.max(5, ...Object.keys(cell).map((k) => +k.split("-")[1]));
 
@@ -628,7 +671,7 @@
       return;
     }
 
-    if (!used.size) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
+    if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
     const wrap = el("div", "grid-card"), t = el("table", "grid");
     const hr = el("tr");
@@ -657,6 +700,8 @@
           if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);
           td.append(inner);
+        } else if (past) {
+          td.append(el("span", "slot empty-past"));
         } else {
           const s2 = el("button", "slot", "＋");
           s2.type = "button";

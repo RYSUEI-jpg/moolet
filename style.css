@@ -238,3 +238,7 @@ button.danger{color:#c62828}
 .tour-tip p{margin:0 0 12px;line-height:1.6;color:var(--muted)}
 .tour-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .tour-row button:not(.plain){min-width:96px}
+/* 学期の切り替え */
+.term-bar{margin:0 0 10px}
+.term-sel{width:auto;max-width:100%;font-weight:600;padding:8px 36px 8px 12px}
+.slot.empty-past{display:block;min-height:100%;background:transparent}
