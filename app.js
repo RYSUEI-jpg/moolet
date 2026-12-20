@@ -5,8 +5,16 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.33"
+  const APP_VERSION = "0.9.34"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
+  // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
+  // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
+  const DEMO = new URLSearchParams(location.search).has("demo");
+  const PFX = DEMO ? "kymdemo:" : "kym:";
+  if (DEMO && !sessionStorage.getItem("moolet-demo")) {
+    Object.keys(localStorage).filter((k) => k.startsWith("kymdemo:")).forEach((k) => localStorage.removeItem(k));
+    sessionStorage.setItem("moolet-demo", "1");
+  }
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -15,9 +23,9 @@
     return e;
   };
   const store = {
-    get: (k, d) => { try { const v = localStorage.getItem("kym:" + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set: (k, v) => { try { localStorage.setItem("kym:" + k, JSON.stringify(v)); } catch (e) {} },
-    del: (k) => localStorage.removeItem("kym:" + k),
+    get: (k, d) => { try { const v = localStorage.getItem(PFX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set: (k, v) => { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) {} },
+    del: (k) => localStorage.removeItem(PFX + k),
   };
   const ATT_WORDS = /出席|出欠|点呼|受講(確認|登録|報告)|リアクション\s*ペーパー|コメント\s*シート|ミニッツ\s*ペーパー|attendance|roll\s*call|check-?in/i;
 
@@ -84,6 +92,7 @@
     return out;
   }
   async function ws(fn, args = {}) {
+    if (DEMO) throw new Error("デモなのでMoodleにはつなぎません");
     const body = flat(args, "", new URLSearchParams({ wstoken: auth.token, wsfunction: fn, moodlewsrestformat: "json" }));
     const res = await fetch(auth.site + "/webservice/rest/server.php", { method: "POST", body });
     const j = await res.json();
@@ -183,6 +192,7 @@
     finally { attBusy.delete(c.id); }
   }
   async function checkAttendance() {
+    if (DEMO) return;
     const DAY = 86400000;
     let changed = false;
     for (const c of ttCourses().filter((x) => place(x))) {
@@ -200,8 +210,8 @@
     const bye = () => sp.remove();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return bye();
     const day = new Date().toDateString();                 // 1日1回だけ。2回目からはすぐ開く
-    if (localStorage.getItem("kym:splash") === day) return bye();
-    try { localStorage.setItem("kym:splash", day); } catch (e) {}
+    if (localStorage.getItem(PFX + "splash") === day) return bye();
+    try { localStorage.setItem(PFX + "splash", day); } catch (e) {}
     sp.addEventListener("click", bye);
     sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
     setTimeout(bye, 2500);
@@ -584,7 +594,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.33）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.34）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -973,7 +983,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.33）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.34）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1059,7 +1069,7 @@
   // 大学のID・パスワード・Moodleの合鍵は、どちらでも送らない
   const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const API_PROD = "https://moolet-api.moolet.workers.dev/api"; // 空にするとサーバー機能を出さない
-  const API = LOCAL ? "http://127.0.0.1:8787/api" : API_PROD;
+  const API = DEMO ? "" : LOCAL ? "http://127.0.0.1:8787/api" : API_PROD;
   let srv = store.get("srv", null);           // { id, secret, code, name, prefs, push, fr: フレンド中, nt: 通知中 }
   if (srv && srv.fr === undefined) { srv.fr = !!srv.name; srv.nt = !!srv.push; store.set("srv", srv); }
   let friends = store.get("friends", []);
@@ -1379,7 +1389,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.33 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.34 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1814,7 +1824,7 @@
         try { await call("DELETE", "/me"); } catch (e) { if (srv) { alert("サーバーのデータを消せませんでした。通信を確かめて、もう一度押してください。"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
       }
-      Object.keys(localStorage).filter((k) => k.startsWith("kym:")).forEach((k) => localStorage.removeItem(k));
+      Object.keys(localStorage).filter((k) => k.startsWith(PFX)).forEach((k) => localStorage.removeItem(k));
       location.reload();
     });
     const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
@@ -1843,6 +1853,7 @@
   }
 
   async function refresh() {
+    if (DEMO) { if (data) render(); setStatus("デモ中"); return; }
     $("btnReload").disabled = true;
     $("btnReload").classList.add("spin");
     setStatus("更新中…");
@@ -1911,9 +1922,54 @@
     }).catch(() => {});
   }
 
+  /* ---------- デモ ---------- */
+  function demoData() {
+    const now = new Date(), t0 = Math.floor(now / 1000), H = 3600, D = 86400;
+    const site = "https://demo.invalid";
+    const list = [
+      ["データサイエンス演習", "月1限"], ["統計学Ⅱ", "月3限"], ["経営戦略論", "火2限"], ["英語コミュニケーションB", "水1限"],
+      ["マーケティング論", "水4限"], ["情報処理応用", "木2限"], ["会計学基礎", "金3限"], ["ゼミナールⅡ", "金5限"],
+    ];
+    const courses = list.map(([n, h], i) => ({ id: 9001 + i, name: n, url: site + "/course/" + (i + 1), cat: "demo", start: 0, end: 0, hint: h }));
+    const tasks = [
+      ["第10回 課題レポート", 0, 5 * H], ["小テスト 第9回", 1, 20 * H], ["リアクションペーパー", 2, 1 * D + 6 * H],
+      ["期末レポート 構想メモ", 3, 2 * D + 3 * H], ["演習問題 5", 5, 3 * D + 10 * H], ["グループ発表資料", 4, 5 * D], ["中間テスト", 6, 8 * D],
+    ];
+    const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, url: site + "/mod/assign/" + (i + 1),
+      course: { id: courses[ci].id, name: courses[ci].name } }));
+    const att = {};
+    [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
+    return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att };
+  }
+  function setupDemo() {
+    // 上に「デモ中」の帯。最初からやり直せる
+    const bar = el("div", "demo-bar");
+    bar.append(el("span", "", "デモ中（自分のデータとは別です）"));
+    const again = el("button", "", "最初から"); again.type = "button";
+    again.addEventListener("click", () => { sessionStorage.removeItem("moolet-demo"); location.href = location.pathname + "?demo"; });
+    bar.append(again);
+    document.body.prepend(bar);
+    // ログイン画面に「デモのデータで入る」
+    const go = el("button", "ghost demo-go", "デモのデータで入る"); go.type = "button";
+    go.addEventListener("click", () => {
+      const d = demoData();
+      auth = d.auth; data = d.data; att = d.att;
+      store.set("auth", auth); store.set("data", data); store.set("att", att);
+      show("app"); setTab("tabHome"); render(); setStatus("デモ中");
+    });
+    $("loginForm").after(go);
+    // デモの中の Moodle へのリンクは開かない
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="https://demo.invalid"]');
+      if (a) { e.preventDefault(); alert("デモなので、ここではMoodleは開きません。本物では、Moodleの画面が開きます。"); }
+    }, true);
+    const lf = $("loginForm");
+    lf.addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); $("loginMsg").textContent = "デモでは本物のログインはしません。下の「デモのデータで入る」を押してください。"; $("loginMsg").className = "msg ng"; }, true);
+  }
+
   // はじめの確認
   $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });
-  $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER); history.replaceState(null, "", location.pathname); show("login"); });
+  $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER); history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : "")); show("login"); });
   // ログイン画面に送り先を出す
   function drawDest() {
     let host = "";
@@ -1935,6 +1991,7 @@
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest("a.back")) { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = ""); }
   });
+  if (DEMO) setupDemo();
   drawDate();
   if (route()) { /* 説明を先に見せる */ }
   else if (auth) { show("app"); setTab("tabHome"); if (data) render(); refresh(); }

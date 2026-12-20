@@ -470,3 +470,7 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .att-go.sub{background:none;color:var(--accent);border:1px solid var(--line)}
 .att-go:active{opacity:.8}
 .home-att{margin:8px 0 0}
+/* v0.9.34 デモ */
+.demo-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(4px + env(safe-area-inset-top)) 16px 4px;background:var(--accent);color:var(--on-accent);font-size:var(--fs-sm);font-weight:700}
+.demo-bar button{background:none;color:inherit;border:1px solid currentColor;border-radius:999px;padding:2px 12px;min-height:32px;font-size:var(--fs-sm)}
+.demo-go{width:100%;margin-top:10px}
