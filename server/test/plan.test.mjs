@@ -74,3 +74,23 @@ test("出席：始まる5分前〜20分後に1回、出席の画面を開く", (
   const off = { ...u, prefs: JSON.stringify({ att: false }) };
   assert.equal(plan(off, at(2026, 12, 21, 9, 0), new Set()).keys.length, 0);       // 設定がオフなら送らない
 });
+
+test("自分で決めた時刻：その時刻から30分の間に1回だけ、締切が7日以内にあるときだけ", () => {
+  const u = user({ my: [20 * 60] });
+  assert.equal(plan(u, at(2026, 12, 21, 19, 55), new Set()).keys.length, 0);
+  const r = plan(u, at(2026, 12, 21, 20, 5), new Set());
+  assert.deepEqual(r.keys, ["my:2026-12-21:1200"]);
+  assert.match(r.mine.body, /第10回レポート/);
+  assert.equal(plan(u, at(2026, 12, 21, 20, 15), new Set(r.keys)).keys.length, 0);
+  assert.equal(plan(u, at(2026, 12, 21, 20, 31), new Set()).keys.length, 0);
+  // 締切が過ぎたあとは送らない（鍵だけ残す）
+  const r2 = plan(u, at(2026, 12, 22, 20, 0), new Set());
+  assert.equal(r2.mine, null);
+});
+
+test("自分で決めた時刻：相棒の口調", () => {
+  const u = { prefs: JSON.stringify({ my: [1200], ps: "kansai", bn: "みどり" }), dl: JSON.stringify([{ id: 7, title: "第10回レポート", due, course: "" }]) };
+  const r = plan(u, at(2026, 12, 21, 20, 0), new Set());
+  assert.equal(r.mine.title, "みどり");
+  assert.match(r.mine.body, /^自分で決めた時間やで/);
+});

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.54"
+  const APP_VERSION = "0.9.55"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2103,12 +2103,36 @@
         catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
       });
       vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`); list.append(vl);
+      list.append(el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
+      // 自分で決めた時刻（v0.9.55）：決めた時刻に、7日以内の締切を1通。自分で決めて知っている通知なら頼りすぎになりにくい（Nobbe 2024）
+      {
+        const box2 = el("div", "my-times"), save = async (arr, undo) => {
+          srv.prefs = Object.assign({}, srv.prefs, { my: arr }); saveSrv();
+          try { await call("PUT", "/me", { prefs: srv.prefs }); renderNotify(); }
+          catch (e) { srv.prefs = Object.assign({}, srv.prefs, { my: undo }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
+        };
+        const cur = (p.my || []).slice(), hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+        box2.append(el("b", "my-h", "自分で決めた時刻にも知らせる"),
+          el("p", "muted small", "課題をやると決めた時刻を入れると、その時刻に7日以内の締切を1通だけ送ります（締切が無い日は送りません）。3つまで。"));
+        const row = el("div", "chips");
+        cur.forEach((m) => {
+          const c = el("button", "chip my-chip", hm(m) + " ×"); c.type = "button"; c.setAttribute("aria-label", hm(m) + "をやめる");
+          c.addEventListener("click", () => save(cur.filter((x) => x !== m), cur));
+          row.append(c);
+        });
+        if (cur.length < 3) {
+          const ti = el("input"); ti.type = "time"; ti.step = 600; ti.value = "21:00"; ti.setAttribute("aria-label", "知らせる時刻");
+          const ad = el("button", "ghost", "追加"); ad.type = "button";
+          ad.addEventListener("click", () => { const m = toMin(ti.value); if (ti.value && !cur.includes(m)) save(cur.concat(m).sort((x, y) => x - y), cur); });
+          const f = el("div", "my-add"); f.append(ti, ad); row.append(f);
+        }
+        box2.append(row); list.append(box2);
+      }
       if ("setAppBadge" in navigator) {
         const bl = el("label", "agree"), bi = el("input"); bi.type = "checkbox"; bi.checked = store.get("badge", true);
         bi.addEventListener("change", () => { store.set("badge", bi.checked); drawBadge(); });
         bl.append(bi, " アプリのアイコンに、今日・明日の締切と期限切れの数を出す（このスマホの中だけ）"); list.append(bl);
       }
-      list.append(el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
       c.append(list, btns, diag);
       checkPush(diag);
     }

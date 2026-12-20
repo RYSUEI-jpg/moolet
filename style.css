@@ -685,3 +685,11 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .unplaced-row .c{font-size:var(--fs-sm);color:var(--muted)}
 .guess-ok{flex:none;margin:0 10px 0 0;min-height:44px;padding:0 16px}
 .guess-all{display:block;width:100%;margin:0 0 10px;min-height:44px}
+/* v0.9.55 自分で決めた時刻 */
+.my-times{margin:10px 0 6px;padding:12px 0 0;border-top:1px solid var(--line)}
+.my-h{display:block;font-size:var(--fs-body)}
+.my-times .chips{align-items:center}
+.my-chip{min-height:44px}
+.my-add{display:flex;gap:6px;align-items:center}
+.my-add input{width:auto;min-height:44px}
+.my-add .ghost{margin:0;min-height:44px}

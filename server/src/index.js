@@ -42,7 +42,12 @@ function cleanPrefs(p) {
   p = p || {};
   return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning, freq: p.freq !== false,
     att: !!p.att, voice: p.voice !== false,                       // 出席の通知／相棒の口調で届く
+    my: cleanMy(p.my),                                             // 自分で決めた時刻（0時からの分、3つまで。v0.9.55）
     bn: str(p.bn, 10).trim(), ps: PERSONAS.includes(p.ps) ? p.ps : "tomo" };   // 相棒の名前と性格
+}
+function cleanMy(a) {
+  if (!Array.isArray(a)) return [];
+  return [...new Set(a.map((x) => x | 0).filter((x) => x >= 0 && x < 1440))].sort((x, y) => x - y).slice(0, 3);
 }
 // 出席の通知用の時間割：w＝曜日（0＝日）、s＝始まる時刻（0時からの分）、url＝Moodle の出席の画面
 function cleanNTT(a) {
@@ -387,6 +392,12 @@ const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 const fmt = (sec) => { const j = jst(sec * 1000); return `${j.m}/${j.d}（${DOW[j.dow]}）${String(j.h).padStart(2, "0")}:${String(j.mi).padStart(2, "0")}`; };
 
 // 相棒の口調（通知のひとこと）。d＝締切、m＝毎朝、a＝出席
+// 自分で決めた時刻のひとこと（v0.9.55）
+const PLAN_V = {
+  yasashii: "決めていた時間だよ。少しだけやってみよう", tomo: "決めた時間だぞ。ちょっとやろっか", koibito: "約束の時間だよ。一緒にがんばろ",
+  tsundere: "あんたが決めた時間よ。…やるんでしょ", omome: "決めた時間だね。ずっと待ってたよ", shachiku: "定時…じゃなくて、決めた作業時間っす",
+  shitsuji: "お決めになった時間でございます", kansai: "自分で決めた時間やで。ちょっとやろか",
+};
 const VOICE = {
   yasashii: { d: "締切が近いよ。ひとつずつでいいからね", m: "おはよう。今日と明日の締切を見ておこうね", a: "の時間だよ。出席、忘れないでね" },
   tomo: { d: "締切近いぞ！", m: "おはよー。今日・明日の締切だよ", a: "始まるぞ。出席押しとこ" },
@@ -400,6 +411,7 @@ const VOICE = {
 function voiced(p, kind, msg, extra) {
   if (p.voice === false) return msg;
   const v = VOICE[p.ps] || VOICE.tomo, who = p.bn || "相棒";
+  if (kind === "p") return { title: who, body: (PLAN_V[p.ps] || PLAN_V.tomo) + "\n" + msg.body };
   const line = kind === "a" ? `${extra}${/^の/.test(v.a) ? "" : "、"}${v.a}` : v[kind];
   const rest = kind === "a" || !msg.title ? msg.body : msg.title + (msg.body ? "\n" + msg.body : "");
   return { title: who, body: line + "\n" + rest };
@@ -459,7 +471,20 @@ export function plan(user, now, sentKeys) {
       if (!att) att = { ...voiced(p, "a", { title: `${x.name}の出席`, body: "押すとMoodleの出席の画面を開きます" }, x.name), url: x.url, tag: "moolet-att" };
     }
   }
-  return { keys, msg, att };
+  // 自分で決めた時刻：その時刻から30分の間に1回。7日以内の締切が無ければ送らない（v0.9.55）
+  let mine = null;
+  const mins2 = j.h * 60 + j.mi;
+  for (const t of cleanMy(p.my)) {
+    const key = `my:${j.y}-${j.m}-${j.d}:${t}`;
+    if (mins2 < t || mins2 >= t + 30 || sentKeys.has(key)) continue;
+    keys.push(key);
+    const wk = dl.filter((e) => e.due * 1000 < now + 7 * 24 * H).sort((a, b) => a.due - b.due);
+    if (!mine && wk.length) {
+      const m = { title: "決めた時間です", body: `7日以内の締切 ${wk.length}件。いちばん近いのは「${wk[0].title}」（${fmt(wk[0].due)}）` };
+      mine = { ...(p.voice === false ? m : voiced(p, "p", m)), tag: "moolet-plan" };
+    }
+  }
+  return { keys, msg, att, mine };
 }
 
 async function tick(env) {
@@ -468,10 +493,10 @@ async function tick(env) {
   for (const u of users) {
     try {
       const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
-      const { keys, msg, att } = plan(u, now, sent);
+      const { keys, msg, att, mine } = plan(u, now, sent);
       if (!keys.length) continue;
       let gone = false, retry = false;
-      for (const m of [msg && { ...msg, url: "/" }, att].filter(Boolean)) {
+      for (const m of [msg && { ...msg, url: "/" }, att, mine && { ...mine, url: "/" }].filter(Boolean)) {
         const st = await sendPush(JSON.parse(u.push), m, env);
         if (st === 404 || st === 410) { gone = true; break; }
         if (st >= 300) retry = true;
