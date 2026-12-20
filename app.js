@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.9"
+  const APP_VERSION = "0.9.10"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -394,10 +394,10 @@
     // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
     return data.courses.concat(data.others || []).filter((c) => termKeys(c).includes(term));
   }
-  // 選べる学期：今の学期と、時間割に入る授業がある前の学期（新しい順）
+  // 選べる学期：今の学期と、授業があった前の学期（新しい順）
   function termList() {
     const cur = curTerm(), set = new Set([cur]);
-    (data.others || []).forEach((c) => { if (place(c)) termKeys(c).forEach((k) => { if (k < cur) set.add(k); }); });
+    (data.others || []).forEach((c) => termKeys(c).forEach((k) => { if (k < cur) set.add(k); }));
     return [...set].sort().reverse();
   }
   function saveTT() { store.set("tt", tt); srvSync(); }
@@ -715,6 +715,21 @@
     }
     wrap.append(t);
     box.append(wrap);
+    if (past) {
+      const rest = ttCourses(viewTerm).filter((c) => !used.has(c.id));
+      if (rest.length) {
+        const sec = el("div", "sec");
+        sec.append(el("h2", "", "時限が分からない授業"), el("span", "count", rest.length + "つ"));
+        const list = el("div", "list");
+        rest.forEach((c) => {
+          const a = el("a", "item");
+          a.href = c.url || "#"; a.target = "_blank"; a.rel = "noopener";
+          a.append(el("span", "t", c.name), el("span", "chev", "›"));
+          list.append(a);
+        });
+        box.append(sec, list);
+      }
+    }
   }
 
   /* ---------- サーバー機能：通知とフレンドは別々に、使う人だけ ---------- */
