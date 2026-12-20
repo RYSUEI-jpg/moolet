@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.53"
+  const APP_VERSION = "0.9.54"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -527,8 +527,16 @@
     $("today").textContent = `${d.getMonth() + 1}月${d.getDate()}日（${DOW[d.getDay()]}）`;
   }
 
+  // アイコンのバッジ（v0.9.54）：今日・明日の締切と期限切れの数。ホーム画面のアプリで通知を許可していると出る（WebKit の Badging API）
+  function drawBadge() {
+    if (!("setAppBadge" in navigator)) return;
+    const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
+    const n = store.get("badge", true) && data ? live().filter((e) => e.due < end / 1000).length + overdue().length : 0;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  }
   function render() {
     if (!data) return;
+    drawBadge();
     drawDate();
     setStatus(fetchedText());
     renderTasks(live(), Date.now() / 1000);
@@ -2043,7 +2051,7 @@
       });
       c.append(b);
     } else {
-      c.append(el("h2", "", "いつ知らせるか"), el("p", "muted", "いくつでも選べます。"));
+      c.append(el("h2", "", "いつ知らせるか"), el("p", "muted", "いくつでも選べます。少なめがおすすめです（決まった通知に頼りすぎると、通知のない日に手が止まりやすくなるという研究があります）。"));
       const list = el("div", "nt-opts");
       opts.forEach(([k, label]) => {
         const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
@@ -2095,6 +2103,11 @@
         catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
       });
       vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`); list.append(vl);
+      if ("setAppBadge" in navigator) {
+        const bl = el("label", "agree"), bi = el("input"); bi.type = "checkbox"; bi.checked = store.get("badge", true);
+        bi.addEventListener("change", () => { store.set("badge", bi.checked); drawBadge(); });
+        bl.append(bi, " アプリのアイコンに、今日・明日の締切と期限切れの数を出す（このスマホの中だけ）"); list.append(bl);
+      }
       list.append(el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
       c.append(list, btns, diag);
       checkPush(diag);
@@ -2287,6 +2300,7 @@
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
       }
       Object.keys(localStorage).filter((k) => k.startsWith(PFX)).forEach((k) => localStorage.removeItem(k));
+      if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
       location.reload();
     });
     const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
@@ -2527,6 +2541,8 @@
     lf.addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); $("loginMsg").textContent = "デモでは本物のログインはしません。下の「デモのデータで入る」を押してください。"; $("loginMsg").className = "msg ng"; }, true);
   }
 
+  // 保存の永続化を頼む（v0.9.54）。WebKit はホーム画面のアプリかどうかなどで許可する。許されると容量が足りないときも消されにくい
+  if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
   // 同意画面の上：相棒の顔とデモへの入口（デモ中は入口を消す）
   { const hb = $("heroBuddy"); if (hb) hb.append(mascot("happy", 64)); if (DEMO) $("heroDemo").hidden = true; }
   // はじめの確認
