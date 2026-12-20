@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.45"
+  const APP_VERSION = "0.9.46"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -352,7 +352,7 @@
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
     if (sessionStorage.getItem("moolet-splash")) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
-    // 選んでいる相棒の色と飾り。最後に名前をちらっと（v0.9.45）
+    // 選んでいる相棒の色と飾り。最後に名前をちらっと（v0.9.46）
     try {
       const b = myBuddy();
       sp.style.background = { m: "#2b7a57", neko: "#d0702a", me: "#4f9a34", tuno: "#cf4f78", yoru: "#4a4f9c" }[b];
@@ -362,10 +362,21 @@
       svg.insertBefore(acc, svg.querySelector(".sp-m"));
       const nm = store.get("buddyName", "");
       if (nm) { const t = document.createElement("div"); t.className = "sp-name"; t.textContent = nm; sp.append(t); }
+      // v0.9.46：Android の起動画面（クリーム地に緑のアイコン）からつなぐ。
+      // アイコン → 横から「Moolet」の字がシュッと出る → 相棒の色が真ん中から広がって、いつもの相棒へ
+      const stage = document.createElement("div"); stage.className = "sp-stage";
+      stage.style.background = sp.style.background; sp.style.background = "";
+      while (sp.firstChild) stage.append(sp.firstChild);
+      const intro = document.createElement("div"); intro.className = "sp-intro";
+      const ic = document.createElement("img"); ic.src = "icon-m-192.png"; ic.alt = ""; ic.className = "sp-icon";
+      const lw = document.createElement("div"); lw.className = "sp-logo";
+      const lg = document.querySelector("h1 svg.logo"); if (lg) lw.append(lg.cloneNode(true));
+      intro.append(ic, lw);
+      sp.classList.add("sp-v2"); sp.append(intro, stage);
     } catch (e) { /* いつもの緑のまま */ }
     sp.addEventListener("click", bye);
     sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
-    setTimeout(bye, 2500);
+    setTimeout(bye, 3300);
   })();
 
   /* ---------- 画面 ---------- */
@@ -379,7 +390,7 @@
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.45）。ボタンは使わない
+    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.46）。ボタンは使わない
     drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
@@ -584,7 +595,7 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.45）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.46）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
@@ -810,7 +821,7 @@
     return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
-  // 上のバーの相棒。表情で今の状況を伝える（v0.9.45。前はホームのカードの角）
+  // 上のバーの相棒。表情で今の状況を伝える（v0.9.46。前はホームのカードの角）
   const buddyName = () => store.get("buddyName", "") || "相棒";
   function drawTopBuddy() {
     const tb = $("topBuddy");
@@ -852,7 +863,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.45）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.46）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1242,7 +1253,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.45）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.46）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1672,7 +1683,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.45 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.46 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
