@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.11"
+  const APP_VERSION = "0.9.12"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -395,11 +395,15 @@
     // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
     return data.courses.concat(data.others || []).filter((c) => termKeys(c).includes(term));
   }
-  // 選べる学期：今の学期と、授業があった前の学期（新しい順）
+  // 選べる学期：いちばん古い授業の学期から今の学期まで、前期・後期を全部（新しい順）
   function termList() {
-    const cur = curTerm(), set = new Set([cur]);
-    (data.others || []).forEach((c) => termKeys(c).forEach((k) => { if (k < cur) set.add(k); }));
-    return [...set].sort().reverse();
+    const cur = curTerm();
+    let first = cur;
+    data.courses.concat(data.others || []).forEach((c) => termKeys(c).forEach((k) => { if (k < first) first = k; }));
+    const out = [];
+    let [y, h] = first.split("-").map(Number);
+    while (y + "-" + h <= cur && out.length < 20) { out.push(y + "-" + h); if (h === 1) h = 2; else { h = 1; y++; } }
+    return out.reverse();
   }
   function saveTT() { store.set("tt", tt); srvSync(); }
 
@@ -716,6 +720,7 @@
     }
     wrap.append(t);
     box.append(wrap);
+    if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
     if (past) {
       const rest = ttCourses(viewTerm).filter((c) => !used.has(c.id));
       if (rest.length) {
