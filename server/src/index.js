@@ -53,6 +53,17 @@ async function auth(req, env) {
   if (!u || u.secret_hash !== await sha(m[2])) return null;
   return u;
 }
+// 相棒となでた回数（月ごと）。b＝相棒の種類、m＝何月の分か、n＝その月になでた回数
+const BUDDIES = ["m", "neko", "me", "tuno", "yoru"];
+const cleanPet = (p) => {
+  p = p && typeof p === "object" ? p : {};
+  return {
+    b: BUDDIES.includes(p.b) ? p.b : "m",
+    m: /^\d{4}-\d{2}$/.test(p.m) ? p.m : "",
+    n: Math.max(0, Math.min(1e6, Math.floor(Number(p.n) || 0))),
+  };
+};
+const petOf = (u) => { try { return cleanPet(JSON.parse(u.pet || "{}")); } catch { return cleanPet({}); } };
 const pubMe = (u) => ({ id: u.id, code: u.code, name: u.name, prefs: JSON.parse(u.prefs), push: !!u.push });
 
 async function newCode(env) {
@@ -169,6 +180,7 @@ async function api(req, env) {
       if ("tt" in body) { set.push("tt = ?"); val.push(JSON.stringify(cleanTT(body.tt))); }
       if ("dl" in body) { set.push("dl = ?"); val.push(JSON.stringify(cleanDL(body.dl))); }
       if ("prefs" in body) { set.push("prefs = ?"); val.push(JSON.stringify(cleanPrefs(body.prefs))); }
+      if ("pet" in body) { set.push("pet = ?"); val.push(JSON.stringify(cleanPet(body.pet))); }
       if ("push" in body) { set.push("push = ?"); const p = cleanPush(body.push); val.push(p ? JSON.stringify(p) : null); }
       if (set.length) {
         set.push("updated = ?"); val.push(now);
@@ -201,8 +213,8 @@ async function api(req, env) {
 
   if (path === "/api/friends" && req.method === "GET") {
     const rs = await env.DB.prepare(
-      "SELECT u.id, u.name, u.tt, u.updated FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
-    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated })), 200, req, env);
+      "SELECT u.id, u.name, u.tt, u.updated, u.pet FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
+    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated, pet: petOf(u) })), 200, req, env);
   }
   // コードを入れると申請になる。相手が承認したら友だち。相手からも申請が来ていれば、その場で友だち
   if (path === "/api/friends" && req.method === "POST") {

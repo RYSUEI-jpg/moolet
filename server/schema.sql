@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   dl TEXT NOT NULL DEFAULT '[]',  -- 締切 [{id,title,due,course}]（通知用。友だちには見せない）
   prefs TEXT NOT NULL DEFAULT '{}', -- 通知の設定 {day1,h3,h1,morning}
   push TEXT,                      -- 通知の宛先（ブラウザの購読情報）
+  pet TEXT NOT NULL DEFAULT '{}', -- 相棒となでた回数 {b,m,n}（フレンドのランキング用。v0.9.38 で追加：ALTER TABLE users ADD COLUMN pet TEXT NOT NULL DEFAULT '{}'）
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL
 );

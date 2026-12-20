@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.37"
+  const APP_VERSION = "0.9.38"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -20,10 +20,14 @@
      mood: look（ふつう）/ sleep（寝てる）/ worry（焦る）/ happy（にっこり）/ wink */
   const M_D = (document.querySelector("#splash .sp-m") || { getAttribute: () => "" }).getAttribute("d");
   const SVGNS = "http://www.w3.org/2000/svg";
-  function mascot(mood = "look", size = 72) {
+  // 相棒の種類。色と飾りがちがう。サーバー（server/src/index.js の BUDDIES）と同じ名前
+  const BUDDY = { m: "みどり", neko: "ねこ", me: "めばえ", tuno: "つの", yoru: "よる" };
+  const myBuddy = () => (BUDDY[store.get("buddy", "m")] ? store.get("buddy", "m") : "m");
+  function mascot(mood = "look", size = 72, b = myBuddy()) {
     const sv = document.createElementNS(SVGNS, "svg");
+    sv.dataset.b = b;
     sv.setAttribute("viewBox", "-20 -880 850 920"); sv.setAttribute("width", size); sv.setAttribute("height", size);
-    sv.setAttribute("class", "mascot m-" + mood); sv.setAttribute("aria-hidden", "true");
+    sv.setAttribute("class", "mascot m-" + mood + " b-" + b); sv.setAttribute("aria-hidden", "true");
     const E = (tag, at) => { const n = document.createElementNS(SVGNS, tag); for (const k in at) n.setAttribute(k, at[k]); return n; };
     const eyes = E("g", { class: "mc-eyes" });
     const CY = -680, R = 92;                              // 目は大きめに、Mの上から少しはみ出してのぞく
@@ -42,10 +46,62 @@
       eyes.append(g);
     });
     if (mood === "sleep") { const z = E("text", { x: 640, y: -760, class: "mc-z" }); z.textContent = "z"; sv.append(z); }
-    sv.append(eyes, E("path", { d: M_D, class: "mc-m" }));
+    // 飾り（Mより後ろに置くので、Mの形はそのまま）
+    const acc = E("g", { class: "mc-acc" });
+    if (b === "neko") acc.append(E("path", { d: "M40 -600 L90 -850 L250 -690 Z M770 -600 L720 -850 L560 -690 Z" }));
+    if (b === "me") acc.append(E("path", { d: "M404 -560 L404 -800", class: "mc-stem" }), E("path", { d: "M404 -790 C340 -880 240 -860 230 -810 C300 -770 370 -770 404 -790 Z M404 -790 C470 -880 570 -860 580 -810 C510 -770 440 -770 404 -790 Z" }));
+    if (b === "tuno") acc.append(E("path", { d: "M150 -640 L90 -800 M660 -640 L720 -800", class: "mc-stem" }), E("circle", { cx: 90, cy: -810, r: 42 }), E("circle", { cx: 720, cy: -810, r: 42 }));
+    if (b === "yoru") acc.append(E("path", { d: "M700 -870 A70 70 0 1 0 790 -760 A55 55 0 1 1 700 -870 Z" }), E("path", { d: "M110 -820 l14 30 32 4 -24 22 6 32 -28 -16 -28 16 6 -32 -24 -22 32 -4 Z" }));
+    sv.append(acc, eyes, E("path", { d: M_D, class: "mc-m" }));
     return sv;
   }
-  if (location.hostname === "localhost") window.__mascot = mascot;   // 手元で表情を見比べる用
+  if (location.hostname === "localhost") window.__mascot = mascot;
+  // なでる：どこに出ているキャラも、タップでにっこり・ぷにっと縮んでハート。横にこするとうっとり
+  function setMood(sv, mood) {
+    const nw = mascot(mood, sv.getAttribute("width"), sv.dataset.b);
+    sv.replaceChildren(...nw.childNodes);
+    sv.setAttribute("class", nw.getAttribute("class") + " petted");
+  }
+  function heartAt(x, y) {
+    const h = el("span", "pet-heart", "♥");
+    h.style.left = x + "px"; h.style.top = y + "px";
+    h.style.setProperty("--dx", Math.round(Math.random() * 40 - 20) + "px");
+    document.body.append(h); setTimeout(() => h.remove(), 900);
+  }
+  function pet(sv, x, y) {
+    if (!sv.dataset.mood) sv.dataset.mood = (sv.getAttribute("class").match(/m-(\w+)/) || [])[1] || "look";
+    setMood(sv, "happy");
+    sv.classList.remove("petted"); void sv.getBoundingClientRect(); sv.classList.add("petted");
+    heartAt(x, y);
+    store.set("pets", store.get("pets", 0) + 1);
+    const mon = monthKey(), pm = store.get("petm", {});
+    store.set("petm", pm.m === mon ? { m: mon, n: pm.n + 1 } : { m: mon, n: 1 });
+    srvSync();
+    document.querySelectorAll(".pet-count").forEach((n) => { n.textContent = petText(); });
+    clearTimeout(sv._t);
+    sv._t = setTimeout(() => { setMood(sv, sv.dataset.mood); sv.classList.remove("petted"); }, 1100);
+  }
+  const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
+  const petText = () => `なでた回数 ${store.get("pets", 0)}回`;
+  {
+    let cur = null, lx = 0, run = 0;
+    document.addEventListener("pointerdown", (e) => {
+      const sv = e.target.closest && e.target.closest("svg.mascot");
+      if (!sv || sv.classList.contains("no-pet")) return;
+      cur = sv; lx = e.clientX; run = 0;
+      pet(sv, e.clientX, e.clientY);
+    });
+    document.addEventListener("pointermove", (e) => {
+      if (!cur) return;
+      run += Math.abs(e.clientX - lx); lx = e.clientX;
+      if (run > 45) { run = 0; pet(cur, e.clientX, e.clientY); }   // こするたびにハート
+    });
+    const up = () => { cur = null; };
+    document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+    // キャラがリンクの中にいても、なでたときはリンクを開かない
+    document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest("svg.mascot"); if (m && !m.classList.contains("no-pet")) { e.preventDefault(); e.stopPropagation(); } }, true);
+  }   // 手元で表情を見比べる用
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -598,6 +654,20 @@
     bk.addEventListener("click", () => setTab(lastTab));
     head.append(bk, el("h2", "", "プロフィール"));
     box.append(head);
+    // 相棒：いつでもここにいる。なでられる
+    const buddy = el("div", "card buddy");
+    buddy.append(mascot("look", 110), el("p", "buddy-hint", "タップでなでる・横にこするとよろこぶ"), el("p", "muted small pet-count", petText()));
+    const pick = el("div", "buddy-pick");
+    Object.keys(BUDDY).forEach((k) => {
+      const bt = el("button", "bp" + (k === myBuddy() ? " on" : "")); bt.type = "button";
+      bt.setAttribute("aria-pressed", k === myBuddy()); bt.setAttribute("aria-label", "相棒を" + BUDDY[k] + "にする");
+      const mini = mascot("look", 34, k); mini.classList.add("no-pet");
+      bt.append(mini, el("span", "", BUDDY[k]));
+      bt.addEventListener("click", () => { store.set("buddy", k); srvSync(); renderProfile(); });
+      pick.append(bt);
+    });
+    buddy.append(pick);
+    box.append(buddy);
     const save = () => { store.set("prof", prof); };
 
     // 名前
@@ -692,7 +762,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.37）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.38）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1082,7 +1152,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.37）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.38）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1196,7 +1266,9 @@
       const ttOut = !srv.fr ? [] : ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
-      const body = { tt: ttOut, dl }, key = JSON.stringify(body);
+      const body = { tt: ttOut, dl };
+      if (srv.fr) body.pet = { b: myBuddy(), m: monthKey(), n: monthPets() };
+      const key = JSON.stringify(body);
       if (key === lastSync) return;
       try { await call("PUT", "/me", body); lastSync = key; } catch (e) { /* 次の機会に */ }
     }, 800);
@@ -1231,8 +1303,8 @@
            ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
            ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切は消えます。"]]
-        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）だけ。締切は送りません。"],
-           ["見える人：", "申請を承認し合った友だちだけ。名前と時間割が見えます（申請中は名前だけ）。"],
+        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と今月なでた回数だけ。締切は送りません。"],
+           ["見える人：", "申請を承認し合った友だちだけ。名前と時間割、相棒となでた回数が見えます（申請中は名前だけ）。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
            ["やめるとき：", "フレンドのタブ →「フレンドをやめる」で、名前と時間割が消え、友だちのつながりも切れます。"]])
       .forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
@@ -1423,6 +1495,28 @@
         await dropSrvIfUnused(); lastSync = ""; renderFriends();
       } catch (e) { alert(e.message); }
     });
+    // なでなでランキング（今月）：自分とフレンドの相棒、なでた回数の多い順
+    const rank = el("div");
+    const drawRank = () => {
+      rank.textContent = "";
+      const mon = monthKey();
+      const rows = [{ name: (srv.name || "自分"), b: myBuddy(), n: monthPets(), me: true }]
+        .concat(friends.map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === mon ? f.pet.n : 0 })))
+        .sort((a, b) => b.n - a.n);
+      const s = el("div", "sec");
+      s.append(el("h2", "", `なでなでランキング（${new Date().getMonth() + 1}月）`), el("span", "count", "相棒をなでた回数"));
+      const ul = el("div", "card list rank");
+      rows.forEach((x, i) => {
+        const row = el("div", "item rank-row" + (x.me ? " me" : ""));
+        const no = el("span", "rank-no", x.n ? String(i + 1) : "–");
+        const mc = mascot(i === 0 && x.n ? "happy" : "look", 30, x.b); mc.classList.add("no-pet");
+        row.append(no, mc, el("span", "t", x.name + (x.me ? "（自分）" : "")), el("span", "rank-n", x.n + "回"));
+        ul.append(row);
+      });
+      rank.append(s, ul);
+      if (friends.length && rows.every((x) => !x.n)) rank.append(el("p", "note", "プロフィールの相棒をなでると、ここに載ります。"));
+    };
+    drawRank();
     // グループ（このスマホの中だけ。友だちの時間割を重ねて、みんなの空きコマを出す）
     const gsec = el("div", "sec"), glist = el("div");
     const drawGroups = () => {
@@ -1469,9 +1563,9 @@
       glist.append(ul);
     };
     drawGroups();
-    box.append(rbox, me, add, sec, list, gsec, glist, blBox, stop);
+    box.append(rbox, me, add, sec, list, rank, gsec, glist, blBox, stop);
     if (fetchNow) {
-      try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); } catch (e) { /* 前回の一覧のまま */ }
+      try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
       try { setGroups(await call("GET", "/groups")); drawGroups(); }
       catch (e) { /* 前回の一覧のまま */ }
@@ -1488,7 +1582,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.37 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.38 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1817,7 +1911,7 @@
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「フレンド申請が届いたとき」で切れます）。",
-      "見えるのは名前と時間割だけです。課題や締切、出席は見えません。",
+      "見えるのは名前と時間割、相棒と今月なでた回数（なでなでランキング）だけです。課題や締切、出席は見えません。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [
