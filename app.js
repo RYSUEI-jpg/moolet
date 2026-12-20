@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.12"
+  const APP_VERSION = "0.9.13"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -367,27 +367,21 @@
   }
 
   function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
-  // 学期：授業の開始日から「2026-1（前期）」「2026-2（後期）」。
-  // 3〜8月に始まる授業はその年の前期（Moodle では前期の授業が3月から開くことがある）、9〜2月は後期。
-  // 7か月より長い前期の授業は通年として後期にも出す
+  // 学期：「2026-1（前期）」「2026-2（後期）」。年度は4月はじまり。
+  // Moodle の「始まる日」は学期とずれていることがあるので、授業が「終わる日」で決める。
+  // 4〜9月に終わる授業は前期、10〜3月に終わる授業は後期（1〜3月ならその前の年度の後期）
+  const termOfDate = (d) => {
+    const m = d.getMonth();
+    if (m >= 3 && m <= 8) return d.getFullYear() + "-1";
+    return (m >= 9 ? d.getFullYear() : d.getFullYear() - 1) + "-2";
+  };
   function termKeys(c) {
-    if (!c.start) return [];
-    const d = new Date(c.start * 1000), m = d.getMonth();
-    const y = m >= 2 ? d.getFullYear() : d.getFullYear() - 1, h = m >= 2 && m <= 7 ? 1 : 2;
-    const keys = [y + "-" + h];
-    if (h === 1 && c.end && c.end - c.start > 210 * 86400) keys.push(y + "-2");
-    return keys;
+    const t = c.end || c.start;
+    return t ? [termOfDate(new Date(t * 1000))] : [];
   }
   const termName = (k) => { const [y, h] = k.split("-"); return `${y}年度 ${h === "1" ? "前期" : "後期"}`; };
-  // 今の学期：今の授業（data.courses）にいちばん多い学期。日付がなければ今日から
-  function curTerm() {
-    const n = {};
-    (data ? data.courses : []).forEach((c) => termKeys(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }));
-    const best = Object.keys(n).sort((a, b) => n[b] - n[a] || (a < b ? 1 : -1))[0];
-    if (best) return best;
-    const d = new Date(), m = d.getMonth();
-    return (m >= 3 ? d.getFullYear() : d.getFullYear() - 1) + "-" + (m >= 3 && m <= 7 ? 1 : 2);
-  }
+  // 今の学期は今日の日付で決める（3月は後期、9月は前期のうち）
+  function curTerm() { return termOfDate(new Date()); }
   // 時間割に出す授業。学期を言わなければ今の学期（フレンドや出席にも使う）
   function ttCourses(term) {
     if (!data) return [];
