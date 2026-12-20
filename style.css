@@ -481,3 +481,40 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 @keyframes sheet-in{from{transform:translateY(100%)}}
 @keyframes sheet-dim{from{background-color:rgba(10,14,24,0)}}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet-back{animation:none}}
+/* v0.9.36 起動のアニメは、Android の起動画面（manifest の background_color）と同じ青と白に固定 */
+#splash{background:#3b5bdb}
+.sp-m{fill:#fff}
+/* ===== v0.9.36 ゆるい相棒：クリームの地に深い緑、目のキャラが主役 ===== */
+:root{
+  --bg:#f7f2e8;--card:#fffdf7;--fg:#2a2520;--muted:#675e54;--faint:#776d62;--line:#e6ddcc;--soft:#efe7d8;
+  --accent:#2b7a57;--accent-soft:#e1eee5;--on-accent:#fff;
+  --ur:#c2412b;--ur-soft:#fbe9e3;--calm:#2b7a57;--calm-soft:#e1eee5}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#191714;--card:#221f1b;--fg:#f2ece2;--muted:#b3a99b;--faint:#a39a8d;--line:#37322b;--soft:#2b2722;
+  --accent:#82cfa6;--accent-soft:#1f3329;--on-accent:#10261b;
+  --ur:#ff9478;--ur-soft:#3a221b;--calm:#82cfa6;--calm-soft:#1f3329}}
+.icon-btn.dot::after,#tabs button.dot::after{background:var(--ur)}
+/* キャラ */
+.mascot{display:block;overflow:visible;flex:none}
+.mc-m{fill:var(--accent)}
+.mc-white{fill:#fff;stroke:var(--fg);stroke-width:16}
+.mc-pupil{fill:#2a2520}
+.mc-line{fill:none;stroke:var(--fg);stroke-width:30;stroke-linecap:round}
+.mc-z{font:700 150px/1 sans-serif;fill:var(--muted)}
+.m-look .mc-pupil{animation:mc-look 6s ease-in-out infinite}
+.m-sleep .mc-z{animation:mc-z 2.4s ease-in-out infinite}
+.m-worry .mc-eye{animation:mc-shake 1.8s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 50%}
+@keyframes mc-look{0%,40%,100%{transform:none}50%,60%{transform:translateX(-18px)}70%,80%{transform:translateX(18px)}}
+@keyframes mc-z{0%,100%{opacity:.2;transform:none}50%{opacity:1;transform:translate(30px,-40px)}}
+@keyframes mc-shake{0%,80%,100%{transform:none}84%{transform:translateX(-8px)}88%{transform:translateX(8px)}92%{transform:translateX(-5px)}}
+@media (prefers-reduced-motion:reduce){.mascot *{animation:none!important}}
+.empty .mascot{margin:0 auto 10px}
+.empty b{font-size:var(--fs-h3)}
+.next .mascot{position:absolute;top:12px;right:14px}
+.home-now .mascot{float:right;margin:-2px -2px 0 8px}
+.home-empty{display:flex;align-items:center;gap:10px}
+/* 起動画面・アイコンと同じ色 */
+#splash{background:#2b7a57}
+.sp-m{fill:#fff}
+.sp-white{fill:#fff}
+.sp-pupil{fill:#2a2520}

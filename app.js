@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.35"
+  const APP_VERSION = "0.9.36"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -16,6 +16,36 @@
     sessionStorage.setItem("moolet-demo", "1");
   }
   const $ = (id) => document.getElementById(id);
+  /* ---------- キャラ：M の谷間から目がのぞく相棒 ----------
+     mood: look（ふつう）/ sleep（寝てる）/ worry（焦る）/ happy（にっこり）/ wink */
+  const M_D = (document.querySelector("#splash .sp-m") || { getAttribute: () => "" }).getAttribute("d");
+  const SVGNS = "http://www.w3.org/2000/svg";
+  function mascot(mood = "look", size = 72) {
+    const sv = document.createElementNS(SVGNS, "svg");
+    sv.setAttribute("viewBox", "-20 -880 850 920"); sv.setAttribute("width", size); sv.setAttribute("height", size);
+    sv.setAttribute("class", "mascot m-" + mood); sv.setAttribute("aria-hidden", "true");
+    const E = (tag, at) => { const n = document.createElementNS(SVGNS, tag); for (const k in at) n.setAttribute(k, at[k]); return n; };
+    const eyes = E("g", { class: "mc-eyes" });
+    const CY = -680, R = 92;                              // 目は大きめに、Mの上から少しはみ出してのぞく
+    [292, 516].forEach((x, i) => {
+      const g = E("g", { class: "mc-eye" });
+      if (mood === "sleep" || (mood === "wink" && i === 1)) {
+        g.append(E("path", { d: `M${x - 70} ${CY} Q${x} ${CY + 60} ${x + 70} ${CY}`, class: "mc-line" }));
+      } else if (mood === "happy") {
+        g.append(E("path", { d: `M${x - 70} ${CY + 20} Q${x} ${CY - 75} ${x + 70} ${CY + 20}`, class: "mc-line" }));
+      } else {
+        g.append(E("circle", { cx: x, cy: CY, r: R, class: "mc-white" }));
+        const dy = mood === "worry" ? -28 : 14;
+        g.append(E("circle", { cx: x + (mood === "worry" ? (i ? -14 : 14) : 0), cy: CY + dy, r: 44, class: "mc-pupil" }));
+        if (mood === "worry") g.append(E("path", { d: i ? `M${x - 75} ${CY - 150} L${x + 60} ${CY - 120}` : `M${x - 60} ${CY - 120} L${x + 75} ${CY - 150}`, class: "mc-line" }));
+      }
+      eyes.append(g);
+    });
+    if (mood === "sleep") { const z = E("text", { x: 640, y: -760, class: "mc-z" }); z.textContent = "z"; sv.append(z); }
+    sv.append(eyes, E("path", { d: M_D, class: "mc-m" }));
+    return sv;
+  }
+  if (location.hostname === "localhost") window.__mascot = mascot;   // 手元で表情を見比べる用
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -485,7 +515,7 @@
 
     if (!ev.length) {
       const em = el("div", "empty");
-      em.append(el("span", "", "今出せる課題はありません"));
+      em.append(mascot("happy", 88), el("b", "", "ぜんぶ片づいてる"), el("span", "", "今出せる課題はありません"));
       box.append(em);
     } else {
       // 次の締切
@@ -493,6 +523,7 @@
       const wrap = el("div", "next-wrap");
       const next = el("a", "next u-" + K.urgency(fl));
       next.href = f.url; next.target = "_blank"; next.rel = "noopener";
+      if (fl < 24 * 3600) next.append(mascot("worry", 44));
       next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title),
         courseLine(f, "meta"), el("div", "due", K.fmtDue(f.due) + " まで"));
       wrap.append(next, checkBtn(f));
@@ -636,7 +667,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.35）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.36）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -665,7 +696,7 @@
         const r = dayClasses(d.getDay() - 1);
         if (r.length) { nd = d; nrows = r; break; }
       }
-      top.append(el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
+      top.append(mascot(rows.length ? "happy" : "sleep", 44), el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
       if (nd) {
         const when = (k === 1 ? "明日" : k === 2 ? "あさって" : "") + `${k <= 2 ? "・" : ""}${nd.getMonth() + 1}/${nd.getDate()}（${DOW[nd.getDay()]}）`;
         top.append(el("div", "home-cls static", "次の授業日 " + when));
@@ -692,7 +723,7 @@
     const sec = el("div", "sec");
     sec.append(el("h2", "", "近い締切"), el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
-    if (!soon.length) box.append(el("p", "note", "今出せる課題はありません"));
+    if (!soon.length) { const n = el("p", "note home-empty"); n.append(mascot("happy", 32), el("span", "", "今出せる課題はありません")); box.append(n); }
     else {
       const ul = el("div", "list");
       const dayLabel = (d) => {
@@ -1025,7 +1056,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.35）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.36）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1431,7 +1462,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.35 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.36 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1662,7 +1693,7 @@
       local.addEventListener("click", async () => {
         try {
           const reg = await navigator.serviceWorker.ready;
-          await reg.showNotification("Moolet（表示テスト）", { body: "これが見えれば、このスマホは通知を表示できます。", icon: "icon-192.png", tag: "moolet-local" });
+          await reg.showNotification("Moolet（表示テスト）", { body: "これが見えれば、このスマホは通知を表示できます。", icon: "icon-m-192.png", tag: "moolet-local" });
           msg.textContent = "出しました。見えなければ、スマホの通知の設定を確かめてください。"; msg.className = "msg ok";
         } catch (e) { msg.textContent = "出せませんでした：" + e.message; msg.className = "msg ng"; }
       });

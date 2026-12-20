@@ -1,6 +1,6 @@
 // 画面の部品だけを保存して、電波が弱くても開けるようにする。Moodle とのやりとりは保存しない。
-const CACHE = "kym-app-v0.9.35";
-const FILES = ["./", "index.html", "style.css?v=0.9.35", "lib.js?v=0.9.35", "app.js?v=0.9.35", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+const CACHE = "kym-app-v0.9.36";
+const FILES = ["./", "index.html", "style.css?v=0.9.36", "lib.js?v=0.9.36", "app.js?v=0.9.36", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
 // 新しい版は、古い版が閉じるのを待たずにすぐ入れ替わる（通知を受け取る部分を古いまま残さない）
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(
@@ -22,7 +22,7 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: "Moolet", body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || "Moolet", {
-    body: d.body || "", icon: "icon-192.png", badge: "icon-192.png", tag: d.tag || "moolet-deadline", renotify: true, data: { url: d.url || "./" },
+    body: d.body || "", icon: "icon-m-192.png", badge: "icon-m-192.png", tag: d.tag || "moolet-deadline", renotify: true, data: { url: d.url || "./" },
   }));
 });
 self.addEventListener("notificationclick", (e) => {
