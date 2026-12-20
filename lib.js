@@ -6,7 +6,7 @@
     site: MSU,
     periods: [
       ["09:00", "10:30"], ["10:40", "12:10"], ["13:10", "14:40"],
-      ["14:50", "16:20"], ["16:30", "18:00"], ["18:10", "19:40"],
+      ["14:50", "16:20"], ["16:30", "18:00"],   // 6限はない
     ],
     notify: false,
     notifyHours: 24,
@@ -184,8 +184,8 @@
   const Z2H = (s) => (s || "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
   function detectSlot(course) {
     const text = Z2H(course.name + " " + (course.hint || ""));
-    let m = /(?<![0-9年])([月火水木金土])(?:曜日?)?\s*([1-6])\s*(?:限|時限)/.exec(text);
-    if (!m) m = /(?<![0-9])([月火水木金土])([1-6])(?![0-9日])/.exec(Z2H(course.hint || "").slice(0, 80));
+    let m = /(?<![0-9年])([月火水木金土])(?:曜日?)?\s*([1-5])\s*(?:限|時限)/.exec(text);
+    if (!m) m = /(?<![0-9])([月火水木金土])([1-5])(?![0-9日])/.exec(Z2H(course.hint || "").slice(0, 80));
     return m ? { d: DAYS.indexOf(m[1]), p: +m[2] } : null;
   }
 

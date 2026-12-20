@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.16"
+  const APP_VERSION = "0.9.17"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -26,7 +26,8 @@
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
-  let periods = store.get("periods", K.DEFAULTS.periods);
+  const MAXP = 5;                                // 時限は5限まで（6限はない）
+  let periods = store.get("periods", K.DEFAULTS.periods).slice(0, MAXP);
   let cnt = store.get("cnt", {});             // 授業id → { dates: ["2026-12-20"…], adj: 手で足し引きした数 }
   const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
@@ -374,7 +375,7 @@
   // その曜日（月=0 … 土=5）の授業を時限の順に
   function dayClasses(wd) {
     const rows = [];
-    ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1) rows.push([p.p, c]); });
+    ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1 && p.p <= MAXP) rows.push([p.p, c]); });
     return rows.sort((a, b) => a[0] - b[0]);
   }
   function todayClasses() {
@@ -750,7 +751,7 @@
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
     const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id));
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
-    const maxP = Math.max(5, ...Object.keys(cell).map((k) => +k.split("-")[1]));
+    const maxP = MAXP;
 
     // 曜日を選ぶ（初期は今日。土日は月曜）。「週」で表全体
     if (viewDay === null) viewDay = "week";
@@ -1084,7 +1085,7 @@
     fr.tt.forEach((x) => { theirs[x.d + "-" + x.p] = x; });
     const keys = Object.keys(mine).concat(Object.keys(theirs));
     const days = keys.some((k) => k.startsWith("5-")) ? 6 : 5;
-    const maxP = Math.max(5, ...keys.map((k) => +k.split("-")[1]));
+    const maxP = MAXP;
     const leg = el("div", "fr-leg");
     leg.append(el("span", "fr-same", "同じ授業"), el("span", "fr-free", "2人とも空き"), el("span", "fr-them", "友だちだけ授業"));
     sh.append(leg);
