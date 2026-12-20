@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.41"
+  const APP_VERSION = "0.9.42"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -556,14 +556,15 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.41）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.42）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
     koibito: { name: "恋人", done: ["さすが。好き", "がんばってるとこ、かっこいい", "終わったら話そ？", "えらすぎる。ぎゅー"], all: "ぜんぶ終わったね。今日はいっぱい甘やかす", att: "いってらっしゃい。終わったら連絡してね" },
     tsundere: { name: "ツンデレ", done: ["べ、別にほめてないし", "…まあ、やるじゃん", "ふん、当然でしょ", "ちょっとだけ見直した"], all: "ぜんぶ？…ちょっとだけ、すごいって思った", att: "さっさと行きなさいよ。…遅れないでね" },
     omome: { name: "重め", done: ["見てたよ。ずっと", "えらい…ほかの誰より", "提出した瞬間、ちゃんと気づいたよ", "あなたのこと、記録してるから"], all: "ぜんぶ終わったね。これでずっと一緒にいられる", att: "いってらっしゃい…ちゃんと帰ってきてね" },
-    sakusha: { name: "AI解釈松田", done: ["いいよ、コミットしてpushして公開して", "ええよ。えらい", "てかさ、もう出したん？えらいやん", "なんかさ、AI臭くないやん", "100億%いらんけど、えらい", "バカおもろいやん、それ", "全部直して…いや、もう出してたわ", "一回ここまでで、本質的な問いを考えよう", "了解、まとまったら教えて"], all: "ぜんぶ終わった？じゃあ引き継ぎメモを更新して", att: "いまからやろう。いってら" },
+    shachiku: { name: "社畜", done: ["提出おつかれっす…自分は今日も終電っす", "締切守れるの、正直うちの上司より優秀っす", "えらいっす…自分は有給ゼロっす", "いいなあ、終わりがある仕事…", "その調子っす。自分は明日も朝礼っす"], all: "ぜんぶ終わり！？…定時って、本当にあるんすね", att: "いってらっしゃいっす。自分はこれから会議っす" },
+    shitsuji: { name: "執事", done: ["お見事でございます、ご主人様", "ご提出、確かに承りました", "さすがはご主人様。紅茶をお淹れしましょう", "本日もご立派でございます", "かしこまりました。記録帳に記しておきます"], all: "すべて片づきましたね。どうぞごゆるりとお休みくださいませ", att: "いってらっしゃいませ、ご主人様" },
     kansai: { name: "関西", done: ["やるやん！", "ええ感じやで", "おつかれさん", "天才ちゃう？"], all: "ぜんぶ終わったやん！最高や", att: "いってらっしゃい、気ぃつけてな" },
   };
   const persona = () => PERSONA[store.get("persona", "tomo")] || PERSONA.tomo;
@@ -786,7 +787,7 @@
     const nxt = cur ? null : rows.find(([p]) => toMin((periods[p - 1] || [])[0]) > mins);
     const pick = cur || nxt;
     const top = el("div", "card home-now");
-    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.41、仮想テスターの案C）
+    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.42、仮想テスターの案C）
     if (store.get("buddyHome", true)) {
       const ev = live(), first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
       const h = now.getHours();
@@ -805,7 +806,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.41）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.42）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1195,7 +1196,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.41）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.42）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1625,7 +1626,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.41 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.42 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
