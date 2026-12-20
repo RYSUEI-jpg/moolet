@@ -320,3 +320,15 @@ button.ghost{min-height:44px}
 /* 8：ログインの「ほかの大学」 */
 .site-more{margin:0}
 .site-more[open] summary{margin-bottom:6px}
+/* プロフィール（v0.9.19） */
+.prof-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.prof-info{margin:12px 0 0;font-weight:600;color:var(--accent);min-height:1.4em}
+.grip{margin:0 auto 12px;padding:0}
+.sheet{touch-action:pan-y}
+/* グループ */
+.sec .plain{min-height:44px;padding:0 4px}
+.grp-picks{display:grid;gap:2px;margin:4px 0 12px}
+.grp-pick{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:44px;font-size:var(--fs-body);font-weight:400;color:var(--fg)}
+.grp-pick input{width:22px;height:22px}
+.grp-lab{margin:14px 0 4px}
+.grp-detail{min-height:2.8em;margin:10px 2px 0}
