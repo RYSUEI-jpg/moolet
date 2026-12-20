@@ -6,7 +6,7 @@ import { plan } from "../src/index.js";
 const H = 3600 * 1000;
 // 日本時間 2026-12-21(月) 23:59 締切
 const due = Date.UTC(2026, 11, 21, 23 - 9, 59) / 1000;
-const user = (prefs) => ({ prefs: JSON.stringify(prefs), dl: JSON.stringify([{ id: 7, title: "第10回レポート", due, course: "統計学基礎" }]) });
+const user = (prefs) => ({ prefs: JSON.stringify({ voice: false, ...prefs }), dl: JSON.stringify([{ id: 7, title: "第10回レポート", due, course: "統計学基礎" }]) });
 const at = (y, mo, d, h, mi = 0) => Date.UTC(y, mo - 1, d, h - 9, mi); // 日本時間で指定
 
 test("3時間前：まだ早いと送らない、過ぎたら1回だけ", () => {
@@ -44,9 +44,33 @@ test("毎朝：8時〜11時に1回、今日と明日の締切をまとめる", (
 });
 
 test("同時に複数あれば1通にまとめる", () => {
-  const u = { prefs: JSON.stringify({ h3: true }), dl: JSON.stringify([
+  const u = { prefs: JSON.stringify({ h3: true, voice: false }), dl: JSON.stringify([
     { id: 1, title: "A", due, course: "" }, { id: 2, title: "B", due: due + 600, course: "" }]) };
   const r = plan(u, at(2026, 12, 21, 21, 30), new Set());
   assert.equal(r.keys.length, 2);
   assert.match(r.msg.title, /締切が近い課題 2件/);
+});
+
+test("相棒の口調：名前が題名、性格のひとこと＋中身", () => {
+  const u = { prefs: JSON.stringify({ h3: true, bn: "みけ", ps: "tsundere" }), dl: JSON.stringify([{ id: 7, title: "第10回レポート", due, course: "" }]) };
+  const r = plan(u, at(2026, 12, 21, 21, 0), new Set());
+  assert.equal(r.msg.title, "みけ");
+  assert.match(r.msg.body, /^締切近いわよ。…忘れてないでしょうね\nあと2時間で締切：第10回レポート/);
+});
+
+test("出席：始まる5分前〜20分後に1回、出席の画面を開く", () => {
+  // 2026-12-21 は月曜（w=1）。9:00 始まり（540分）
+  const u = { prefs: JSON.stringify({ att: true, ps: "shitsuji" }), dl: "[]",
+    ntt: JSON.stringify([{ w: 1, s: 540, cid: 3, name: "統計学", url: "https://moodle.example/mod/attendance/view.php?id=9" }]) };
+  assert.equal(plan(u, at(2026, 12, 21, 8, 50), new Set()).keys.length, 0);
+  const r = plan(u, at(2026, 12, 21, 8, 58), new Set());
+  assert.deepEqual(r.keys, ["a:2026-12-21:3:540"]);
+  assert.equal(r.att.title, "相棒");
+  assert.match(r.att.body, /^統計学のお時間でございます。出席をお忘れなく/);
+  assert.equal(r.att.url, "https://moodle.example/mod/attendance/view.php?id=9");
+  assert.equal(plan(u, at(2026, 12, 21, 9, 8), new Set(r.keys)).keys.length, 0);
+  assert.equal(plan(u, at(2026, 12, 21, 9, 30), new Set()).keys.length, 0);       // 20分を過ぎたら送らない
+  assert.equal(plan(u, at(2026, 12, 22, 9, 0), new Set()).keys.length, 0);        // 火曜は授業がない
+  const off = { ...u, prefs: JSON.stringify({ att: false }) };
+  assert.equal(plan(off, at(2026, 12, 21, 9, 0), new Set()).keys.length, 0);       // 設定がオフなら送らない
 });

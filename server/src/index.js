@@ -37,9 +37,20 @@ function cleanDL(dl) {
   return dl.slice(0, 100).map((x) => ({ id: x.id | 0, title: str(x.title, 120), due: x.due | 0, course: str(x.course, 80) }))
     .filter((x) => x.title && x.due > 0);
 }
+const PERSONAS = ["yasashii", "tomo", "koibito", "tsundere", "omome", "shachiku", "shitsuji", "kansai"];
 function cleanPrefs(p) {
   p = p || {};
-  return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning, freq: p.freq !== false };
+  return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning, freq: p.freq !== false,
+    att: !!p.att, voice: p.voice !== false,                       // 出席の通知／相棒の口調で届く
+    bn: str(p.bn, 10).trim(), ps: PERSONAS.includes(p.ps) ? p.ps : "tomo" };   // 相棒の名前と性格
+}
+// 出席の通知用の時間割：w＝曜日（0＝日）、s＝始まる時刻（0時からの分）、url＝Moodle の出席の画面
+function cleanNTT(a) {
+  if (!Array.isArray(a)) return [];
+  return a.slice(0, 40).map((x) => ({
+    w: Math.max(0, Math.min(6, x.w | 0)), s: Math.max(0, Math.min(1439, x.s | 0)), cid: x.cid | 0,
+    name: str(x.name, 80), url: typeof x.url === "string" && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : "",
+  })).filter((x) => x.name && x.url);
 }
 function cleanPush(s) {
   if (!s || typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || !s.keys) return null;
@@ -179,7 +190,13 @@ async function api(req, env) {
       if ("name" in body) { set.push("name = ?"); val.push(str(body.name, 20).trim()); }
       if ("tt" in body) { set.push("tt = ?"); val.push(JSON.stringify(cleanTT(body.tt))); }
       if ("dl" in body) { set.push("dl = ?"); val.push(JSON.stringify(cleanDL(body.dl))); }
-      if ("prefs" in body) { set.push("prefs = ?"); val.push(JSON.stringify(cleanPrefs(body.prefs))); }
+      if ("prefs" in body || "bud" in body) {
+        // 相棒の名前・性格・口調は、通知の設定を送り直しても消さない
+        const old = JSON.parse(me.prefs || "{}"), np = "prefs" in body ? body.prefs || {} : old, b = body.bud || {};
+        set.push("prefs = ?");
+        val.push(JSON.stringify(cleanPrefs({ ...np, bn: "bn" in b ? b.bn : old.bn, ps: "ps" in b ? b.ps : old.ps, voice: "voice" in np ? np.voice : old.voice })));
+      }
+      if ("ntt" in body) { set.push("ntt = ?"); val.push(JSON.stringify(cleanNTT(body.ntt))); }
       if ("pet" in body) { set.push("pet = ?"); val.push(JSON.stringify(cleanPet(body.pet))); }
       if ("push" in body) { set.push("push = ?"); const p = cleanPush(body.push); val.push(p ? JSON.stringify(p) : null); }
       if (set.length) {
@@ -355,7 +372,7 @@ async function api(req, env) {
   // 試しに通知を1通送る
   if (path === "/api/test-push" && req.method === "POST") {
     if (!me.push) return ng("通知が許可されていません", 400, req, env);
-    const st = await sendPush(JSON.parse(me.push), { title: "Moolet", body: "通知が届きました。締切が近づくとお知らせします。" }, env);
+    const st = await sendPush(JSON.parse(me.push), voiced(JSON.parse(me.prefs || "{}"), "m", { title: "", body: "通知が届きました。締切が近づくとお知らせします。" }), env);
     return json({ status: st }, st < 300 ? 200 : 502, req, env);
   }
 
@@ -368,6 +385,25 @@ const jst = (ms) => { const d = new Date(ms + 9 * H); return { y: d.getUTCFullYe
 const jstMidnight = (ms) => { const j = jst(ms); return Date.UTC(j.y, j.m - 1, j.d) - 9 * H; };
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
 const fmt = (sec) => { const j = jst(sec * 1000); return `${j.m}/${j.d}（${DOW[j.dow]}）${String(j.h).padStart(2, "0")}:${String(j.mi).padStart(2, "0")}`; };
+
+// 相棒の口調（通知のひとこと）。d＝締切、m＝毎朝、a＝出席
+const VOICE = {
+  yasashii: { d: "締切が近いよ。ひとつずつでいいからね", m: "おはよう。今日と明日の締切を見ておこうね", a: "の時間だよ。出席、忘れないでね" },
+  tomo: { d: "締切近いぞ！", m: "おはよー。今日・明日の締切だよ", a: "始まるぞ。出席押しとこ" },
+  koibito: { d: "締切近いよ？終わったらいっぱいほめるね", m: "おはよ。今日の締切、一緒に確認しよ", a: "の時間だよ。出席したら教えてね" },
+  tsundere: { d: "締切近いわよ。…忘れてないでしょうね", m: "…おはよ。締切くらい自分で見なさいよ", a: "始まるわよ。出席、押しなさいよね" },
+  omome: { d: "締切、近いね。ちゃんと見てるからね", m: "おはよう。今日の予定、全部知ってるよ", a: "の時間だね。ちゃんと出席してね…見てるから" },
+  shachiku: { d: "締切アラートっす…！巻きでいきましょう", m: "おはようございます…本日のタスク共有っす", a: "開始っす！出席の打刻お願いします！" },
+  shitsuji: { d: "ご主人様、締切が迫っております", m: "おはようございます。本日と明日のご予定でございます", a: "のお時間でございます。出席をお忘れなく" },
+  kansai: { d: "締切近いで！はよやり！", m: "おはようさん。今日と明日の締切やで", a: "始まるで！出席押しときや" },
+};
+function voiced(p, kind, msg, extra) {
+  if (p.voice === false) return msg;
+  const v = VOICE[p.ps] || VOICE.tomo, who = p.bn || "相棒";
+  const line = kind === "a" ? `${extra}${/^の/.test(v.a) ? "" : "、"}${v.a}` : v[kind];
+  const rest = kind === "a" || !msg.title ? msg.body : msg.title + (msg.body ? "\n" + msg.body : "");
+  return { title: who, body: line + "\n" + rest };
+}
 
 // 1人分：いま送るべき通知と、その記録用の鍵を決める（テストしやすいよう外に出す）
 export function plan(user, now, sentKeys) {
@@ -410,22 +446,38 @@ export function plan(user, now, sentKeys) {
   } else if (morning && morning.length) {
     msg = { title: `今日・明日の締切 ${morning.length}件`, body: morning.slice(0, 4).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n") };
   }
-  return { keys, msg };
+  if (msg) msg = voiced(p, hits.length ? "d" : "m", msg);
+  // 出席：授業が始まる5分前〜20分後に1回。Moodle に出席の画面がある授業だけ（v0.9.51）
+  let att = null;
+  if (p.att) {
+    const mins = j.h * 60 + j.mi;
+    const tt = JSON.parse(user.ntt || "[]").filter((x) => x.w === j.dow && mins >= x.s - 5 && mins <= x.s + 20);
+    for (const x of tt) {
+      const key = `a:${j.y}-${j.m}-${j.d}:${x.cid}:${x.s}`;
+      if (sentKeys.has(key)) continue;
+      keys.push(key);
+      if (!att) att = { ...voiced(p, "a", { title: `${x.name}の出席`, body: "押すとMoodleの出席の画面を開きます" }, x.name), url: x.url, tag: "moolet-att" };
+    }
+  }
+  return { keys, msg, att };
 }
 
 async function tick(env) {
   const now = Date.now();
-  const users = (await env.DB.prepare("SELECT id, prefs, dl, push FROM users WHERE push IS NOT NULL").all()).results;
+  const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push FROM users WHERE push IS NOT NULL").all()).results;
   for (const u of users) {
     try {
       const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
-      const { keys, msg } = plan(u, now, sent);
+      const { keys, msg, att } = plan(u, now, sent);
       if (!keys.length) continue;
-      if (msg) {
-        const st = await sendPush(JSON.parse(u.push), { ...msg, url: "/" }, env);
-        if (st === 404 || st === 410) { await env.DB.prepare("UPDATE users SET push = NULL WHERE id = ?").bind(u.id).run(); continue; }
-        if (st >= 300) continue; // 次の回にもう一度
+      let gone = false, retry = false;
+      for (const m of [msg && { ...msg, url: "/" }, att].filter(Boolean)) {
+        const st = await sendPush(JSON.parse(u.push), m, env);
+        if (st === 404 || st === 410) { gone = true; break; }
+        if (st >= 300) retry = true;
       }
+      if (gone) { await env.DB.prepare("UPDATE users SET push = NULL WHERE id = ?").bind(u.id).run(); continue; }
+      if (retry) continue; // 次の回にもう一度
       await env.DB.batch(keys.map((k) => env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
     } catch (e) { console.log("tick", u.id, e.message); }
   }

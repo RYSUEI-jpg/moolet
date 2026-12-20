@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.50"
+  const APP_VERSION = "0.9.51"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -73,7 +73,7 @@
     h.style.setProperty("--dx", Math.round(Math.random() * 40 - 20) + "px");
     document.body.append(h); setTimeout(() => h.remove(), 900);
   }
-  // 上の相棒をタップしたときのひとこと（v0.9.50）。状況で選ぶ：締切が近い／夜中／朝／課題ゼロ／ふだん
+  // 上の相棒をタップしたときのひとこと（v0.9.51）。状況で選ぶ：締切が近い／夜中／朝／課題ゼロ／ふだん
   function talk() {
     const p = persona(), t = p.talk || {}, h = new Date().getHours();
     const ev = data ? live() : [], first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
@@ -365,7 +365,7 @@
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
     if (sessionStorage.getItem("moolet-splash")) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
-    // 起動（v0.9.50）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
+    // 起動（v0.9.51）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
     // 相棒の場面はやめた（入りだけで十分）
     try {
       sp.replaceChildren();
@@ -392,7 +392,7 @@
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.50）。ボタンは使わない
+    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.51）。ボタンは使わない
     drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
@@ -598,7 +598,7 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.50）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.51）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
@@ -719,7 +719,7 @@
 
   /* ---------- プロフィール：名前・入学年度・卒業見込み（このスマホの中に保存） ---------- */
   let prof = store.get("prof", {});            // { name, enroll: 2024, grad: "2028-3" }
-  // 相棒の画面（v0.9.50）：上の相棒の長押し、またはプロフィールの一番下から
+  // 相棒の画面（v0.9.51）：上の相棒の長押し、またはプロフィールの一番下から
   function renderBuddy() {
     const box = $("tabBuddy");
     box.textContent = "";
@@ -744,7 +744,7 @@
     const nr = el("div", "buddy-name-row"), ni2 = el("input"); ni2.type = "text"; ni2.maxLength = 10;
     ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
     const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
-    ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
+    ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
     nr.append(ni2, ns);
     buddy.append(nr, pick);
     // 性格：押すとその性格でひとこと
@@ -753,7 +753,7 @@
     Object.keys(PERSONA).forEach((k) => {
       const on = k === store.get("persona", "tomo");
       const b2 = el("button", "chip" + (on ? " on" : ""), PERSONA[k].name); b2.type = "button"; b2.setAttribute("aria-pressed", on);
-      b2.addEventListener("click", () => { store.set("persona", k); renderBuddy(); cheer(pickLine(PERSONA[k].done), "happy"); });
+      b2.addEventListener("click", () => { store.set("persona", k); renderBuddy(); srvSync(); cheer(pickLine(PERSONA[k].done), "happy"); });
       pr.append(b2);
     });
     buddy.append(pr);
@@ -848,7 +848,7 @@
     return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
-  // 上のバーの相棒。表情で今の状況を伝える（v0.9.50。前はホームのカードの角）
+  // 上のバーの相棒。表情で今の状況を伝える（v0.9.51。前はホームのカードの角）
   const buddyName = () => store.get("buddyName", "") || "相棒";
   function drawTopBuddy() {
     const tb = $("topBuddy");
@@ -890,7 +890,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.50）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.51）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1280,7 +1280,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.50）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.51）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1383,7 +1383,7 @@
     return j;
   }
   const saveSrv = () => store.set("srv", srv);
-  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning)); };
+  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning || p.att)); };
 
   // 時間割（フレンド中だけ）と締切（通知中だけ）をサーバーへ。変わったときだけ、まとめて
   let syncTimer = null, lastSync = "";
@@ -1396,6 +1396,14 @@
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl };
       if (srv.fr) body.pet = { b: myBuddy(), m: monthKey(), n: monthPets() };
+      // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
+      if (srv.nt) {
+        body.bud = { bn: store.get("buddyName", ""), ps: store.get("persona", "tomo") };
+        const pa = (srv.prefs || {}).att;
+        body.ntt = !pa ? [] : ttCourses().map((c) => [c, place(c)]).filter(([c, q]) => q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url)
+          .map(([c, q]) => { const t = (periods[q.p - 1] || [])[0] || ""; return { w: (q.d + 1) % 7, s: toMin(t), cid: c.id, name: nick[c.id] || K.shortName(c.name), url: att[c.id].url }; })
+          .filter((x) => x.s > 0);
+      }
       const key = JSON.stringify(body);
       if (key === lastSync) return;
       try { await call("PUT", "/me", body); lastSync = key; } catch (e) { /* 次の機会に */ }
@@ -1427,10 +1435,10 @@
       el("p", "muted", NT ? "アプリを開いていなくても、締切が近づくとスマホに通知が届きます。そのために、作者のサーバー（Cloudflare）を使います。"
         : "友だちと時間割を見せ合います。そのために、作者のサーバー（Cloudflare）を使います。"));
     const ol = el("ol", "terms");
-    (NT ? [["送るもの：", "締切（課題名・授業名・日時）だけ。名前や時間割は送りません。"],
+    (NT ? [["送るもの：", "締切（課題名・授業名・日時）と、相棒の名前・性格（通知の口調に使う）。出席の通知を選んだときだけ、出席の画面がある授業の曜日・時刻・授業名・出席の画面のアドレスも送ります。"],
            ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
-           ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切は消えます。"]]
+           ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切と時間割は消えます。"]]
         : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と今月なでた回数だけ。締切は送りません。"],
            ["見える人：", "申請を承認し合った友だちだけ。名前と時間割、相棒となでた回数が見えます（申請中は名前だけ）。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
@@ -1710,7 +1718,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.50 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.51 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1895,7 +1903,8 @@
     const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     const p = srv.prefs || {};
-    const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時に、今日と明日の締切をまとめて"]];
+    const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時に、今日と明日の締切をまとめて"],
+      ["att", "授業が始まるころに出席の通知（Moodleに出席の画面がある授業だけ。押すと出席の画面が開きます）"]];
     const msg = el("p", "msg");
     if (!can && ios && !standalone) {
       c.append(el("h2", "", "あと1歩"),
@@ -1955,6 +1964,13 @@
         });
         fl.append(fi, " フレンド申請が届いたとき"); list.append(fl);
       }
+      // 相棒から届く：題名が相棒の名前になり、性格の口調でひとこと添える
+      const vl = el("label", "agree"), vi = el("input"); vi.type = "checkbox"; vi.checked = p.voice !== false;
+      vi.addEventListener("change", async () => {
+        srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv();
+        try { await call("PUT", "/me", { prefs: srv.prefs }); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+      });
+      vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`); list.append(vl);
       c.append(list, btns, diag);
       checkPush(diag);
     }
@@ -1963,7 +1979,7 @@
     stop.addEventListener("click", async () => {
       if (!confirm("通知をやめますか？サーバーに送った締切は消えます。")) return;
       try {
-        await call("PUT", "/me", { push: null, prefs: {}, dl: [] });
+        await call("PUT", "/me", { push: null, prefs: {}, dl: [], ntt: [] });
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
         srv.nt = false; srv.push = false; srv.prefs = {}; saveSrv();
         await dropSrvIfUnused(); lastSync = ""; drawBell(); renderNotify();
@@ -2171,7 +2187,7 @@
         const up = await ws("core_calendar_get_calendar_upcoming_view", { courseid: 1, categoryid: 0 });
         const evs = (up.events || []).filter((e) => (e.modulename === "assign" || e.modulename === "quiz") && e.instance).slice(0, 12);
         if (!evs.length) lines.push("これからの課題・小テストがカレンダーにありませんでした。");
-        // カレンダーの番号は課題の番号と食い違うことがある。課題の一覧から、画面の番号（cmid）で本当の課題の番号を引く（v0.9.50）
+        // カレンダーの番号は課題の番号と食い違うことがある。課題の一覧から、画面の番号（cmid）で本当の課題の番号を引く（v0.9.51）
         const cids = [...new Set(evs.map((e) => e.course && e.course.id).filter(Boolean))];
         const byCm = {}, byName = {};
         try {
