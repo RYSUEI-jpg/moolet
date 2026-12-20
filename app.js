@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.48"
+  const APP_VERSION = "0.9.50"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -73,7 +73,20 @@
     h.style.setProperty("--dx", Math.round(Math.random() * 40 - 20) + "px");
     document.body.append(h); setTimeout(() => h.remove(), 900);
   }
+  // 上の相棒をタップしたときのひとこと（v0.9.50）。状況で選ぶ：締切が近い／夜中／朝／課題ゼロ／ふだん
+  function talk() {
+    const p = persona(), t = p.talk || {}, h = new Date().getHours();
+    const ev = data ? live() : [], first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
+    const k = first && first - Date.now() / 1000 < 24 * 3600 && t.soon ? "soon"
+      : (h < 5 || h >= 23) && t.night ? "night"
+      : h < 10 && t.morning ? "morning"
+      : !ev.length && t.free ? "free" : "gen";
+    const pool = (t[k] || []).concat(k === "gen" ? [] : t.gen || []);
+    return pool.length ? pickLine(pool) : pickLine(p.done);
+  }
+  let talkAt = 0;
   function pet(sv, x, y) {
+    if (sv.closest("#topBuddy") && Date.now() - talkAt > 1500) { talkAt = Date.now(); setTimeout(() => cheer(talk(), "happy"), 60); }
     if (!sv.dataset.mood) sv.dataset.mood = (sv.getAttribute("class").match(/m-(\w+)/) || [])[1] || "look";
     setMood(sv, "happy");
     sv.classList.remove("petted"); void sv.getBoundingClientRect(); sv.classList.add("petted");
@@ -352,7 +365,7 @@
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
     if (sessionStorage.getItem("moolet-splash")) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
-    // 起動（v0.9.48）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
+    // 起動（v0.9.50）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
     // 相棒の場面はやめた（入りだけで十分）
     try {
       sp.replaceChildren();
@@ -379,7 +392,7 @@
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.48）。ボタンは使わない
+    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.50）。ボタンは使わない
     drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
@@ -585,7 +598,7 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.48）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.50）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
@@ -596,6 +609,18 @@
     shitsuji: { name: "執事", done: ["お見事でございます、ご主人様", "ご提出、確かに承りました", "さすがはご主人様。紅茶をお淹れしましょう", "本日もご立派でございます", "かしこまりました。記録帳に記しておきます"], all: "すべて片づきましたね。どうぞごゆるりとお休みくださいませ", att: "いってらっしゃいませ、ご主人様" },
     kansai: { name: "関西", done: ["やるやん！", "ええ感じやで", "おつかれさん", "天才ちゃう？"], all: "ぜんぶ終わったやん！最高や", att: "いってらっしゃい、気ぃつけてな" },
   };
+  // タップしたときのひとこと。gen＝ふだん、soon＝締切24時間以内、night＝夜中、morning＝朝、free＝課題ゼロ
+  const TALK = {
+    yasashii: { gen: ["今日もここにいるよ", "なにかあったら言ってね", "深呼吸しよっか", "がんばりすぎてない？"], soon: ["締切が近いね。ひとつずつでいいよ", "あせらなくて大丈夫、まだ間に合うよ"], night: ["もう遅いよ。そろそろ休もう？", "夜ふかしさん、目をいたわってね"], morning: ["おはよう。今日もいい日になるよ", "朝ごはん食べた？"], free: ["課題ゼロだね。のんびりしよ", "今日はゆっくりしていいんだよ"] },
+    tomo: { gen: ["よっ", "なにしてんの？", "ひまー", "つつくなって笑"], soon: ["締切近いぞ、やばくね？", "今やれば間に合うって"], night: ["まだ起きてんの？", "そろそろ寝ろって"], morning: ["おはよー", "ねむ…"], free: ["課題ゼロじゃん、遊ぼうぜ", "ひまなら何か食べいこ"] },
+    koibito: { gen: ["なーに？会いたくなった？", "呼んだ？", "つつかれるの、ちょっと好き", "今日も一緒にいよ"], soon: ["締切近いよ？終わったらご褒美あげる", "がんばってるとこ見てたい"], night: ["もう寝よ？おやすみ言いたい", "夜ふかしはだめだよ、心配になる"], morning: ["おはよ。今日も好き", "起きた？声聞きたかった"], free: ["課題ないなら、今日はかまって", "ひまなら、ずっとここにいて"] },
+    tsundere: { gen: ["…なによ", "べ、別に呼んでないし", "気安くつつかないで", "…ひまなの？"], soon: ["締切近いでしょ。さっさとやりなさいよ", "…手伝わないからね。応援はするけど"], night: ["まだ起きてるの？…体こわすわよ", "早く寝なさいよ、ばか"], morning: ["…おはよ。別に待ってないし", "遅刻しないでよね"], free: ["課題ないの？…ふーん、やるじゃん", "ひまなら…ちょっとだけ相手してあげる"] },
+    omome: { gen: ["呼んでくれた…うれしい", "ずっと待ってたよ", "今どこ見てた？", "いつでもここにいるからね"], soon: ["締切、近いね。全部知ってるよ", "終わるまで、ずっと見てる"], night: ["こんな時間まで起きてるの、知ってるよ", "寝顔も見ていたいな"], morning: ["おはよう。夢にも出てきたよ", "今日もずっと一緒だね"], free: ["課題ないなら、わたしだけ見てて", "ひまなら…ずっとここにいて"] },
+    shachiku: { gen: ["あ、お疲れさまっす", "すみません、今ちょっと会議前で…", "自分、今日で連勤12日目っす", "定時ってなんでしたっけ"], soon: ["締切前の空気、わかります…", "巻きでいきましょう、巻きで"], night: ["自分もまだ会社っす", "終電、間に合いますか…？"], morning: ["おはようございます…朝礼まであと5分っす", "コーヒー3杯目っす"], free: ["課題ゼロ…うらやましいっす", "定時退社ってこういう感じなんすね"] },
+    shitsuji: { gen: ["お呼びでしょうか、ご主人様", "何なりとお申し付けくださいませ", "本日もお変わりなく", "紅茶はいかがですか"], soon: ["締切が迫っております。お急ぎくださいませ", "私もお支度をお手伝いいたします"], night: ["夜も更けてまいりました。お休みくださいませ", "明かりを落としましょうか"], morning: ["おはようございます。本日の予定をご確認ください", "朝のお目覚め、いかがでしょう"], free: ["本日の課題はございません。ごゆるりと", "お暇でしたら、お茶でもいかがですか"] },
+    kansai: { gen: ["なんやねん", "どないしたん", "つつきすぎやって笑", "ひまやなあ"], soon: ["締切近いで！はよやり！", "今やったらまだいけるで"], night: ["まだ起きとるんかいな", "はよ寝えや"], morning: ["おはようさん", "朝やで、起きや"], free: ["課題ないやん、遊びいこ", "ひまやったらたこ焼き食べたいわ"] },
+  };
+  Object.keys(TALK).forEach((k) => { if (PERSONA[k]) PERSONA[k].talk = TALK[k]; });
   const persona = () => PERSONA[store.get("persona", "tomo")] || PERSONA.tomo;
   const pickLine = (a) => a[Math.floor(Math.random() * a.length)];
   function checkBtn(e) {
@@ -645,7 +670,7 @@
 
     if (!ev.length) {
       const em = el("div", "empty");
-      em.append(mascot("happy", 88), el("b", "", "ぜんぶ片づいてる"), el("span", "", "今出せる課題はありません"));
+      em.append(el("b", "", "ぜんぶ片づいてる"), el("span", "", "今出せる課題はありません"));
       box.append(em);
     } else {
       // 次の締切
@@ -653,7 +678,6 @@
       const wrap = el("div", "next-wrap");
       const next = el("a", "next u-" + K.urgency(fl));
       next.href = f.url; next.target = "_blank"; next.rel = "noopener";
-      if (fl < 24 * 3600) next.append(mascot("worry", 44));
       next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title),
         courseLine(f, "meta"), el("div", "due", K.fmtDue(f.due) + " まで"));
       wrap.append(next, checkBtn(f));
@@ -695,7 +719,7 @@
 
   /* ---------- プロフィール：名前・入学年度・卒業見込み（このスマホの中に保存） ---------- */
   let prof = store.get("prof", {});            // { name, enroll: 2024, grad: "2028-3" }
-  // 相棒の画面（v0.9.48）：上の相棒の長押し、またはプロフィールの一番下から
+  // 相棒の画面（v0.9.50）：上の相棒の長押し、またはプロフィールの一番下から
   function renderBuddy() {
     const box = $("tabBuddy");
     box.textContent = "";
@@ -824,7 +848,7 @@
     return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
-  // 上のバーの相棒。表情で今の状況を伝える（v0.9.48。前はホームのカードの角）
+  // 上のバーの相棒。表情で今の状況を伝える（v0.9.50。前はホームのカードの角）
   const buddyName = () => store.get("buddyName", "") || "相棒";
   function drawTopBuddy() {
     const tb = $("topBuddy");
@@ -866,7 +890,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.48）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.50）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -923,7 +947,7 @@
     const sec = el("div", "sec");
     sec.append(el("h2", "", "近い締切"), el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
-    if (!soon.length) { const n = el("p", "note home-empty"); n.append(mascot("happy", 32), el("span", "", "今出せる課題はありません")); box.append(n); }
+    if (!soon.length) { const n = el("p", "note home-empty"); n.append(el("span", "", "今出せる課題はありません")); box.append(n); }
     else {
       const ul = el("div", "list");
       const dayLabel = (d) => {
@@ -1256,7 +1280,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.48）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.50）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1686,7 +1710,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.48 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.50 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -2147,12 +2171,21 @@
         const up = await ws("core_calendar_get_calendar_upcoming_view", { courseid: 1, categoryid: 0 });
         const evs = (up.events || []).filter((e) => (e.modulename === "assign" || e.modulename === "quiz") && e.instance).slice(0, 12);
         if (!evs.length) lines.push("これからの課題・小テストがカレンダーにありませんでした。");
+        // カレンダーの番号は課題の番号と食い違うことがある。課題の一覧から、画面の番号（cmid）で本当の課題の番号を引く（v0.9.50）
+        const cids = [...new Set(evs.map((e) => e.course && e.course.id).filter(Boolean))];
+        const byCm = {}, byName = {};
+        try {
+          const ag = await ws("mod_assign_get_assignments", { courseids: cids });
+          (ag.courses || []).forEach((c) => (c.assignments || []).forEach((a) => { byCm[a.cmid] = a.id; byName[c.id + ":" + a.name] = a.id; }));
+        } catch (err) { lines.push("課題の一覧が読めない（" + (err.code || err.message) + "）"); }
+        const cmOf = (e) => { const m = /[?&]id=(\d+)/.exec(e.url || ""); return m ? +m[1] : 0; };
         for (const e of evs) {
           const name = (e.activityname || e.name) + (e.course ? `（${e.course.fullname}）` : "");
           let st;
           try {
             if (e.modulename === "assign") {
-              const r = await ws("mod_assign_get_submission_status", { assignid: e.instance });
+              const aid = byCm[cmOf(e)] || byName[(e.course && e.course.id) + ":" + (e.activityname || e.name)] || e.instance;
+              const r = await ws("mod_assign_get_submission_status", { assignid: aid });
               const la = r.lastattempt || {}, s2 = (la.submission || la.teamsubmission || {}).status;
               st = s2 === "submitted" ? "提出済み" : s2 === "draft" ? "下書き（未提出）" : s2 === "new" ? "未提出" : s2 ? s2 : "読めたが状態なし";
             } else {
@@ -2160,6 +2193,15 @@
               st = (r.attempts || []).length ? `受験済み（${r.attempts.length}回）` : "未受験";
             }
           } catch (err) { st = "読めない（" + (err.code || err.message) + "）"; }
+          // 完了のしるし（提出で完了になる設定の授業なら、ここにも出る）
+          try {
+            const cm = cmOf(e);
+            if (cm && e.course) {
+              const cs = await ws("core_completion_get_activities_completion_status", { courseid: e.course.id, userid: auth.userid });
+              const x = (cs.statuses || []).find((q) => q.cmid === cm);
+              st += x ? `／完了のしるし：${x.state ? "あり" : "なし"}` : "／完了の設定なし";
+            }
+          } catch (err) { st += "／完了：読めない（" + (err.code || err.message) + "）"; }
           lines.push(`${e.modulename === "assign" ? "課題" : "小テスト"}：${name} → ${st}`);
         }
       } catch (err) { lines.push("確かめられませんでした：" + err.message); }
