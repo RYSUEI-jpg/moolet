@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.36"
+  const APP_VERSION = "0.9.37"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -477,6 +477,22 @@
   }
 
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
+  // キャラの返事：画面の下に小さな吹き出し。押したことに返事をする（「もどす」を付けられる）
+  let cheerT = 0;
+  function cheer(text, mood = "happy", undo) {
+    document.querySelectorAll(".cheer").forEach((n) => n.remove());
+    const c = el("div", "cheer"); c.setAttribute("role", "status");
+    c.append(mascot(mood, 40), el("span", "cheer-t", text));
+    if (undo) {
+      const u = el("button", "cheer-undo", "もどす"); u.type = "button";
+      u.addEventListener("click", () => { undo(); c.remove(); });
+      c.append(u);
+    }
+    document.body.append(c);
+    clearTimeout(cheerT);
+    cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
+  }
+  const CHEERS = ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"];
   function checkBtn(e) {
     const b = el("button", "check");
     b.type = "button";
@@ -485,10 +501,19 @@
     b.setAttribute("aria-label", e.title + " を済にする");
     b.addEventListener("click", (ev) => {
       ev.preventDefault();
+      if (b.classList.contains("pop")) return;
       done[e.id] = e.due;
       Object.keys(done).forEach((k) => { if (done[k] < Date.now() / 1000 - 7 * 86400) delete done[k]; });
       store.set("done", done);
-      render();
+      // 丸が緑にふくらんでから一覧が変わる。キャラが返事をして、「もどす」で取り消せる
+      b.classList.add("pop");
+      const row = b.closest(".item, .next-wrap"); if (row) row.classList.add("leaving");
+      const left = live().length;
+      setTimeout(() => {
+        render();
+        cheer(left ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : "ぜんぶ片づいた！", left ? "happy" : "wink",
+          () => { delete done[e.id]; store.set("done", done); render(); });
+      }, 320);
     });
     return b;
   }
@@ -667,7 +692,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.36）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.37）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -675,6 +700,7 @@
         const a = el("a", url ? "att-go" : "att-go sub", url ? "Moodleで出席する ›" : "Moodleで授業を開く ›");
         a.href = url || c.url; a.target = "_blank"; a.rel = "noopener";
         if (url) a.addEventListener("click", () => {
+          setTimeout(() => cheer("いってらっしゃい", "wink"), 400);
           if (done) return;
           x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt);
           setTimeout(() => { renderHome(); renderTT(); }, 300);
@@ -1056,7 +1082,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.36）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.37）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1462,7 +1488,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.36 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.37 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
