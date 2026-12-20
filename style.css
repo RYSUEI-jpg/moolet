@@ -565,3 +565,9 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 .rank-n{font-weight:700;font-variant-numeric:tabular-nums}
 .rank-row.me{background:var(--accent-soft)}
 .buddy-home{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--fs-cap);color:var(--muted)}
+/* v0.9.41 相棒の性格 */
+.persona-pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-top:12px}
+.persona-lab{font-size:var(--fs-cap);color:var(--muted);margin-right:2px}
+.persona-pick .chip{border:1.5px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;min-height:36px;font-size:var(--fs-cap);font-weight:600}
+.persona-pick .chip.on{border-color:var(--accent);background:var(--accent-soft)}
+.buddy-home input{width:auto;flex:none;margin:0}.buddy-home span{white-space:nowrap}
