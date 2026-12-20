@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.43"
+  const APP_VERSION = "0.9.45"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -47,13 +47,17 @@
     });
     if (mood === "sleep") { const z = E("text", { x: 640, y: -760, class: "mc-z" }); z.textContent = "z"; sv.append(z); }
     // 飾り（Mより後ろに置くので、Mの形はそのまま）
+    sv.append(accOf(b, E), eyes, E("path", { d: M_D, class: "mc-m" }));
+    return sv;
+  }
+  // 相棒の飾り（起動のアニメでも使う）
+  function accOf(b, E) {
     const acc = E("g", { class: "mc-acc" });
     if (b === "neko") acc.append(E("path", { d: "M40 -600 L90 -850 L250 -690 Z M770 -600 L720 -850 L560 -690 Z" }));
     if (b === "me") acc.append(E("path", { d: "M404 -560 L404 -800", class: "mc-stem" }), E("path", { d: "M404 -790 C340 -880 240 -860 230 -810 C300 -770 370 -770 404 -790 Z M404 -790 C470 -880 570 -860 580 -810 C510 -770 440 -770 404 -790 Z" }));
     if (b === "tuno") acc.append(E("path", { d: "M150 -640 L90 -800 M660 -640 L720 -800", class: "mc-stem" }), E("circle", { cx: 90, cy: -810, r: 42 }), E("circle", { cx: 720, cy: -810, r: 42 }));
     if (b === "yoru") acc.append(E("path", { d: "M700 -870 A70 70 0 1 0 790 -760 A55 55 0 1 1 700 -870 Z" }), E("path", { d: "M110 -820 l14 30 32 4 -24 22 6 32 -28 -16 -28 16 6 -32 -24 -22 32 -4 Z" }));
-    sv.append(acc, eyes, E("path", { d: M_D, class: "mc-m" }));
-    return sv;
+    return acc;
   }
   if (location.hostname === "localhost") window.__mascot = mascot;
   // なでる：どこに出ているキャラも、タップでにっこり・ぷにっと縮んでハート。横にこするとうっとり
@@ -348,6 +352,17 @@
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
     if (sessionStorage.getItem("moolet-splash")) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
+    // 選んでいる相棒の色と飾り。最後に名前をちらっと（v0.9.45）
+    try {
+      const b = myBuddy();
+      sp.style.background = { m: "#2b7a57", neko: "#d0702a", me: "#4f9a34", tuno: "#cf4f78", yoru: "#4a4f9c" }[b];
+      const svg = sp.querySelector("svg"), NS = "http://www.w3.org/2000/svg";
+      const E = (tag, at) => { const n = document.createElementNS(NS, tag); for (const k in at) n.setAttribute(k, at[k]); return n; };
+      const acc = accOf(b, E); acc.setAttribute("class", "sp-acc sp-" + b);
+      svg.insertBefore(acc, svg.querySelector(".sp-m"));
+      const nm = store.get("buddyName", "");
+      if (nm) { const t = document.createElement("div"); t.className = "sp-name"; t.textContent = nm; sp.append(t); }
+    } catch (e) { /* いつもの緑のまま */ }
     sp.addEventListener("click", bye);
     sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
     setTimeout(bye, 2500);
@@ -364,7 +379,7 @@
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.43）。ボタンは使わない
+    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.45）。ボタンは使わない
     drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
@@ -549,7 +564,17 @@
   function cheer(text, mood = "happy", undo) {
     document.querySelectorAll(".cheer").forEach((n) => n.remove());
     const c = el("div", "cheer"); c.setAttribute("role", "status");
-    c.append(mascot(mood, 40), el("span", "cheer-t", text));
+    // 上のバーに相棒がいれば、その相棒の口から吹き出しを出す（顔は上の相棒が変える）。いなければ下に顔つきで
+    const tb = $("topBuddy"), face = tb && !tb.hidden && tb.querySelector(".tb-face svg");
+    if (face) {
+      c.classList.add("from-top");
+      const r = tb.getBoundingClientRect();
+      c.style.top = Math.round(r.bottom + 8) + "px";
+      setMood(face, mood); face.classList.remove("petted");
+      clearTimeout(face._t);
+      face._t = setTimeout(() => { face.setAttribute("class", "mascot"); drawTopBuddy(); }, undo ? 3200 : 1800);
+      c.append(el("span", "cheer-t", text));
+    } else c.append(mascot(mood, 40), el("span", "cheer-t", text));
     if (undo) {
       const u = el("button", "cheer-undo", "もどす"); u.type = "button";
       u.addEventListener("click", () => { undo(); c.remove(); });
@@ -559,7 +584,7 @@
     clearTimeout(cheerT);
     cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
   }
-  // 相棒の性格（v0.9.43）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
+  // 相棒の性格（v0.9.45）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
     yasashii: { name: "やさしい", done: ["おつかれさま。えらいね", "ちゃんとできてるよ", "むりしないでね", "ひとつ片づいたね、すごい"], all: "ぜんぶ終わったね。ゆっくり休んでね", att: "いってらっしゃい。応援してるよ" },
     tomo: { name: "ともだち", done: ["おつかれ！", "えらい", "ひとつ片づいた", "いい調子", "その調子"], all: "ぜんぶ片づいた！", att: "いってらっしゃい" },
@@ -785,7 +810,7 @@
     return { wd, rows: dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
-  // 上のバーの相棒。表情で今の状況を伝える（v0.9.43。前はホームのカードの角）
+  // 上のバーの相棒。表情で今の状況を伝える（v0.9.45。前はホームのカードの角）
   const buddyName = () => store.get("buddyName", "") || "相棒";
   function drawTopBuddy() {
     const tb = $("topBuddy");
@@ -827,7 +852,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.43）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.45）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1217,7 +1242,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.43）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.45）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1647,7 +1672,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.43 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.45 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）

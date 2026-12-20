@@ -590,3 +590,21 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 @media (prefers-reduced-motion:reduce){.top-buddy.loading .tb-face{animation:none}.top-buddy.pulling .tb-face{transform:none}}
 .meta .date{white-space:nowrap}.meta .status{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .meta{max-width:none}.top-in>div:first-child{max-width:calc(50% - 34px);min-width:0}
+/* v0.9.44 相棒を大きく・吹き出しは上の相棒から */
+.tb-face{width:62px;height:62px}
+.tb-face .mascot{width:50px;height:50px}
+.top-buddy{transform:translate(-50%,-30%)}
+.top-in>div:first-child{max-width:calc(50% - 40px)}
+.cheer.from-top{bottom:auto;padding:9px 14px;max-width:calc(100vw - 40px);white-space:normal;text-align:center;line-height:1.45;animation-name:cheer-drop}
+.cheer.from-top::before{content:"";position:absolute;top:-6px;left:50%;width:12px;height:12px;background:var(--fg);transform:translateX(-50%) rotate(45deg);border-radius:2px}
+.cheer.from-top.out{animation-name:cheer-up}
+@keyframes cheer-drop{from{opacity:0;transform:translate(-50%,-10px) scale(.92)}}
+@keyframes cheer-up{to{opacity:0;transform:translate(-50%,-8px)}}
+.cheer.from-top{width:max-content}.cheer-undo{white-space:nowrap;flex:none}
+/* v0.9.45 起動のアニメを相棒の色・飾り・名前に */
+#splash{grid-template-rows:auto;align-content:center;justify-items:center}
+.sp-acc{fill:#fff;transform-box:fill-box;transform-origin:50% 100%;animation:sp-pop .35s cubic-bezier(.3,1.6,.5,1) .08s both}
+.sp-acc .mc-stem{fill:none;stroke:#fff;stroke-width:34;stroke-linecap:round}
+.sp-yoru path:first-child{fill:#f5d04a}
+#splash .sp-name{margin-top:18px;color:#fff;font-weight:800;font-size:18px;letter-spacing:.06em;opacity:0;animation:sp-name .5s ease .9s forwards}
+@keyframes sp-name{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
