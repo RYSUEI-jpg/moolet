@@ -332,3 +332,5 @@ button.ghost{min-height:44px}
 .grp-pick input{width:22px;height:22px}
 .grp-lab{margin:14px 0 4px}
 .grp-detail{min-height:2.8em;margin:10px 2px 0}
+.grp-inv{border:1.5px solid var(--accent)}
+.grp-inv p{margin:0 0 6px}

@@ -28,3 +28,21 @@ CREATE TABLE IF NOT EXISTS sent (
   at INTEGER NOT NULL,
   PRIMARY KEY (user, key)
 );
+
+-- グループ（友だちを何人かまとめて、みんなの空きコマを見る）
+-- 招待された人は「参加する」を押すまで、ほかの人の時間割は見えず、自分の時間割も見せない
+CREATE TABLE IF NOT EXISTS groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gmembers (
+  g TEXT NOT NULL,
+  user TEXT NOT NULL,
+  state TEXT NOT NULL,            -- 'in'（参加中）/ 'inv'（招待中）
+  inviter TEXT NOT NULL DEFAULT '',  -- 招待した人
+  at INTEGER NOT NULL,
+  PRIMARY KEY (g, user)
+);
+CREATE INDEX IF NOT EXISTS gmembers_user ON gmembers (user);

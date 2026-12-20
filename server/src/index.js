@@ -4,6 +4,7 @@ import { sendPush } from "./webpush.js";
 
 const CODE_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 見間違えやすい 0 O 1 I L を除く
 const MAX_FRIENDS = 100;
+const MAX_GROUPS = 20, MAX_MEMBERS = 30;
 const H = 3600 * 1000;
 
 /* ---------- 小物 ---------- */
@@ -62,6 +63,52 @@ async function newCode(env) {
   throw new Error("code");
 }
 
+/* ---------- グループの小物 ---------- */
+// 自分が入っている・招待されているグループ。時間割は「参加中」の人どうしにだけ見せる
+async function myGroups(env, uid) {
+  const rs = await env.DB.prepare(
+    `SELECT g.id, g.name, m2.user, m2.state, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate
+     FROM gmembers m1 JOIN groups g ON g.id = m1.g JOIN gmembers m2 ON m2.g = g.id JOIN users u ON u.id = m2.user
+     WHERE m1.user = ? ORDER BY g.created, m2.at`).bind(uid).all();
+  const out = new Map();
+  for (const r of rs.results) {
+    if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, state: r.mystate, members: [] });
+    const g = out.get(r.id);
+    const show = r.mystate === "in" && r.state === "in";
+    g.members.push({ id: r.user, name: r.uname, state: r.state, tt: show ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
+    if (r.user === uid && r.inv) g.by = r.inv;
+  }
+  for (const g of out.values()) if (g.by) { const b = g.members.find((m) => m.id === g.by); g.byName = b ? b.name : ""; delete g.by; }
+  return [...out.values()];
+}
+// 招待できるのは自分の友だちだけ。エラーなら文を返す
+const cleanIds = (ids) => [...new Set((Array.isArray(ids) ? ids : []).map((x) => str(x, 40)))];
+async function checkInvite(env, me, ids, have) {
+  ids = cleanIds(ids);
+  if (!ids.length) return "";
+  if (have + ids.length > MAX_MEMBERS - (have ? 0 : 1)) return `グループは${MAX_MEMBERS}人までです`;
+  const ok = (await env.DB.prepare(`SELECT b FROM friends WHERE a = ? AND b IN (${ids.map(() => "?").join(",")})`).bind(me.id, ...ids).all()).results;
+  return ok.length !== ids.length ? "友だちでない人は招待できません" : "";
+}
+async function invite(env, me, g, ids, now) {
+  ids = cleanIds(ids);
+  if (!ids.length) return "";
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmembers WHERE g = ?").bind(g).first();
+  const bad = await checkInvite(env, me, ids, n.n);
+  if (bad) return bad;
+  const ok = ids;
+  await env.DB.batch(ok.map((id) => env.DB.prepare("INSERT OR IGNORE INTO gmembers (g, user, state, inviter, at) VALUES (?, ?, 'inv', ?, ?)").bind(g, id, me.id, now)));
+  await env.DB.prepare("UPDATE groups SET updated = ? WHERE id = ?").bind(now, g).run();
+  return "";
+}
+// 参加中の人がいなくなったグループを消す
+async function dropEmptyGroups(env) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM gmembers WHERE g NOT IN (SELECT g FROM gmembers WHERE state = 'in')"),
+    env.DB.prepare("DELETE FROM groups WHERE id NOT IN (SELECT g FROM gmembers)"),
+  ]);
+}
+
 /* ---------- 窓口 ---------- */
 async function api(req, env) {
   const url = new URL(req.url);
@@ -113,9 +160,11 @@ async function api(req, env) {
     if (req.method === "DELETE") {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
+        env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
         env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(me.id),
         env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me.id),
       ]);
+      await dropEmptyGroups(env);
       return json({ ok: true }, 200, req, env);
     }
   }
@@ -154,7 +203,9 @@ async function api(req, env) {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
       env.DB.prepare("UPDATE users SET name = '', tt = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
+      env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
     ]);
+    await dropEmptyGroups(env);
     return json({ ok: true, code }, 200, req, env);
   }
   const fm = /^\/api\/friends\/([a-z0-9]+)$/.exec(path);
@@ -164,6 +215,57 @@ async function api(req, env) {
       env.DB.prepare("DELETE FROM friends WHERE a = ? AND b = ?").bind(fm[1], me.id),
     ]);
     return json({ ok: true }, 200, req, env);
+  }
+
+  /* ---------- グループ ---------- */
+  if (path === "/api/groups" && req.method === "GET") return json(await myGroups(env, me.id), 200, req, env);
+  // 作る：自分は参加中、選んだ友だちは招待中
+  if (path === "/api/groups" && req.method === "POST") {
+    if (!me.name) return ng("先にフレンドを始めてください", 400, req, env);
+    const name = str(body.name, 20).trim();
+    if (!name) return ng("グループの名前を入れてください", 400, req, env);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmembers WHERE user = ?").bind(me.id).first();
+    if (n.n >= MAX_GROUPS) return ng(`グループは${MAX_GROUPS}個までです`, 400, req, env);
+    const bad = await checkInvite(env, me, body.invite, 0);
+    if (bad) return ng(bad, 400, req, env);
+    const id = rand(12, "abcdefghijklmnopqrstuvwxyz0123456789");
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO groups (id, name, created, updated) VALUES (?, ?, ?, ?)").bind(id, name, now, now),
+      env.DB.prepare("INSERT INTO gmembers (g, user, state, inviter, at) VALUES (?, ?, 'in', '', ?)").bind(id, me.id, now),
+    ]);
+    const r = await invite(env, me, id, body.invite, now);
+    if (r) return ng(r, 400, req, env);
+    return json(await myGroups(env, me.id), 200, req, env);
+  }
+  const gm = /^\/api\/groups\/([a-z0-9]+)(\/join|\/me)?$/.exec(path);
+  if (gm) {
+    const g = gm[1];
+    const mine = await env.DB.prepare("SELECT state FROM gmembers WHERE g = ? AND user = ?").bind(g, me.id).first();
+    if (!mine) return ng("そのグループは見つかりませんでした", 404, req, env);
+    // 名前を変える・自分の友だちを招待する（参加中の人だけ）
+    if (!gm[2] && req.method === "PUT") {
+      if (mine.state !== "in") return ng("先に参加してください", 403, req, env);
+      if ("name" in body) {
+        const name = str(body.name, 20).trim();
+        if (!name) return ng("グループの名前を入れてください", 400, req, env);
+        await env.DB.prepare("UPDATE groups SET name = ?, updated = ? WHERE id = ?").bind(name, now, g).run();
+      }
+      const r = await invite(env, me, g, body.invite, now);
+      if (r) return ng(r, 400, req, env);
+      return json(await myGroups(env, me.id), 200, req, env);
+    }
+    if (gm[2] === "/join" && req.method === "POST") {
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM gmembers WHERE user = ? AND state = 'in'").bind(me.id).first();
+      if (n.n >= MAX_GROUPS) return ng(`グループは${MAX_GROUPS}個までです`, 400, req, env);
+      await env.DB.prepare("UPDATE gmembers SET state = 'in', at = ? WHERE g = ? AND user = ?").bind(now, g, me.id).run();
+      return json(await myGroups(env, me.id), 200, req, env);
+    }
+    // 抜ける・招待を断る（誰もいなくなったらグループごと消す）
+    if (gm[2] === "/me" && req.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM gmembers WHERE g = ? AND user = ?").bind(g, me.id).run();
+      await dropEmptyGroups(env);
+      return json({ ok: true }, 200, req, env);
+    }
   }
 
   // 試しに通知を1通送る
