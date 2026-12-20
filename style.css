@@ -258,6 +258,7 @@ h1 .logo{display:block;height:.82em;width:auto;margin:.12em 0 .06em;color:var(--
 /* ---- 見た目の仕上げ（v0.9.16） ---- */
 :root{--r:20px;--gap:12px;--shadow:0 1px 2px rgba(20,24,40,.04),0 6px 20px rgba(20,24,40,.06)}
 main{padding:4px 20px 24px}
+#inapp{padding-bottom:0}
 /* 上のバー：日付と更新の様子を1行に、ロゴを大きく、ボタンは軽く */
 .top{padding:calc(10px + env(safe-area-inset-top)) 20px 8px}
 .top-in{align-items:center}
@@ -409,3 +410,12 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .att-link{flex:none;font-size:var(--fs-cap);font-weight:600;color:var(--accent);text-decoration:none;padding:12px 4px;white-space:nowrap}
 /* v0.9.29 ログインの説明 */
 .login-lead{margin:8px 0 4px;padding:10px 12px;border-left:3px solid var(--accent);line-height:1.6}
+/* v0.9.30 アプリの中のブラウザの案内 */
+.inapp{border-left:3px solid var(--accent)}
+.inapp h2{margin-top:0}
+.inapp p{line-height:1.6}
+.inapp .row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.inapp .row>*{flex:1 1 140px;min-height:44px}
+.inapp a.btn{display:flex;align-items:center;justify-content:center;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;text-decoration:none}
+.inapp button.quiet{background:none;color:var(--accent);border:1px solid var(--line)}
+.inapp button.link{background:none;color:var(--muted);padding:8px 0;min-height:44px;text-decoration:underline;font-weight:400}

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.29"
+  const APP_VERSION = "0.9.30"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -205,7 +205,41 @@
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
+    drawInApp(view === "terms" || view === "login");
   }
+
+  /* LINEなどアプリの中のブラウザで開いたとき：ホーム画面のアプリにデータが引き継がれないので、ブラウザで開き直すよう案内する */
+  const INAPP = (() => {
+    const ua = navigator.userAgent;
+    const list = [[/\bLine\//i, "LINE"], [/Instagram/i, "Instagram"], [/FBAN|FBAV|FB_IAB/i, "Facebook"], [/Twitter|TwitterAndroid/i, "X"], [/TikTok|musical_ly|BytedanceWebview/i, "TikTok"], [/KAKAOTALK/i, "カカオトーク"], [/DiscordBot|Discord\//i, "Discord"]];
+    const hit = list.find(([re]) => re.test(ua));
+    return hit ? hit[1] : null;
+  })();
+  let inappSkip = false;
+  function drawInApp(on) {
+    const box = $("inapp");
+    if (!INAPP || inappSkip || !on) { box.hidden = true; return; }
+    const ios = /iPhone|iPad/.test(navigator.userAgent);
+    const browser = ios ? "Safari" : "Chrome";
+    $("inappName").textContent = INAPP;
+    $("inappTitle").textContent = browser + "で開き直してください";
+    const url = location.origin + location.pathname;
+    const open = $("inappOpen");
+    if (INAPP === "LINE") {
+      open.hidden = false; open.href = url + "?openExternalBrowser=1"; open.textContent = browser + "で開く";
+      $("inappHow").textContent = "下のボタンで" + browser + "が開きます。開いたら、ホーム画面に追加してから使ってください。";
+    } else {
+      open.hidden = true;
+      $("inappHow").textContent = "画面の右上か右下にある「…」などのメニューから「ブラウザで開く」を選んでください。見つからないときは、アドレスをコピーして" + browser + "に貼り付けてください。開いたら、ホーム画面に追加してから使ってください。";
+    }
+    box.hidden = false;
+  }
+  $("inappCopy").addEventListener("click", async (e) => {
+    const url = location.origin + location.pathname;
+    try { await navigator.clipboard.writeText(url); e.target.textContent = "コピーしました"; }
+    catch { prompt("このアドレスをコピーしてください", url); }
+  });
+  $("inappSkip").addEventListener("click", () => { inappSkip = true; $("inapp").hidden = true; });
   let lastTab = "tabHome";                    // 設定を閉じたときに戻る先
   function setTab(id) {
     if (!["tabSet", "tabNt", "tabHelp", "tabProf"].includes(id)) lastTab = id;
@@ -920,7 +954,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.29）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.30）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1318,7 +1352,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.29 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.30 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
