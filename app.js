@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.14"
+  const APP_VERSION = "0.9.15"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -165,16 +165,17 @@
     $("btnSet").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
   }
-  let lastTab = "tabTasks";                    // 設定を閉じたときに戻る先
+  let lastTab = "tabHome";                    // 設定を閉じたときに戻る先
   function setTab(id) {
     if (id !== "tabSet" && id !== "tabNt" && id !== "tabHelp") lastTab = id;
-    ["tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp"].forEach((t) => { $(t).hidden = t !== id; });
+    ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp"].forEach((t) => { $(t).hidden = t !== id; });
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
     $("btnSet").setAttribute("aria-pressed", String(id === "tabSet"));
     $("btnNt").setAttribute("aria-pressed", String(id === "tabNt"));
     window.scrollTo(0, 0);
+    if (id === "tabHome" && data) renderHome();
     if (id === "tabTT") renderTT();
     if (id === "tabFr") renderFriends(true);
     if (id === "tabSet" && data) renderSettings();
@@ -203,6 +204,7 @@
     drawDate();
     setStatus(fetchedText());
     renderTasks(live(), Date.now() / 1000);
+    renderHome();
     renderTT();
     renderSettings();
     srvSync();
@@ -215,7 +217,7 @@
   function startTour() {
     if (tourOn || !data || $("btnSet").hidden) return;   // ログイン後の画面でだけ
     tourOn = true;
-    setTab("tabTasks");
+    setTab("tabHome");
     // 「a, b」と書いたら、a があれば a、なければ b（見えていて大きさのあるものだけ）
     const vis = (q) => {
       for (const one of q.split(",")) {
@@ -226,7 +228,9 @@
     };
     // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
     const STEPS = [
-      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "ようこそ！", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
+      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。授業中なら「今日 出席した」で出席を記録できます。" },
+      { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
+      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
       { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
       { q: "#tabTT .grid-card", t: "時間割", b: "空いているマスを押すと、授業を入れられます。授業のマスを押すと、課題や出席の記録が出ます。" },
       { q: "#btnNt", t: "締切の通知", b: "ベルを押すと、締切が近づいたときにスマホへ知らせる設定ができます。押してみてください。", tap: true },
@@ -366,6 +370,109 @@
     }
   }
 
+  /* ---------- ホーム：今の授業・今日明日の締切・今日の時間割 ---------- */
+  function todayClasses() {
+    const wd = new Date().getDay() - 1;                       // 月=0 … 土=5、日曜は -1
+    const rows = [];
+    ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1) rows.push([p.p, c]); });
+    return { wd, rows: rows.sort((a, b) => a[0] - b[0]) };
+  }
+  const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
+  function renderHome() {
+    const box = $("tabHome");
+    if (!box || !data) return;
+    box.textContent = "";
+    const now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), pNow = K.periodNow(periods, now);
+    const { wd, rows } = todayClasses();
+
+    // 今の授業（なければ今日の次の授業）
+    const cur = rows.find(([p]) => p === pNow);
+    const nxt = cur ? null : rows.find(([p]) => toMin((periods[p - 1] || [])[0]) > mins);
+    const pick = cur || nxt;
+    const top = el("div", "card home-now");
+    if (pick) {
+      const [p, c] = pick, pt = periods[p - 1] || [];
+      top.append(el("div", "lab", cur ? "いまの授業" : "次の授業"),
+        el("div", "home-when", `${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
+      const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
+      name.addEventListener("click", () => openSheet(c, wd, p));
+      top.append(name);
+      const row = el("div", "home-acts");
+      const x = cnt[c.id] || { dates: [], adj: 0 }, doneToday = x.dates.includes(todayKey());
+      const ab = el("button", doneToday ? "ghost on" : "", doneToday ? "出席を記録ずみ ✓" : "今日 出席した"); ab.type = "button";
+      ab.addEventListener("click", () => {
+        x.dates = doneToday ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey());
+        cnt[c.id] = x; store.set("cnt", cnt); renderHome(); renderTT();
+      });
+      row.append(ab);
+      if (att[c.id] && att[c.id].url) {
+        const a = el("a", "ghost-link", "Moodleで出席する"); a.href = att[c.id].url; a.target = "_blank"; a.rel = "noopener";
+        row.append(a);
+      }
+      top.append(row, el("p", "muted small", `出席 ${attN(c.id)}回（このスマホに記録）`));
+    } else {
+      top.append(el("div", "lab", "授業"),
+        el("div", "home-cls static", wd < 0 || wd > 5 ? "今日は授業がありません" : rows.length ? "今日の授業は終わりました" : "今日は時間割に授業がありません"));
+      if (!ttCourses().some((c) => place(c))) {
+        const go = el("button", "ghost", "時間割に授業を入れる"); go.type = "button";
+        go.addEventListener("click", () => setTab("tabTT"));
+        top.append(go);
+      }
+    }
+    box.append(top);
+
+    // 今日・明日の締切
+    const ev = live(), nowS = Date.now() / 1000;
+    const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
+    const soon = ev.filter((e) => e.due < end.getTime() / 1000);
+    const sec = el("div", "sec");
+    sec.append(el("h2", "", "今日・明日の締切"), el("span", "count", soon.length + "件"));
+    box.append(sec);
+    if (!soon.length) box.append(el("p", "note", ev.length ? `今日・明日の締切はありません。次は ${K.fmtDue(ev[0].due)}。` : "今出せる課題はありません 🎉"));
+    else {
+      const ul = el("div", "list");
+      soon.slice(0, 5).forEach((e) => {
+        const left = e.due - nowS, d = new Date(e.due * 1000);
+        const row = el("div", "item u-" + K.urgency(left));
+        const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+        a.append(el("span", "t", e.title), courseLine(e, "c"));
+        const when = el("span", "when");
+        when.append(el("b", "", `${d.getDate() === now.getDate() ? "今日" : "明日"} ${pad(d.getHours())}:${pad(d.getMinutes())}`), el("small", "", K.leftText(left).replace("あと", "")));
+        row.append(a, when, checkBtn(e));
+        ul.append(row);
+      });
+      box.append(ul);
+    }
+    if (ev.length) {
+      const all = el("button", "plain home-more", `課題をすべて見る（${ev.length}件）›`); all.type = "button";
+      all.addEventListener("click", () => setTab("tabTasks"));
+      box.append(all);
+    }
+
+    // 今日の時間割
+    if (rows.length) {
+      const s2 = el("div", "sec");
+      s2.append(el("h2", "", "今日の時間割"), el("span", "count", rows.length + "コマ"));
+      const list = el("div", "list");
+      rows.forEach(([p, c]) => {
+        const pt = periods[p - 1] || [], past = pt[1] && toMin(pt[1]) <= mins;
+        const row = el("div", "item" + (p === pNow ? " now" : "") + (past ? " past" : ""));
+        const time = el("span", "time"); time.append(el("b", "", pt[0] || ""), p + "限");
+        const b = el("button", "row-btn"); b.type = "button";
+        b.addEventListener("click", () => openSheet(c, wd, p));
+        const t = el("span", "t", nick[c.id] || K.shortName(c.name));
+        if (p === pNow) t.append(el("span", "pill-now", "いま"));
+        b.append(t);
+        if (((cnt[c.id] || {}).dates || []).includes(todayKey())) b.append(el("span", "c", "出席 ✓"));
+        row.append(time, b, el("span", "chev", "›"));
+        list.append(row);
+      });
+      box.append(s2, list);
+    }
+  }
+  // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
+  setInterval(() => { if (data && !$("tabHome").hidden && !document.hidden) renderHome(); }, 60 * 1000);
+
   function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
   // 学期：「2026-1（前期）」「2026-2（後期）」。年度は4月はじまり。
   // Moodle の「始まる日」は学期とずれていることがあるので、授業が「終わる日」で決める。
@@ -399,7 +506,7 @@
     while (y + "-" + h <= cur && out.length < 20) { out.push(y + "-" + h); if (h === 1) h = 2; else { h = 1; y++; } }
     return out.reverse();
   }
-  function saveTT() { store.set("tt", tt); srvSync(); }
+  function saveTT() { store.set("tt", tt); srvSync(); renderHome(); }
 
 
   // 時間割のマスに出す名前。末尾の「B」「Ⅱ」などは小さく分けて、本体を読みやすくする
@@ -535,7 +642,7 @@
       const done = x.dates.includes(todayKey());
       const n = el("div", "ac-n");
       n.append(el("small", "", "出席した回数"), el("b", "", String(attN(c.id))), el("small", "", "回"));
-      const save = () => { cnt[c.id] = x; store.set("cnt", cnt); drawAc(); renderTT(); };
+      const save = () => { cnt[c.id] = x; store.set("cnt", cnt); drawAc(); renderTT(); renderHome(); };
       const mk = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
       const row = el("div", "ac-row");
       row.append(
@@ -1102,6 +1209,10 @@
       "iPhone：Safari で開き、下の共有ボタン（□に↑）→「ホーム画面に追加」。",
       "Android：Chrome で開き、右上の︙ →「ホーム画面に追加」または「アプリをインストール」。",
       "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
+    ["ホーム", [
+      "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
+      "「今日 出席した」で出席の回数を記録できます。Moodle に出席の画面がある授業は「Moodleで出席する」も出ます。",
+      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",
@@ -1268,7 +1379,7 @@
       await login(site, $("user").value.trim(), $("pass").value);
       $("pass").value = "";
       msg.textContent = "";
-      show("app"); setTab("tabTasks");
+      show("app"); setTab("tabHome");
       await refresh();
     } catch (err) {
       msg.textContent = err.message === "Failed to fetch" ? "Moodleにつながりませんでした。URLと通信を確かめてください。" : err.message;
@@ -1324,6 +1435,6 @@
   });
   drawDate();
   if (route()) { /* 説明を先に見せる */ }
-  else if (auth) { show("app"); setTab("tabTasks"); if (data) render(); refresh(); }
+  else if (auth) { show("app"); setTab("tabHome"); if (data) render(); refresh(); }
   else show("login");
 })();

@@ -243,3 +243,15 @@ button.danger{color:#c62828}
 .term-sel{width:auto;max-width:100%;font-weight:600;padding:8px 36px 8px 12px}
 .slot.empty-past{display:block;min-height:100%;background:transparent}
 h1 .logo{display:block;height:.82em;width:auto;margin:.12em 0 .06em;color:var(--fg)}
+/* ホーム */
+.home-now .lab{font-size:var(--fs-sm);font-weight:600;color:var(--muted)}
+.home-when{font-size:var(--fs-cap);color:var(--muted);margin-top:2px}
+.home-cls{display:block;width:100%;text-align:left;background:none;color:var(--fg);padding:4px 0 10px;border-radius:0;font-size:var(--fs-h3);font-weight:800;line-height:1.35}
+.home-cls.static{padding-bottom:6px}
+.home-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.home-acts .on{color:var(--calm)}
+.ghost-link{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;background:var(--soft);color:var(--accent);font-weight:600;text-decoration:none}
+.home-now .small{margin:10px 0 0;text-align:left}
+.home-more{display:block;margin:10px 0 0 auto}
+.item.past{opacity:.55}
+.tabs button{min-width:0}
