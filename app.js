@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.39"
+  const APP_VERSION = "0.9.40"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -765,7 +765,7 @@
     const nxt = cur ? null : rows.find(([p]) => toMin((periods[p - 1] || [])[0]) > mins);
     const pick = cur || nxt;
     const top = el("div", "card home-now");
-    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.39、仮想テスターの案C）
+    // 相棒はいつもカードの右上の角に。表情で今の状況を伝える（v0.9.40、仮想テスターの案C）
     if (store.get("buddyHome", true)) {
       const ev = live(), first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
       const h = now.getHours();
@@ -784,7 +784,7 @@
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.39）
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.40）
       const soonStart = cur || toMin(pt[0]) - mins <= 10;
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1174,7 +1174,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.39）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.40）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1604,7 +1604,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.39 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.40 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -2046,7 +2046,46 @@
     ab.href = "#about";
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
-    box.append(cal, per, acc, ver);
+    // 提出の確認（ためし）：Moodle から「本当に出したか」を読めるかを、この人のMoodleで確かめる。
+    // 読むだけ。結果はこの画面に出すだけで、保存もサーバーへの送信もしない
+    const sub = el("div", "card");
+    sub.append(el("h2", "", "提出の確認（ためし）"),
+      el("p", "muted", "Moodleから「課題を本当に提出したか」を読めるか試します。読むだけで、どこにも保存・送信しません。"));
+    const sbtn = el("button", "ghost", "Moodleで確かめる"); sbtn.type = "button";
+    const sout = el("div", "sub-out");
+    sbtn.addEventListener("click", async () => {
+      sbtn.disabled = true; sout.textContent = "確かめています…";
+      const lines = [];
+      try {
+        const info = await ws("core_webservice_get_site_info");
+        const fns = new Set((info.functions || []).map((f) => f.name));
+        const has = (n) => (fns.size ? (fns.has(n) ? "○" : "×") : "？");
+        lines.push(`使える機能：課題 ${has("mod_assign_get_submission_status")}・小テスト ${has("mod_quiz_get_user_attempts")}・完了 ${has("core_completion_get_activities_completion_status")}`);
+        const now = Math.floor(Date.now() / 1000);
+        const up = await ws("core_calendar_get_calendar_upcoming_view", { courseid: 1, categoryid: 0 });
+        const evs = (up.events || []).filter((e) => (e.modulename === "assign" || e.modulename === "quiz") && e.instance).slice(0, 12);
+        if (!evs.length) lines.push("これからの課題・小テストがカレンダーにありませんでした。");
+        for (const e of evs) {
+          const name = (e.activityname || e.name) + (e.course ? `（${e.course.fullname}）` : "");
+          let st;
+          try {
+            if (e.modulename === "assign") {
+              const r = await ws("mod_assign_get_submission_status", { assignid: e.instance });
+              const la = r.lastattempt || {}, s2 = (la.submission || la.teamsubmission || {}).status;
+              st = s2 === "submitted" ? "提出済み" : s2 === "draft" ? "下書き（未提出）" : s2 === "new" ? "未提出" : s2 ? s2 : "読めたが状態なし";
+            } else {
+              const r = await ws("mod_quiz_get_user_attempts", { quizid: e.instance, status: "finished" });
+              st = (r.attempts || []).length ? `受験済み（${r.attempts.length}回）` : "未受験";
+            }
+          } catch (err) { st = "読めない（" + (err.code || err.message) + "）"; }
+          lines.push(`${e.modulename === "assign" ? "課題" : "小テスト"}：${name} → ${st}`);
+        }
+      } catch (err) { lines.push("確かめられませんでした：" + err.message); }
+      sout.textContent = ""; lines.forEach((t) => sout.append(el("p", "small", t)));
+      sbtn.disabled = false;
+    });
+    sub.append(sbtn, sout);
+    box.append(cal, per, acc, sub, ver);
     foldCards(box);
   }
 
