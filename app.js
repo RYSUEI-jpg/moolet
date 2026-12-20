@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.32"
+  const APP_VERSION = "0.9.33"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -221,6 +221,7 @@
     $("btnProf").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
     drawInApp(view === "terms" || view === "login");
+    drawA2HS(view);
   }
 
   /* LINEなどアプリの中のブラウザで開いたとき：ホーム画面のアプリにデータが引き継がれないので、ブラウザで開き直すよう案内する */
@@ -230,6 +231,20 @@
     const hit = list.find(([re]) => re.test(ua));
     return hit ? hit[1] : null;
   })();
+  // iPhone の Safari で開いているとき（ホーム画面のアプリでも、LINE などの中でもない）：ホーム画面に追加する手順を出す
+  // 同意・ログインの前に出すのが一番（あとで追加すると、Safariで入れた内容は引き継がれない）。ログイン後はホームの上に、「あとで」で3日休む
+  const IOS_SAFARI = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+  function drawA2HS(view) {
+    const box = $("a2hs");
+    const pre = view === "terms" || view === "login";
+    const rest = Date.now() < store.get("a2Skip", 0);
+    const on = IOS_SAFARI && !INAPP && !rest && (pre || (view === "app" && !$("tabHome").hidden));
+    box.hidden = !on;
+    if (!on) return;
+    $("a2Note").textContent = pre ? "ここで同意・ログインせず、ホーム画面のMooletで始めるのがおすすめです" : "Safariで入れた内容は引き継がれないので、そこでもう一度ログインしてください";
+    if (view === "app") $("viewApp").before(box); else $("viewTerms").before(box);
+  }
+  $("a2Skip").addEventListener("click", () => { store.set("a2Skip", Date.now() + 3 * 864e5); $("a2hs").hidden = true; });
   let inappSkip = false;
   function drawInApp(on) {
     const box = $("inapp");
@@ -273,6 +288,7 @@
     if (id === "tabNt") renderNotify();
     if (id === "tabHelp") renderHelp();
     if (id === "tabProf") renderProfile();
+    if (IOS_SAFARI) drawA2HS("app");
   }
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
@@ -322,7 +338,7 @@
     };
     // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
     const STEPS = [
-      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。下の「今日の時間割」の右の丸で、自分用に出席を記録できます（Moodleの出席にはなりません）。" },
+      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。授業の時間になると、ここに「Moodleで出席する」ボタンが出ます。" },
       { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
       { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
@@ -567,13 +583,22 @@
       const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
-      // 出席の記録は下の「今日の時間割」の右のボタンだけ（同じボタンを2か所に置かない）
-      const row = el("div", "home-acts");
-      if (att[c.id] && att[c.id].url) {
-        const a = el("a", "ghost-link", "Moodleで出席する"); a.href = att[c.id].url; a.target = "_blank"; a.rel = "noopener";
-        row.append(a);
+      // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
+      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.33）
+      const soonStart = cur || toMin(pt[0]) - mins <= 10;
+      const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
+      if (soonStart) {
+        const url = att[c.id] && att[c.id].url;
+        const a = el("a", url ? "att-go" : "att-go sub", url ? "Moodleで出席する ›" : "Moodleで授業を開く ›");
+        a.href = url || c.url; a.target = "_blank"; a.rel = "noopener";
+        if (url) a.addEventListener("click", () => {
+          if (done) return;
+          x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt);
+          setTimeout(() => { renderHome(); renderTT(); }, 300);
+        });
+        top.append(a);
       }
-      top.append(row, el("p", "muted small", `出席 ${attN(c.id)}回`));
+      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました・" : "") + `出席 ${attN(c.id)}回`));
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
         el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
@@ -599,18 +624,7 @@
           const b = el("button", "home-day-row"); b.type = "button";
           b.append(el("span", "hd-t", pt[0] || p + "限"), el("span", "hd-p", p + "限"), el("span", "hd-n", nick[c.id] || K.shortName(c.name)));
           b.addEventListener("click", () => openSheet(c, nd.getDay() - 1, p));
-          // 出席ボタン：Moodle に出席の画面があればそこへ。なければ当日に押せる（記録は今日の分だけ）
-          let ab;
-          if (att[c.id] && att[c.id].url) {
-            ab = el("a", "att-link", "Moodleで出席 ›"); ab.href = att[c.id].url; ab.target = "_blank"; ab.rel = "noopener";
-            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：Moodleで出席する`);
-          } else {
-            ab = el("button", "att-btn later"); ab.type = "button";
-            ab.append(el("span", "ring", ""), el("span", "cap", "記録"));
-            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：出席の記録は授業の日に付けられます`);
-            ab.addEventListener("click", () => { const cp = ab.querySelector(".cap"); cp.textContent = "当日"; setTimeout(() => { cp.textContent = "記録"; }, 1800); });
-          }
-          wrap.append(b, ab);
+          wrap.append(b);
           ul.append(wrap);
         });
         top.append(ul);
@@ -666,22 +680,10 @@
         const t = el("span", "t", nick[c.id] || K.shortName(c.name));
         if (p === pNow) t.append(el("span", "pill-now", "いま"));
         b.append(t);
-        // 右の大きいボタンで、その場で出席を記録（もう一度押すと取り消し）
-        const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
-        const ab = el("button", "att-btn" + (done ? " on" : p === pNow ? " now" : ""));
-        ab.append(el("span", "ring", done ? "✓" : ""), el("span", "cap", done ? "記録済" : "記録"));
-        ab.type = "button"; ab.setAttribute("aria-pressed", String(done));
-        ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：${done ? "出席を記録ずみ（押すと取り消し）" : "出席したと記録する（Moodleの出席にはなりません）"}`);
-        ab.addEventListener("click", () => {
-          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey());
-          cnt[c.id] = x; store.set("cnt", cnt); store.set("attTip", 1); renderHome(); renderTT();
-        });
-        row.append(time, b, ab);
+        row.append(time, b);
         list.append(row);
       });
       box.append(s2, list);
-      // 右の丸は自分用の記録。Moodleの出席とは別だと、一度押すまで書いておく
-      if (!store.get("attTip", 0)) box.append(el("p", "att-tip", "右の丸は、自分用の出席の記録です。Moodleの出席にはならないので、Moodleでの出席も忘れずに。"));
     }
   }
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
@@ -971,7 +973,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.32）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.33）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1377,7 +1379,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.32 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.33 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1681,8 +1683,8 @@
       "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
     ["ホーム", [
       "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
-      "出席は、下の「今日の時間割」の右の丸「記録」で、自分用に記録します（Moodleの出席にはなりません）。Moodle に出席の画面がある授業は、上に「Moodleで出席する」も出ます。",
-      "その下に今日・明日の締切と、今日の時間割が並びます。今日の時間割の右の丸「記録」を押すと、その授業の出席をすぐ記録できます（もう一度押すと取り消し）。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
+      "授業が始まる10分前から終わるまで、いちばん上のカードに「Moodleで出席する」ボタンが出ます。押すとMoodleの出席の画面が開き、その日の出席回数も1つ増えます。Moodleに出席の画面がない授業では「Moodleで授業を開く」になります。",
+      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",

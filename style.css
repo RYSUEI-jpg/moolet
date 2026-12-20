@@ -455,3 +455,18 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 @media (prefers-reduced-motion:reduce){#splash{display:none}}
 /* v0.9.32 出席の丸の説明 */
 .att-tip{margin:8px 4px 0;font-size:var(--fs-cap);color:var(--muted);line-height:1.6}
+/* v0.9.33 iPhone のホーム画面に追加する手順 */
+#a2hs{padding-bottom:0}
+.a2hs{border-left:3px solid var(--accent)}
+.a2hs h2{margin-top:0}
+.a2-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.a2-steps li{display:flex;gap:10px;align-items:flex-start;line-height:1.55}
+.a2-steps small{display:block;color:var(--muted);font-size:var(--fs-sm)}
+.a2-n{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:var(--fs-sm);font-weight:700;margin-top:1px}
+.a2-ic{width:1.15em;height:1.15em;vertical-align:-.2em;margin:0 2px;color:var(--accent)}
+.a2hs button.link{background:none;color:var(--muted);padding:8px 0;min-height:44px;text-decoration:underline;font-weight:400}
+/* v0.9.33 出席は次の授業のカードのボタン1つ */
+.att-go{display:flex;align-items:center;justify-content:center;min-height:48px;margin:4px 0 2px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:700;text-decoration:none}
+.att-go.sub{background:none;color:var(--accent);border:1px solid var(--line)}
+.att-go:active{opacity:.8}
+.home-att{margin:8px 0 0}
