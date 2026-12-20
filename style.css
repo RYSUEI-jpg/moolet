@@ -368,3 +368,10 @@ button.ghost{min-height:44px}
 .gq-grid td.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*45% + 15%),var(--card))!important;color:#1d6b3c!important}
 .gq-grid td.gq-none{background:var(--soft)!important;color:var(--muted)!important}
 .gq-grid td.gq-none .gq-n{font-weight:400}
+/* 次の授業日の行にも出席ボタン（v0.9.26） */
+.home-day-line{display:flex;align-items:center;gap:6px}
+.home-day-line .home-day-row{flex:1;min-width:0}
+.home-day-line + .home-day-line{border-top:1px solid var(--line)}
+.home-day-line .home-day-row + .home-day-row{border-top:none}
+a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background:var(--accent);color:#fff}
+.att-btn.later{background:var(--soft);color:var(--muted);font-size:var(--fs-cap);white-space:nowrap}

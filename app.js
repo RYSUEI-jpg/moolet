@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.25"
+  const APP_VERSION = "0.9.26"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -552,10 +552,22 @@
         const ul = el("div", "home-day");
         nrows.forEach(([p, c]) => {
           const pt = periods[p - 1] || [];
+          const wrap = el("div", "home-day-line");
           const b = el("button", "home-day-row"); b.type = "button";
           b.append(el("span", "hd-t", pt[0] || p + "限"), el("span", "hd-p", p + "限"), el("span", "hd-n", nick[c.id] || K.shortName(c.name)));
           b.addEventListener("click", () => openSheet(c, nd.getDay() - 1, p));
-          ul.append(b);
+          // 出席ボタン：Moodle に出席の画面があればそこへ。なければ当日に押せる（記録は今日の分だけ）
+          let ab;
+          if (att[c.id] && att[c.id].url) {
+            ab = el("a", "att-btn", "出席"); ab.href = att[c.id].url; ab.target = "_blank"; ab.rel = "noopener";
+            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：Moodleで出席する`);
+          } else {
+            ab = el("button", "att-btn later", "出席"); ab.type = "button";
+            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：出席は授業の日に押せます`);
+            ab.addEventListener("click", () => { ab.textContent = "当日に押せます"; setTimeout(() => { ab.textContent = "出席"; }, 1800); });
+          }
+          wrap.append(b, ab);
+          ul.append(wrap);
         });
         top.append(ul);
       }
@@ -912,7 +924,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.25）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.26）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1310,7 +1322,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.25 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.26 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
