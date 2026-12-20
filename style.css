@@ -627,3 +627,4 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 #splash.sp-v2 .sp-name{animation-delay:1.7s}
 #splash.sp-v2{animation-delay:1.05s}
 #splash{background:#f7f2e8}#splash>svg{display:none}
+.buddy-link{display:block;margin:8px auto 0;padding:12px}
