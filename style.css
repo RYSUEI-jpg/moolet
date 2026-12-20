@@ -227,3 +227,14 @@ button.danger{color:#c62828}
 .help-item[open] summary::after{transform:rotate(90deg)}
 .help-item p{margin:0 0 10px;line-height:1.7}
 .help-item p:last-child{margin-bottom:14px}
+/* はじめてのツアー */
+.tour{position:fixed;inset:0;z-index:1000}
+.tour-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(10,14,22,.62);transition:all .25s ease;pointer-events:none}
+.tour.tap .tour-hole{outline:3px solid var(--accent);animation:tourPulse 1.4s ease-in-out infinite}
+@keyframes tourPulse{50%{outline-offset:4px}}
+@media (prefers-reduced-motion:reduce){.tour-hole{transition:none}.tour.tap .tour-hole{animation:none}}
+.tour-tip{position:fixed;left:16px;right:16px;max-width:420px;margin:0 auto;background:var(--card);color:var(--fg);border-radius:16px;padding:16px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.tour-tip b{display:block;font-size:var(--fs-body);margin-bottom:4px}
+.tour-tip p{margin:0 0 12px;line-height:1.6;color:var(--muted)}
+.tour-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tour-row button:not(.plain){min-width:96px}

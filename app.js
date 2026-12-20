@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.7"
+  const APP_VERSION = "0.9.8"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -206,6 +206,77 @@
     renderSettings();
     srvSync();
     drawBell();
+    if (!store.get("tour", 0) && !tourOn) setTimeout(startTour, 500);
+  }
+
+  // はじめてのツアー：周りを暗くして、光っているところを押しながら覚える
+  let tourOn = false;
+  function startTour() {
+    if (tourOn || !data || $("btnSet").hidden) return;   // ログイン後の画面でだけ
+    tourOn = true;
+    setTab("tabTasks");
+    // 「a, b」と書いたら、a があれば a、なければ b（見えていて大きさのあるものだけ）
+    const vis = (q) => {
+      for (const one of q.split(",")) {
+        const n = [...document.querySelectorAll(one.trim())].find((x) => x.offsetParent !== null && x.offsetHeight > 0);
+        if (n) return n;
+      }
+      return null;
+    };
+    // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
+    const STEPS = [
+      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "ようこそ！", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
+      { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
+      { q: "#tabTT .grid-card", t: "時間割", b: "空いているマスを押すと、授業を入れられます。授業のマスを押すと、課題や出席の記録が出ます。" },
+      { q: "#btnNt", t: "締切の通知", b: "ベルを押すと、締切が近づいたときにスマホへ知らせる設定ができます。押してみてください。", tap: true },
+      { q: "#tabNt .card", t: "通知はここから", b: "使いたくなったら、ここから始められます。使わなくても大丈夫です。" },
+      { q: '#tabs button[data-tab="tabFr"]', t: "フレンド", b: "「フレンド」を押してください。", tap: true },
+      { q: "#tabFr .card", t: "友だちと時間割を見せ合う", b: "フレンドコードを教え合うと、同じ授業や空きコマが重なる時間が分かります。" },
+      { q: "#btnSet", t: "最後に設定", b: "歯車を押してください。", tap: true },
+      { q: "#tabSet .card", t: "おつかれさまでした", b: "この説明は「使い方を見る」から、いつでも読み返せます。", last: true },
+    ];
+    const ov = el("div", "tour"), hole = el("div", "tour-hole"), tip = el("div", "tour-tip");
+    const ti = el("b", ""), bo = el("p", ""), row = el("div", "tour-row");
+    const skip = el("button", "plain", "とばす"), nx = el("button", "", "次へ");
+    skip.type = nx.type = "button";
+    row.append(skip, nx); tip.append(ti, bo, row);
+    ov.append(hole, tip); document.body.append(ov);
+    let i = -1, target = null;
+    const end = () => { tourOn = false; store.set("tour", 1); ov.remove(); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+    function place() {
+      if (!target) return;
+      const r = target.getBoundingClientRect(), pad = 6;
+      Object.assign(hole.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+      const below = r.top + r.height / 2 < innerHeight / 2;
+      tip.style.top = below ? Math.min(r.bottom + 14, innerHeight - tip.offsetHeight - 10) + "px" : "";
+      tip.style.bottom = below ? "" : Math.min(innerHeight - r.top + 14, innerHeight - tip.offsetHeight - 10) + "px";
+    }
+    function go() {
+      i++;
+      while (i < STEPS.length && !vis(STEPS[i].q)) i++;   // 出ていない部品（通知の準備中など）はとばす
+      if (i >= STEPS.length) return end();
+      const st = STEPS[i];
+      target = vis(st.q);
+      target.scrollIntoView({ block: "center" });
+      ti.textContent = st.t; bo.textContent = st.b;
+      nx.hidden = !!st.tap; nx.textContent = st.last ? "はじめる" : "次へ";
+      ov.classList.toggle("tap", !!st.tap);
+      requestAnimationFrame(place);
+    }
+    // 暗いところは押せない。光っているところを押したときだけ、その部品を押して次へ
+    ov.addEventListener("click", (e) => {
+      if (tip.contains(e.target)) return;
+      const st = STEPS[i]; if (!st || !st.tap) return;
+      // 光っている枠（動いている途中でも）か、部品そのものを押したら進む
+      const inR = (r, p) => e.clientX >= r.left - p && e.clientX <= r.right + p && e.clientY >= r.top - p && e.clientY <= r.bottom + p;
+      if (inR(target.getBoundingClientRect(), 6) || inR(hole.getBoundingClientRect(), 0)) {
+        target.click(); setTimeout(go, 250);
+      }
+    });
+    nx.addEventListener("click", () => (STEPS[i] && STEPS[i].last ? end() : go()));
+    skip.addEventListener("click", end);
+    window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
+    go();
   }
 
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
@@ -1010,6 +1081,10 @@
     bk.addEventListener("click", () => setTab("tabSet"));
     head.append(bk, el("h2", "", "使い方"));
     box.append(head);
+    const again = el("button", "ghost", "画面を使って、もう一度教えてもらう"); again.type = "button";
+    again.style.cssText = "margin:0 0 12px";
+    again.addEventListener("click", () => startTour());
+    box.append(again);
     const c = el("div", "card help-list");
     HELP.forEach(([title, lines], i) => {
       const d = el("details", "help-item");
