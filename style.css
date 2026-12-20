@@ -398,3 +398,12 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .sec .count.keep{display:inline}
 /* 「やめる」系の赤い文字：暗い画面でも読める赤に */
 .danger,button.danger{color:var(--ur)}
+/* 出席ボタンを、課題の「済」と同じ丸に（v0.9.28）。塗りつぶしの青い四角はやめる */
+.att-btn,.att-btn.now,.att-btn.on,.att-btn.later,.att-btn.quiet{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;min-height:44px;padding:2px 4px;margin-left:4px;background:none;border-radius:10px;color:var(--muted);font-size:var(--fs-xs);font-weight:600}
+.att-btn .ring{width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:15px;font-weight:800;line-height:1;color:var(--on-accent)}
+.att-btn.now .ring{border-color:var(--accent)}
+.att-btn.now .cap{color:var(--accent)}
+.att-btn.on .ring{background:var(--accent);border-color:var(--accent)}
+.att-btn.on .cap{color:var(--accent)}
+.att-btn.later{opacity:.55}
+.att-link{flex:none;font-size:var(--fs-cap);font-weight:600;color:var(--accent);text-decoration:none;padding:12px 4px;white-space:nowrap}
