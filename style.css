@@ -337,3 +337,5 @@ button.ghost{min-height:44px}
 /* ホームの今日の時間割：右の出席ボタン（v0.9.21） */
 .att-btn{flex:none;min-width:76px;min-height:44px;padding:0 14px;border-radius:12px;font-size:var(--fs-body);font-weight:700;margin-left:6px}
 .att-btn.on{background:var(--soft);color:var(--accent)}
+.grp-wait{background:var(--soft);border-radius:12px;padding:10px 12px;margin:4px 0 10px;font-size:var(--fs-cap);line-height:1.6}
+.fr-grid td.fr-me .cname{color:var(--muted)}

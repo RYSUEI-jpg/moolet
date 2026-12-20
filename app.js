@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.21"
+  const APP_VERSION = "0.9.22"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -1298,7 +1298,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.21 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.22 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1351,8 +1351,12 @@
     const people = groupPeople(g), n = people.length;
     const inv = g.members.filter((m) => m.state === "inv").map((m) => m.name || "（名前なし）");
     sh.append(el("h2", "sheet-title", g.name), el("p", "muted", people.map((x) => x.name).join("・") + (inv.length ? `（招待中：${inv.join("・")}）` : "")));
+    // まだ誰も参加していないときは、自分の時間割だけで出していることをはっきり言う
+    if (n === 1) sh.append(el("p", "grp-wait", inv.length
+      ? `${inv.join("・")}さんが「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけで表示しています。`
+      : "参加している友だちがいません。「友だちを招待する」から招待してください。"));
     const leg = el("div", "fr-leg");
-    leg.append(el("span", "fr-free", "みんな空き"), el("span", "fr-same", "みんな同じ授業"), el("span", "fr-them", "空いている人の数"));
+    leg.append(el("span", "fr-free", "みんな空き"), el("span", "fr-same", "みんな同じ授業"), el("span", "fr-them", "空いている人の数"), el("span", "fr-me", "みんな授業"));
     sh.append(leg);
     const t = el("table", "grid fr-grid"), hr = el("tr");
     hr.append(el("th", "per", ""));
@@ -1368,7 +1372,7 @@
         if (!busy.length) { td = el("td", "fr-free"); td.append(el("span", "cname", "みんな空き")); }
         else if (n > 1 && busy.length === n && names.every((x) => x === names[0])) { td = el("td", "fr-same"); td.append(el("span", "cname", names[0])); }
         else if (freeN) { td = el("td", "fr-them"); td.append(el("span", "cname", `空き ${freeN}/${n}`)); }
-        else td = el("td", "fr-me");
+        else { td = el("td", "fr-me"); td.append(el("span", "cname", n === 1 ? names[0] : "みんな授業")); }
         td.tabIndex = 0;
         td.addEventListener("click", () => {
           const fr = people.filter((x) => !x.cells[k]).map((x) => x.name);
