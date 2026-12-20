@@ -625,3 +625,5 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 .sp-v2 .sp-stage svg{width:44vmin;max-width:200px;overflow:visible}
 #splash .sp-logo svg{width:auto;max-width:none;height:34px}
 #splash.sp-v2 .sp-name{animation-delay:1.7s}
+#splash.sp-v2{animation-delay:1.05s}
+#splash{background:#f7f2e8}#splash>svg{display:none}
