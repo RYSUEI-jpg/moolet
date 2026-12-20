@@ -242,3 +242,4 @@ button.danger{color:#c62828}
 .term-bar{margin:0 0 10px}
 .term-sel{width:auto;max-width:100%;font-weight:600;padding:8px 36px 8px 12px}
 .slot.empty-past{display:block;min-height:100%;background:transparent}
+h1 .logo{display:block;height:.82em;width:auto;margin:.12em 0 .06em;color:var(--fg)}
