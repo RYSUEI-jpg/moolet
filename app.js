@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.51"
+  const APP_VERSION = "0.9.52"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -68,7 +68,7 @@
     sv.setAttribute("class", [nw.getAttribute("class"), ...keep, "petted"].join(" "));
   }
   function heartAt(x, y) {
-    const h = el("span", "pet-heart", "♥");
+    const h = el("span", "pet-heart", "♥︎");
     h.style.left = x + "px"; h.style.top = y + "px";
     h.style.setProperty("--dx", Math.round(Math.random() * 40 - 20) + "px");
     document.body.append(h); setTimeout(() => h.remove(), 900);
@@ -106,24 +106,35 @@
   const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
   const petText = () => `なでた回数 ${store.get("pets", 0)}回`;
   {
-    let cur = null, lx = 0, run = 0, hold = 0;
+    // なでるのは指を離したとき（v0.9.52）。長押し・スクロールしようとして触っただけでは数えない
+    let cur = null, lx = 0, ly = 0, run = 0, moved = 0, hold = 0, rubbed = false, held = false;
     document.addEventListener("pointerdown", (e) => {
       const sv = e.target.closest && e.target.closest("svg.mascot");
       if (!sv || sv.classList.contains("no-pet")) return;
-      cur = sv; lx = e.clientX; run = 0;
-      // ホームの相棒は長押しでプロフィール（相棒の画面）へ
+      cur = sv; lx = e.clientX; ly = e.clientY; run = 0; moved = 0; rubbed = false; held = false;
+      // 上の相棒は長押しで相棒の画面へ
       clearTimeout(hold);
-      if (sv.classList.contains("home-buddy")) hold = setTimeout(() => { cur = null; setTab("tabBuddy"); }, 600);
-      pet(sv, e.clientX, e.clientY);
+      if (sv.closest("#topBuddy")) hold = setTimeout(() => { held = true; cur = null; setTab("tabBuddy"); }, 600);
     });
     document.addEventListener("pointermove", (e) => {
       if (!cur) return;
-      run += Math.abs(e.clientX - lx); lx = e.clientX;
-      if (run > 8) clearTimeout(hold);
-      if (run > 45) { run = 0; pet(cur, e.clientX, e.clientY); }   // こするたびにハート
+      const dx = Math.abs(e.clientX - lx);
+      run += dx; moved += dx + Math.abs(e.clientY - ly); lx = e.clientX; ly = e.clientY;
+      if (moved > 10) clearTimeout(hold);
+      if (run > 45) { run = 0; rubbed = true; pet(cur, e.clientX, e.clientY); }   // こするたびにハート
     });
-    const up = () => { cur = null; clearTimeout(hold); };
-    document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+    document.addEventListener("pointerup", (e) => {
+      const sv = cur; cur = null; clearTimeout(hold);
+      if (sv && !held && !rubbed && moved < 10) pet(sv, e.clientX, e.clientY);
+    });
+    document.addEventListener("pointercancel", () => { cur = null; clearTimeout(hold); });
+    // キーボード・読み上げ：上の相棒のボタンを押すとなでる
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest("#topBuddy");
+      if (!b || e.detail !== 0) return;
+      const sv = b.querySelector("svg.mascot"), r = b.getBoundingClientRect();
+      if (sv) pet(sv, r.left + r.width / 2, r.top + r.height / 2);
+    });
     // キャラがリンクの中にいても、なでたときはリンクを開かない
     document.addEventListener("click", (e) => { const m = e.target.closest && e.target.closest("svg.mascot"); if (m && !m.classList.contains("no-pet")) { e.preventDefault(); e.stopPropagation(); } }, true);
   }   // 手元で表情を見比べる用
@@ -153,7 +164,9 @@
   const EASE = "cubic-bezier(.32,.72,0,1)", DIM = 0.45;
   const dimOf = (p) => `rgba(10,14,24,${(DIM * Math.max(0, 1 - p)).toFixed(3)})`;
   let closingBy = null;                                   // 滑り終えてから本当に押す「閉じる」
+  const RM = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   function slideAway(back, then, ms = 280) {
+    if (RM()) ms = 0;
     const sh = back.querySelector(".sheet");
     if (!sh || back.dataset.closing) return then();
     back.dataset.closing = "1";
@@ -181,10 +194,30 @@
     const all = document.querySelectorAll(".sheet-back"); if (all.length) closeSheet(all[all.length - 1]);
   });
   // 新しく出た画面に取っ手を付ける
-  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
-    const sh = n.nodeType === 1 && n.classList.contains("sheet-back") && n.querySelector(".sheet");
-    if (sh && !sh.querySelector(".grip")) sh.prepend(el("div", "grip"));
-  }))).observe(document.body, { childList: true });
+  // 開いている間は後ろを押せない・読まれないようにし（inert）、閉じたら開いたボタンへフォーカスを戻す（v0.9.52）
+  const BEHIND = ["header.top", "#viewApp", "#tabs"];
+  let opener = null, lastOut = null;
+  document.addEventListener("focusin", (e) => { if (!e.target.closest(".sheet-back")) lastOut = e.target; });
+  document.addEventListener("pointerdown", (e) => { const b = e.target.closest && e.target.closest("button, a, [tabindex]"); if (b && !b.closest(".sheet-back")) lastOut = b; }, true);
+  new MutationObserver((ms) => {
+    ms.forEach((m) => m.addedNodes.forEach((n) => {
+      const sh = n.nodeType === 1 && n.classList.contains("sheet-back") && n.querySelector(".sheet");
+      if (!sh) return;
+      if (!sh.querySelector(".grip")) sh.prepend(el("div", "grip"));
+      if (!sh.getAttribute("aria-label") && !sh.getAttribute("aria-labelledby")) {
+        const h = sh.querySelector("h2, h3, b");
+        if (h) { h.id = h.id || "sh" + Math.random().toString(36).slice(2, 8); sh.setAttribute("aria-labelledby", h.id); }
+      }
+      if (!opener) opener = lastOut;
+    }));
+    const open = document.querySelector(".sheet-back");
+    BEHIND.forEach((q) => { const x = document.querySelector(q); if (x) x.inert = !!open; });
+    if (!open && opener) {   // 描き直しで消えていたら、同じ文字のボタンを探す
+      const o = opener; opener = null;
+      const t = o.isConnected ? o : [...document.querySelectorAll(o.tagName)].find((x) => x.textContent === o.textContent && x.offsetParent);
+      if (t) t.focus({ preventScroll: true });
+    }
+  }).observe(document.body, { childList: true });
   {
     let sh = null, back = null, y0 = 0, dy = 0, fromTop = false, h = 1, pts = [];
     document.addEventListener("touchstart", (e) => {
@@ -392,7 +425,7 @@
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
-    $("btnReload").hidden = true;   // 更新は下に引っぱる（v0.9.51）。ボタンは使わない
+    drawTopBuddy();   // 更新ボタンは、相棒を消した人とパソコンでだけ出す（v0.9.52）
     drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
@@ -517,6 +550,7 @@
     // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
     const STEPS = [
       { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。授業の時間になると、ここに「Moodleで出席する」ボタンが出ます。" },
+      { q: "#topBuddy, #btnReload", t: "相棒と更新", b: "上の真ん中にいるのがあなたの相棒。タップでなでる、長押しで相棒の画面（名前・性格）。画面のいちばん上で下に引っぱって離すと、Moodleから読み直します。" },
       { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
       { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
@@ -575,7 +609,7 @@
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
   // キャラの返事：画面の下に小さな吹き出し。押したことに返事をする（「もどす」を付けられる）
   let cheerT = 0;
-  function cheer(text, mood = "happy", undo) {
+  function cheer(text, mood = "happy", undo, undoLabel = "もどす") {
     document.querySelectorAll(".cheer").forEach((n) => n.remove());
     const c = el("div", "cheer"); c.setAttribute("role", "status");
     // 上のバーに相棒がいれば、その相棒の口から吹き出しを出す（顔は上の相棒が変える）。いなければ下に顔つきで
@@ -586,17 +620,19 @@
       c.style.top = Math.round(r.bottom + 8) + "px";
       setMood(face, mood); face.classList.remove("petted");
       clearTimeout(face._t);
-      face._t = setTimeout(() => { face.setAttribute("class", "mascot"); drawTopBuddy(); }, undo ? 3200 : 1800);
+      face._t = setTimeout(() => { face.setAttribute("class", "mascot"); drawTopBuddy(); }, undo ? 6000 : 1800);
       c.append(el("span", "cheer-t", text));
     } else c.append(mascot(mood, 40), el("span", "cheer-t", text));
     if (undo) {
-      const u = el("button", "cheer-undo", "もどす"); u.type = "button";
+      const u = el("button", "cheer-undo", undoLabel); u.type = "button";
       u.addEventListener("click", () => { undo(); c.remove(); });
       c.append(u);
     }
     document.body.append(c);
     clearTimeout(cheerT);
-    cheerT = setTimeout(() => { c.classList.add("out"); setTimeout(() => c.remove(), 300); }, undo ? 3200 : 1800);
+    // 「もどす」付きは6秒。指やフォーカスが乗っている間は消さない
+    const bye = () => { if (c.matches(":hover, :focus-within")) { cheerT = setTimeout(bye, 1000); return; } c.classList.add("out"); setTimeout(() => c.remove(), 300); };
+    cheerT = setTimeout(bye, undo ? 6000 : 1800);
   }
   // 相棒の性格（v0.9.51）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   const PERSONA = {
@@ -744,9 +780,12 @@
     const nr = el("div", "buddy-name-row"), ni2 = el("input"); ni2.type = "text"; ni2.maxLength = 10;
     ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
     const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
+    const nleft = el("p", "muted small buddy-left");
+    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "「相棒」にもどす"; nleft.textContent = `あと${10 - [...ni2.value].length}文字・通知を使っているときは通知の題名にもなります`; };
+    ni2.addEventListener("input", upd); upd();
     ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
     nr.append(ni2, ns);
-    buddy.append(nr, pick);
+    buddy.append(nr, nleft, pick);
     // 性格：押すとその性格でひとこと
     const pr = el("div", "persona-pick");
     pr.append(el("span", "persona-lab", "性格"));
@@ -756,7 +795,8 @@
       b2.addEventListener("click", () => { store.set("persona", k); renderBuddy(); srvSync(); cheer(pickLine(PERSONA[k].done), "happy"); });
       pr.append(b2);
     });
-    buddy.append(pr);
+    const cp = PERSONA[store.get("persona", "tomo")] || PERSONA.tomo, ct = TALK[store.get("persona", "tomo")] || {};
+    buddy.append(pr, el("p", "persona-ex", `たとえば「${(ct.gen || [])[0] || cp.done[0]}」「${cp.all}」。通知もこの口調で届きます。`));
     const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
     hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); drawTopBuddy(); });
     hl.append(hc, el("span", "", "上のバーに相棒を出す"));
@@ -830,10 +870,10 @@
       sel("卒業見込み", grads, prof.grad || "", (v) => { prof.grad = v || undefined; save(); drawInfo(); }));
     yc.append(g2, info);
     drawInfo();
-    box.append(nc, yc, el("p", "muted small", "名前は、フレンドを使っているときだけサーバーに送ります。入学と卒業見込みは、このスマホの中だけに保存します。"));
     const toB = el("button", "plain buddy-link", "相棒の設定（名前・性格・種類） ›"); toB.type = "button";
     toB.addEventListener("click", () => setTab("tabBuddy"));
-    box.append(toB);
+    box.firstChild.after(toB);   // 見出しのすぐ下に（v0.9.52）
+    box.append(nc, yc, el("p", "muted small", "名前は、フレンドを使っているときだけサーバーに送ります。入学と卒業見込みは、このスマホの中だけに保存します。"));
   }
 
   /* ---------- ホーム：今の授業・今日明日の締切・今日の時間割 ---------- */
@@ -853,6 +893,7 @@
   function drawTopBuddy() {
     const tb = $("topBuddy");
     tb.hidden = !(curView === "app" && store.get("buddyHome", true));
+    $("btnReload").hidden = !(curView === "app" && (tb.hidden || !matchMedia("(pointer: coarse)").matches));
     if (tb.hidden || tb.classList.contains("pulling")) return;
     const now = new Date(), ev = data ? live() : [], first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
     const h = now.getHours(), { rows } = data ? todayClasses() : { rows: [] };
@@ -863,11 +904,12 @@
     const face = tb.querySelector(".tb-face"), old = face.querySelector("svg");
     if (!old || old.dataset.b !== myBuddy() || !old.classList.contains("m-" + mood) || old.classList.contains("petted")) {
       if (!(old && old.classList.contains("petted"))) {
-        const mc = mascot(mood, 40); mc.classList.add("home-buddy");
+        const mc = mascot(mood, 40); mc.classList.add("tb-mascot");
         face.replaceChildren(mc);
       }
     }
     tb.querySelector(".tb-name").textContent = buddyName();
+    tb.setAttribute("aria-label", `${buddyName()}をなでる（長押しで相棒の画面）`);
   }
   function renderHome() {
     const box = $("tabHome");
@@ -1062,7 +1104,7 @@
     const back = el("div", "sheet-back"), sh = el("div", "sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", c.name + "を置く");
     const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     let d = 0, p = 1;
@@ -1096,7 +1138,7 @@
     const sh = el("div", "sheet picker");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
     const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
     document.addEventListener("keydown", onKey);
     const top = el("div", "picker-top");
     const cl = el("button", "plain", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
@@ -1140,7 +1182,7 @@
     sh.setAttribute("aria-modal", "true");
     sh.setAttribute("aria-label", c.name);
     const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     document.addEventListener("keydown", onKey);
 
@@ -1936,9 +1978,19 @@
         const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
         i.addEventListener("change", async () => {
           srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); }
+          catch (e) {   // 保存できなかったら元にもどす（v0.9.52）
+            i.checked = !i.checked; srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
+            msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng";
+          }
         });
         l.append(i, " " + label); list.append(l);
+        if (k === "att") {   // 対象の授業が何件あるか
+          const DN = "日月火水木金土", tg = ttCourses().map((c) => [c, place(c)]).filter(([c, q]) => q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url);
+          list.append(el("p", "muted small nt-sub", tg.length
+            ? `対象：${tg.length}件（${tg.map(([, q]) => DN[(q.d + 1) % 7] + q.p).join("・")}）`
+            : "いまは対象の授業が0件なので届きません（授業を開いて出席の画面が見つかると対象になります）"));
+        }
       });
       const t = el("button", "ghost", "試しに1通送る"); t.type = "button";
       t.addEventListener("click", async () => {
@@ -1968,9 +2020,11 @@
       const vl = el("label", "agree"), vi = el("input"); vi.type = "checkbox"; vi.checked = p.voice !== false;
       vi.addEventListener("change", async () => {
         srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv();
-        try { await call("PUT", "/me", { prefs: srv.prefs }); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+        try { await call("PUT", "/me", { prefs: srv.prefs }); }
+        catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
       });
       vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`); list.append(vl);
+      list.append(el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
       c.append(list, btns, diag);
       checkPush(diag);
     }
@@ -2263,6 +2317,7 @@
         $("loginMsg").className = "msg ng";
       } else {
         setStatus(data ? "更新できず" : "更新できませんでした", true);
+        cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
@@ -2294,25 +2349,28 @@
   $("btnReload").addEventListener("click", refresh);
   // 下に引っぱって更新：いちばん上で下へ70px以上引いて離すと更新。引いている間は相棒の札が案内する
   {
-    let y0 = null, pulled = 0;
+    let y0 = null, pulled = 0, st0 = "";
     const tb = $("topBuddy"), nm = () => tb.querySelector(".tb-name");
     const busy = () => curView !== "app" || document.querySelector(".sheet-back:not([hidden])");
     document.addEventListener("touchstart", (e) => {
-      y0 = window.scrollY <= 0 && !busy() && e.touches.length === 1 && !e.target.closest(".sheet, input, textarea, select") ? e.touches[0].clientY : null;
+      y0 = window.scrollY <= 0 && !busy() && e.touches.length === 1 && !e.target.closest(".sheet, input, textarea, select, #topBuddy") ? e.touches[0].clientY : null;
       pulled = 0;
     }, { passive: true });
     document.addEventListener("touchmove", (e) => {
       if (y0 == null) return;
       pulled = e.touches[0].clientY - y0;
       if (pulled <= 0 || window.scrollY > 0) { if (tb.classList.contains("pulling")) { tb.classList.remove("pulling"); drawTopBuddy(); } return; }
+      const lab = pulled > 70 ? "はなすと更新" : "引っぱって更新";
       tb.classList.add("pulling");
       tb.style.setProperty("--pull", Math.min(pulled, 110) / 110);
-      nm().textContent = pulled > 70 ? "はなすと更新" : "引っぱって更新";
+      if (tb.hidden) { if (!st0) st0 = $("status").textContent; $("status").textContent = lab; }   // 相棒を消している人には上の文字で
+      else nm().textContent = lab;
     }, { passive: true });
     document.addEventListener("touchend", () => {
       if (y0 == null) return;
       const go = pulled > 70 && tb.classList.contains("pulling");
       y0 = null; tb.classList.remove("pulling"); tb.style.removeProperty("--pull");
+      if (st0) { $("status").textContent = st0; st0 = ""; }
       drawTopBuddy();
       if (go) refresh();
     });

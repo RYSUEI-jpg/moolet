@@ -355,7 +355,7 @@ button.ghost{min-height:44px}
 .gq-leg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .gq-leg .gq{font-size:var(--fs-cap);padding:4px 10px;border-radius:99px}
 .gq-all{background:#2f9e5b;color:#fff}
-.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*55% + 12%),var(--card));color:#1d6b3c}
+.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*55% + 12%),var(--card));color:var(--gq-fg,#1d6b3c)}
 .gq-none{background:var(--soft);color:var(--muted)}
 .gq-grid td.gq{height:58px;text-align:center;vertical-align:middle;border-radius:10px;cursor:pointer;padding:4px 2px}
 .gq-grid td.gq.sel{outline:2.5px solid var(--accent);outline-offset:-2px}
@@ -364,9 +364,8 @@ button.ghost{min-height:44px}
 .gq-dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.25}
 .gq-dots i.f{opacity:1}
 .gq-all .gq-dots i{background:#fff}
-@media (prefers-color-scheme:dark){.gq-some{color:#bfe8cf}}
 .gq-grid td.gq-all{background:#2f9e5b!important;color:#fff!important}
-.gq-grid td.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*45% + 15%),var(--card))!important;color:#1d6b3c!important}
+.gq-grid td.gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*45% + 15%),var(--card))!important;color:var(--gq-fg,#1d6b3c)!important}
 .gq-grid td.gq-none{background:var(--soft)!important;color:var(--muted)!important}
 .gq-grid td.gq-none .gq-n{font-weight:400}
 /* 次の授業日の行にも出席ボタン（v0.9.26） */
@@ -510,10 +509,7 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 @media (prefers-reduced-motion:reduce){.mascot *{animation:none!important}}
 .empty .mascot{margin:0 auto 10px}
 .empty b{font-size:var(--fs-h3)}
-.next .mascot{position:absolute;top:12px;right:14px}
 .home-now{position:relative}
-.home-now.has-buddy{padding-right:62px !important}
-.home-now .home-buddy{position:absolute;top:10px;right:12px;-webkit-touch-callout:none}
 .home-empty{display:flex;align-items:center;gap:10px}
 /* 起動画面・アイコンと同じ色 */
 #splash{background:#2b7a57}
@@ -628,3 +624,37 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 #splash.sp-v2{animation-delay:1.05s}
 #splash{background:#f7f2e8}#splash>svg{display:none}
 .buddy-link{display:block;margin:8px auto 0;padding:12px}
+/* v0.9.52 UIの見直し（エージェント3人の確認から） */
+html,body{overscroll-behavior-y:contain}                       /* ブラウザ自身の引っぱって読み直しと重ねない */
+@media (prefers-color-scheme:dark){:root{--gq-fg:#bfe8cf}}
+/* 緑の上の字は --on-accent（暗い表示では濃い色）に */
+.grid th.today span,.chip[aria-pressed=true],.big-btn,.cnt-badge.on,.fr-same,.pill-now{color:var(--on-accent)}
+.gq-all,.gq-grid td.gq-all{background:var(--accent)!important;color:var(--on-accent)!important}
+.gq-all .gq-dots i{background:var(--on-accent)}
+/* 見出しは本文と同じ大きさの太字 */
+.set-head h2,.card h2{font-size:var(--fs-body);font-weight:700}
+/* 押せる部品は44px以上 */
+.persona-pick .chip,.cheer-undo,.demo-bar button{min-height:44px}
+.persona-ex{margin:8px 0 0;font-size:var(--fs-cap);color:var(--muted);text-align:center}
+.buddy-left{margin:4px 0 0;text-align:center}
+.nt-sub{margin:-2px 0 6px 28px}
+/* 上の相棒：ボタンにした・影なし・バーの中に収める */
+.top-in{min-height:76px}
+.top-buddy{background:none;border:0;padding:0;margin:0;min-height:0;color:inherit;font:inherit;top:auto;bottom:2px;transform:translateX(-50%);
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;border-radius:999px}
+.top-buddy:focus-visible{outline:2.5px solid var(--accent);outline-offset:3px}
+.tb-face{box-shadow:none}
+.tb-name{font-size:var(--fs-xs);max-width:10em;background:var(--accent-soft);color:var(--accent);border:1px solid var(--line)}
+/* 吹き出しはカードと同じ色（暗い表示で明るい塊にしない） */
+.cheer{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+.cheer .mc-line,.cheer .mc-white{stroke:var(--fg)}
+.cheer.from-top::before{background:var(--card);border-left:1px solid var(--line);border-top:1px solid var(--line)}
+/* 下から出る画面：キーボードが出ても見切れない・横向きのノッチ */
+.sheet{max-height:85dvh;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+/* 狭い画面（〜360px）では相棒を小さく */
+@media (max-width:360px){
+  .top-in{min-height:64px}
+  .tb-face{width:46px;height:46px}.tb-face .mascot{width:38px;height:38px}
+  .top-in>div:first-child{max-width:calc(50% - 30px)}
+}
+@media (prefers-reduced-motion:reduce){.pet-heart{animation:none;opacity:0}}
