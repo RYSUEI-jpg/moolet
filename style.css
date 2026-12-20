@@ -658,3 +658,30 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
   .top-in>div:first-child{max-width:calc(50% - 30px)}
 }
 @media (prefers-reduced-motion:reduce){.pet-heart{animation:none;opacity:0}}
+/* v0.9.53 中身を先に見せる・期限切れ・済のラベル・時間割の候補 */
+.hero-row{display:flex;gap:12px;align-items:center}
+.hero-buddy{flex:none;width:64px;height:64px}
+.hero-h{font-size:var(--fs-h3);margin:0 0 4px;line-height:1.35}
+.hero-p{margin:0;color:var(--muted);font-size:var(--fs-cap)}
+.hero-list{margin:12px 0 0;padding-left:1.2em;display:grid;gap:4px;font-size:var(--fs-cap)}
+.hero-demo{margin:14px 0 0}
+.hero-demo[hidden]{display:none}
+.dest.ng{color:var(--ur);background:var(--ur-soft)}
+.pass-row{display:flex;gap:6px;align-items:stretch}
+.pass-row input{flex:1;min-width:0}
+.pass-eye{flex:none;min-height:44px;padding:0 12px;font-size:var(--fs-cap)}
+.od-bar{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;margin:12px 0 0;padding:12px 16px;
+  border-radius:var(--r);background:var(--ur-soft);color:var(--ur);border:1px solid color-mix(in srgb,var(--ur) 35%,transparent);min-height:44px}
+.od-bar span{font-size:var(--fs-cap);font-weight:600}
+.u-over{--u:var(--ur);--us:var(--ur-soft)}
+.u-over .when small{color:var(--ur);font-weight:800}
+.od-note{margin:6px 4px 0}
+.check-lab{font-size:var(--fs-xs);font-weight:700;color:var(--muted);line-height:1}
+.check svg{display:none}
+.check.pop svg{display:block}.check.pop .check-lab{display:none}
+.unplaced-row{display:flex;align-items:center;gap:8px;padding:0}
+.unplaced-row .row-btn{flex:1;min-width:0;background:none;color:inherit;text-align:left;padding:10px 14px;display:grid;font-weight:400;border-radius:0}
+.unplaced-row .t{font-weight:700}
+.unplaced-row .c{font-size:var(--fs-sm);color:var(--muted)}
+.guess-ok{flex:none;margin:0 10px 0 0;min-height:44px;padding:0 16px}
+.guess-all{display:block;width:100%;margin:0 0 10px;min-height:44px}

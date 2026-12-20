@@ -191,11 +191,18 @@
 
   const courseColor = (id) => PALETTE[Math.abs(Number(id) || 0) % PALETTE.length];
 
+  // 残りは1つの単位で：1時間未満は分、48時間未満は時間、それ以上は日（v0.9.53、表記ゆれをなくした）
   function leftText(sec) {
-    const h = Math.floor(sec / 3600), d = Math.floor(h / 24);
+    const h = Math.floor(sec / 3600);
     if (h < 1) return "あと" + Math.max(1, Math.floor(sec / 60)) + "分";
-    if (d < 1) return "あと" + h + "時間";
-    return "あと" + d + "日" + (d < 3 && h % 24 ? (h % 24) + "時間" : "");
+    if (h < 48) return "あと" + h + "時間";
+    return "あと" + Math.floor(h / 24) + "日";
+  }
+  function agoText(sec) {
+    const h = Math.floor(sec / 3600);
+    if (h < 1) return Math.max(1, Math.floor(sec / 60)) + "分前";
+    if (h < 48) return h + "時間前";
+    return Math.floor(h / 24) + "日前";
   }
   const urgency = (sec) => (sec < 48 * 3600 ? "urgent" : sec < 7 * 86400 ? "soon" : "calm");
   function fmtDue(sec) {
@@ -219,6 +226,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getCalendarUrl, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, urgency, fmtDue, periodNow, shortName,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName,
   };
 })(globalThis);

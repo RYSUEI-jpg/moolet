@@ -14,7 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-m-192.png">
 <link rel="apple-touch-icon" href="icon-m-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.52">
+<link rel="stylesheet" href="style.css?v=0.9.53">
 </head>
 <body>
 <!-- 起動のアニメーション：Mの谷間から目がのぞく -->
@@ -76,7 +76,20 @@
 
 <!-- はじめに（利用の前の確認） -->
 <main id="viewTerms" hidden>
-  <section class="card" style="margin-top:8px">
+  <!-- 先に中身を見せる（v0.9.53）：何ができるか → デモ → 確認 → ログイン の順 -->
+  <section class="card hero" style="margin-top:8px">
+    <div class="hero-row"><span id="heroBuddy" class="hero-buddy"></span>
+      <div><h2 class="hero-h">Moodleの締切と時間割を、ひと目で。</h2>
+      <p class="hero-p">開いた瞬間に「今日やること」が分かる、Moodleの非公式アプリです。</p></div></div>
+    <ul class="hero-list">
+      <li><b>近い締切</b>と残り時間を、ホームに3件</li>
+      <li><b>時間割</b>と、授業の時間に<b>出席のボタン</b></li>
+      <li>締切の<b>通知</b>、友だちと<b>空きコマ</b>を見せ合う</li>
+      <li>上にいる<b>相棒</b>が、ひとことで返事をします</li>
+    </ul>
+    <a class="sub-btn hero-demo" id="heroDemo" href="?demo">ログインせずにデモで見てみる ›</a>
+  </section>
+  <section class="card">
     <h2>はじめに確認してください</h2>
     <p class="muted">Mooletを使う前に、次の内容を読んでください。</p>
     <ol class="terms">
@@ -106,13 +119,13 @@
     <h2>いつものMoodleのIDでログイン</h2>
     <p class="login-lead"><b>新しくアカウントを作る必要はありません。</b>ふだん大学のMoodleに入るときのユーザー名とパスワードを、そのまま入れてください。</p>
     <p class="dest" id="dest"></p>
-    <form id="loginForm" class="stack">
+    <form id="loginForm" class="stack" novalidate>
       <details class="site-more">
         <summary>ほかの大学のMoodleを使う</summary>
         <label>MoodleのURL<input type="url" id="site" required value="https://moodle.miyasankei-u.ac.jp" autocomplete="url"></label>
       </details>
       <label>Moodleのユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
-      <label>Moodleのパスワード<input type="password" id="pass" required autocomplete="current-password"></label>
+      <label>Moodleのパスワード<span class="pass-row"><input type="password" id="pass" required autocomplete="current-password"><button type="button" id="passEye" class="plain pass-eye" aria-pressed="false" aria-label="パスワードを表示する">表示</button></span></label>
       <button type="submit" id="btnLogin">ログイン</button>
     </form>
     <p class="msg" id="loginMsg" role="status"></p>
@@ -148,7 +161,7 @@
     <p><a href="https://github.com/RYSUEI-jpg/moolet/issues/new/choose" target="_blank" rel="noopener">GitHubで報告する</a>（GitHubのアカウントが要ります）。アカウントがない人は、作者に直接伝えてください。</p>
     <p class="muted">報告にパスワードやIDは書かないでください。</p>
   </section>
-  <p class="muted small">版：v0.9.52（2026-12-20）</p>
+  <p class="muted small">版：v0.9.53（2026-12-20）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -172,7 +185,7 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.52"></script>
-<script src="app.js?v=0.9.52"></script>
+<script src="lib.js?v=0.9.53"></script>
+<script src="app.js?v=0.9.53"></script>
 </body>
 </html>

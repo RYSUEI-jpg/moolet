@@ -5,11 +5,12 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.52"
+  const APP_VERSION = "0.9.53"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
   const DEMO = new URLSearchParams(location.search).has("demo");
+  const OVERDUE_S = 7 * 86400;
   const PFX = DEMO ? "kymdemo:" : "kym:";
   if (DEMO && !sessionStorage.getItem("moolet-demo")) {
     Object.keys(localStorage).filter((k) => k.startsWith("kymdemo:")).forEach((k) => localStorage.removeItem(k));
@@ -317,12 +318,18 @@
   async function loadData() {
     const now = Math.floor(Date.now() / 1000);
     const [ev, all, up] = await Promise.allSettled([
-      ws("core_calendar_get_action_events_by_timesort", { timesortfrom: now, limitnum: 50 }),
+      ws("core_calendar_get_action_events_by_timesort", { timesortfrom: now - OVERDUE_S, limitnum: 50 }),   // 7日前から（期限切れも出す、v0.9.53）
       ws("core_course_get_enrolled_courses_by_timeline_classification", { classification: "all", limit: 0, offset: 0, sort: "fullname" }),
       ws("core_calendar_get_calendar_upcoming_view", { courseid: 1, categoryid: 0 }),
     ]);
     if (ev.status !== "fulfilled") throw ev.reason;
-    const rawEv = (ev.value.events || []).filter((e) => e.timesort > now);
+    const rawEv = (ev.value.events || []).filter((e) => e.timesort > now - OVERDUE_S);
+    // 時間割の候補用：授業ごとに、締切・開始の時刻を覚えておく（スマホの中だけ。v0.9.53）
+    const seen = store.get("seen", {});
+    const note = (cid, t) => { if (!cid || !t) return; const a = seen[cid] || (seen[cid] = []); if (!a.includes(t)) a.push(t); if (a.length > 80) a.splice(0, a.length - 80); };
+    rawEv.forEach((e) => note(e.course && e.course.id, e.timesort));
+    if (up.status === "fulfilled") (up.value.events || []).forEach((e) => note(e.course && e.course.id, e.timestart));
+    store.set("seen", seen);
     const allCourses = all.status === "fulfilled" ? all.value.courses || [] : [];
 
     const events = rawEv.map((e) => ({
@@ -503,6 +510,8 @@
   }
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
+  // 期限切れ（7日以内・済にしていないもの）。Moodle のタイムラインは提出済みを出さないので、残っているのは未提出のはず
+  const overdue = () => (data ? data.events.filter((e) => !done[e.id] && e.due <= Date.now() / 1000 && e.due > Date.now() / 1000 - OVERDUE_S) : []);
 
   const DOW = ["日", "月", "火", "水", "木", "金", "土"];
   const pad = (n) => String(n).padStart(2, "0");
@@ -662,7 +671,7 @@
   function checkBtn(e) {
     const b = el("button", "check");
     b.type = "button";
-    b.innerHTML = CHECK;
+    b.innerHTML = CHECK + '<span class="check-lab">済</span>';   // 丸だけでは伝わらないので字を添える（v0.9.53）
     b.title = "済にする（一覧から外す）";
     b.setAttribute("aria-label", e.title + " を済にする");
     b.addEventListener("click", (ev) => {
@@ -703,6 +712,22 @@
     const box = $("tabTasks");
     box.textContent = "";
     const doneN = data.events.filter((e) => done[e.id] && e.due > now).length;
+    const od = overdue();
+    if (od.length) {
+      const sec = el("div", "sec od-sec");
+      sec.append(el("h2", "", "期限切れ（未提出のまま）"), el("span", "count", od.length + "件"));
+      const ul = el("div", "list od-list");
+      od.forEach((e) => {
+        const row = el("div", "item u-over"), a = el("a"), d = new Date(e.due * 1000);
+        a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+        a.append(el("span", "t", e.title), courseLine(e, "c"));
+        const when = el("span", "when");
+        when.append(el("b", "", `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`), el("small", "", K.agoText(now - e.due)));
+        row.append(a, when, checkBtn(e));
+        ul.append(row);
+      });
+      box.append(sec, ul, el("p", "muted small od-note", "遅れて出せるかは授業しだいです。Moodleで確かめてください。出し終えたら「済」で外せます。"));
+    }
 
     if (!ev.length) {
       const em = el("div", "empty");
@@ -986,6 +1011,13 @@
     const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
     const nSoon = ev.filter((e) => e.due < end.getTime() / 1000).length;
     const soon = ev.slice(0, Math.min(Math.max(nSoon, 3), 5));
+    const od = overdue();
+    if (od.length) {
+      const w = el("button", "od-bar"); w.type = "button";
+      w.append(el("b", "", `期限切れ ${od.length}件`), el("span", "", "未提出のまま締切を過ぎています ›"));
+      w.addEventListener("click", () => setTab("tabTasks"));
+      box.append(w);
+    }
     const sec = el("div", "sec");
     sec.append(el("h2", "", "近い締切"), el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
@@ -1039,6 +1071,23 @@
   setInterval(() => { if (data && !$("tabHome").hidden && !document.hidden) renderHome(); }, 60 * 1000);
 
   function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
+  // 時間割の候補（v0.9.53）：その授業の締切・開始の時刻が、授業の時間（始まる15分前〜終わって60分後）に
+  // 2回以上同じ曜日・時限で重なっていたら、そこを候補にする（リアクションペーパーや小テストは授業中が締切のことが多い）
+  function guessSlot(c) {
+    const ts = (store.get("seen", {})[c.id] || []), cnt = {};
+    let hit = 0;
+    ts.forEach((t) => {
+      const d = new Date(t * 1000), wd = d.getDay() - 1, m = d.getHours() * 60 + d.getMinutes();
+      if (wd < 0 || wd > 4) return;
+      const p = periods.findIndex(([a, b]) => m >= toMin(a) - 15 && m <= toMin(b) + 60);
+      if (p < 0) return;
+      hit++; const k = wd + ":" + (p + 1); cnt[k] = (cnt[k] || 0) + 1;
+    });
+    const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    if (!best || best[1] < 2 || best[1] < hit * 0.6) return null;
+    const [d, p] = best[0].split(":").map(Number);
+    return { d, p, n: best[1] };
+  }
   // 学期：「2026-1（前期）」「2026-2（後期）」。年度は4月はじまり。
   // Moodle の「始まる日」は学期とずれていることがあるので、授業が「終わる日」で決める。
   // 4〜9月に終わる授業は前期、10〜3月に終わる授業は後期（1〜3月ならその前の年度の後期）
@@ -1100,14 +1149,14 @@
     return r >= 0.6 ? Math.round(r * 50) : 0;
   }
   // 時限が分からない授業を、曜日と時限を選んで置く
-  function openPlace(c) {
+  function openPlace(c, init) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", c.name + "を置く");
     const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
     const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
     document.addEventListener("keydown", onKey);
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    let d = 0, p = 1;
+    let d = init ? init.d : 0, p = init ? init.p - 1 : 1;
     const seg = (labels, get, set) => {
       const g = el("div", "seg");
       labels.forEach((lab, i) => {
@@ -1374,16 +1423,38 @@
     box.append(wrap);
     if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
     if (!past && unplaced.length) {
-      const sec = el("div", "sec");
-      sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", unplaced.length + "つ"));
+      const sec = el("div", "sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
+      sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${total - unplaced.length}/${total}つ置いた`));
       const list = el("div", "list");
+      const isFree = (g) => !ttCourses().some((x) => { const q = place(x); return q && q.d === g.d && q.p === g.p; });
+      const guesses = unplaced.map((c) => [c, guessSlot(c)]).filter(([, g]) => g && isFree(g));
       unplaced.forEach((c) => {
-        const b = el("button", "item row-btn unplaced"); b.type = "button";
-        b.append(el("span", "t", c.name), el("span", "c", "押して曜日と時限を選ぶ"));
-        b.addEventListener("click", () => openPlace(c));
-        list.append(b);
+        const g = guesses.find(([x]) => x === c), row = el("div", "item unplaced-row");
+        const b = el("button", "row-btn unplaced"); b.type = "button";
+        b.append(el("span", "t", c.name), el("span", "c", g ? `候補：${K.DAYS[g[1].d]}曜${g[1].p}限（締切の時刻から推測）` : "押して曜日と時限を選ぶ"));
+        b.addEventListener("click", () => openPlace(c, g && g[1]));
+        row.append(b);
+        if (g) {
+          const ok = el("button", "ghost guess-ok", "置く"); ok.type = "button";
+          ok.setAttribute("aria-label", `${c.name}を${K.DAYS[g[1].d]}曜${g[1].p}限に置く`);
+          ok.addEventListener("click", () => { tt[c.id] = { d: g[1].d, p: g[1].p }; saveTT(); renderTT(); cheer(`${K.DAYS[g[1].d]}曜${g[1].p}限に置いたよ`, "happy", () => { delete tt[c.id]; saveTT(); renderTT(); }); });
+          row.append(ok);
+        }
+        list.append(row);
       });
-      box.append(sec, list);
+      box.append(sec);
+      if (guesses.length > 1) {
+        const all = el("button", "ghost guess-all", `候補の${guesses.length}つをまとめて置く`); all.type = "button";
+        all.addEventListener("click", () => {
+          const prev = {}; const used = new Set();
+          guesses.forEach(([c, g]) => { const k = g.d + ":" + g.p; if (used.has(k)) return; used.add(k); prev[c.id] = tt[c.id]; tt[c.id] = { d: g.d, p: g.p }; });
+          saveTT(); renderTT();
+          cheer(`${Object.keys(prev).length}つ置いたよ。ちがったら授業を押して直してね`, "happy", () => { Object.keys(prev).forEach((k) => { if (prev[k] === undefined) delete tt[k]; else tt[k] = prev[k]; }); saveTT(); renderTT(); });
+        });
+        box.append(all);
+      }
+      box.append(list);
+      if (!guesses.length && unplaced.length) box.append(el("p", "muted small", "授業名に曜日・時限がない授業は、締切の時刻がたまると候補が出ます。"));
     }
     if (past) {
       const rest = ttCourses(viewTerm).filter((c) => !used.has(c.id));
@@ -2329,8 +2400,11 @@
   /* ---------- 起動 ---------- */
   $("loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const msg = $("loginMsg"), bad = siteProblem($("site").value);
+    if (bad) { msg.textContent = bad; msg.className = "msg ng"; $("site").closest("details").open = true; $("site").focus(); return; }
+    if (!$("user").value.trim()) { msg.textContent = "Moodleのユーザー名を入れてください。"; msg.className = "msg ng"; $("user").focus(); return; }
+    if (!$("pass").value) { msg.textContent = "Moodleのパスワードを入れてください。"; msg.className = "msg ng"; $("pass").focus(); return; }
     const site = K.originOf($("site").value.trim());
-    const msg = $("loginMsg");
     if (!site) { msg.textContent = "https:// から始まるURLを入れてください。"; msg.className = "msg ng"; return; }
     $("btnLogin").disabled = true;
     msg.textContent = "ログイン中…"; msg.className = "msg";
@@ -2408,17 +2482,24 @@
     const list = [
       ["データサイエンス演習", "月1限"], ["統計学Ⅱ", "月3限"], ["経営戦略論", "火2限"], ["英語コミュニケーションB", "水1限"],
       ["マーケティング論", "水4限"], ["情報処理応用", "木2限"], ["会計学基礎", "金3限"], ["ゼミナールⅡ", "金5限"],
+      ["キャリアデザイン", ""],   // 授業名に曜日・時限がない授業（締切の時刻から候補が出る）
     ];
     const courses = list.map(([n, h], i) => ({ id: 9001 + i, name: n, url: site + "/course/" + (i + 1), cat: "demo", start: 0, end: 0, hint: h }));
     const tasks = [
       ["第10回 課題レポート", 0, 5 * H], ["小テスト 第9回", 1, 20 * H], ["リアクションペーパー", 2, 1 * D + 6 * H],
       ["期末レポート 構想メモ", 3, 2 * D + 3 * H], ["演習問題 5", 5, 3 * D + 10 * H], ["グループ発表資料", 4, 5 * D], ["中間テスト", 6, 8 * D],
+      ["第9回 振り返りシート", 2, -(1 * D + 4 * H)],   // 期限切れ
     ];
     const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, url: site + "/mod/assign/" + (i + 1),
       course: { id: courses[ci].id, name: courses[ci].name } }));
     const att = {};
     [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
-    return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att };
+    // キャリアデザイン：過去2回の木曜4限の終わりごろに締切があった、ことにする
+    const thu = [], d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    for (let k = 1; thu.length < 2 && k < 30; k++) { const d = new Date(d0); d.setDate(d0.getDate() - k); if (d.getDay() === 4) thu.push(d); }
+    const p4 = toMin((periods[3] || ["14:40", "16:10"])[1]);
+    const seen = { [courses[8].id]: thu.map((d) => Math.floor(d.getTime() / 1000) + p4 * 60 + 20 * 60) };
+    return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att, seen };
   }
   function setupDemo() {
     // 上に「デモ中」の帯。最初からやり直せる
@@ -2433,7 +2514,7 @@
     go.addEventListener("click", () => {
       const d = demoData();
       auth = d.auth; data = d.data; att = d.att;
-      store.set("auth", auth); store.set("data", data); store.set("att", att);
+      store.set("auth", auth); store.set("data", data); store.set("att", att); store.set("seen", d.seen);
       show("app"); setTab("tabHome"); render(); setStatus("デモ中");
     });
     $("loginForm").after(go);
@@ -2446,16 +2527,37 @@
     lf.addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); $("loginMsg").textContent = "デモでは本物のログインはしません。下の「デモのデータで入る」を押してください。"; $("loginMsg").className = "msg ng"; }, true);
   }
 
+  // 同意画面の上：相棒の顔とデモへの入口（デモ中は入口を消す）
+  { const hb = $("heroBuddy"); if (hb) hb.append(mascot("happy", 64)); if (DEMO) $("heroDemo").hidden = true; }
   // はじめの確認
   $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });
   $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER); history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : "")); show("login"); });
   // ログイン画面に送り先を出す
+  // 既定の大学のURLなら「大学のMoodle」、変えたら「入力されたURL」。おかしなURLは理由を出す（v0.9.53）
+  function siteProblem(v) {
+    v = v.trim();
+    if (!v) return "MoodleのURLを入れてください。";
+    let u; try { u = new URL(v); } catch (e) { return "URLの形になっていません。https:// から始まるMoodleのアドレスを入れてください（例：https://moodle.example.ac.jp）。"; }
+    if (u.protocol !== "https:") return "https:// から始まるURLだけ使えます（パスワードを暗号化せずに送らないため）。";
+    if (!u.hostname.includes(".")) return "アドレスが短すぎます。大学のMoodleのアドレスを確かめてください。";
+    return "";
+  }
   function drawDest() {
-    let host = "";
-    try { host = new URL($("site").value).host; } catch (e) {}
-    $("dest").textContent = host ? "パスワードの送り先：" + host + "（大学のMoodle）だけ" : "";
+    const v = $("site").value, bad = siteProblem(v), d = $("dest");
+    d.classList.toggle("ng", !!bad);
+    if (bad) { d.textContent = bad; return; }
+    const host = new URL(v.trim()).host, def = new URL($("site").defaultValue).host;
+    d.textContent = "パスワードの送り先：" + host + (host === def ? "（大学のMoodle）だけ" : "（入力されたURL）だけ。大学のMoodleのアドレスか確かめてください");
   }
   $("site").addEventListener("input", drawDest);
+  // パスワードの表示切替
+  $("passEye").addEventListener("click", () => {
+    const on = $("pass").type === "password";
+    $("pass").type = on ? "text" : "password";
+    $("passEye").textContent = on ? "隠す" : "表示";
+    $("passEye").setAttribute("aria-pressed", String(on));
+    $("passEye").setAttribute("aria-label", on ? "パスワードを隠す" : "パスワードを表示する");
+  });
 
   // このアプリについて（#about）
   function route() {
