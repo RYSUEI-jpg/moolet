@@ -453,3 +453,5 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 @keyframes sp-blink{0%,74%,82%,100%{transform:none}78%{transform:scaleY(.1)}}
 @keyframes sp-out{to{opacity:0;visibility:hidden}}
 @media (prefers-reduced-motion:reduce){#splash{display:none}}
+/* v0.9.32 出席の丸の説明 */
+.att-tip{margin:8px 4px 0;font-size:var(--fs-cap);color:var(--muted);line-height:1.6}

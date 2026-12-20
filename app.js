@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.31"
+  const APP_VERSION = "0.9.32"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -199,6 +199,9 @@
     if (!sp) return;
     const bye = () => sp.remove();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return bye();
+    const day = new Date().toDateString();                 // 1日1回だけ。2回目からはすぐ開く
+    if (localStorage.getItem("kym:splash") === day) return bye();
+    try { localStorage.setItem("kym:splash", day); } catch (e) {}
     sp.addEventListener("click", bye);
     sp.addEventListener("animationend", (e) => { if (e.target === sp) bye(); });
     setTimeout(bye, 2500);
@@ -319,7 +322,7 @@
     };
     // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
     const STEPS = [
-      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。下の「今日の時間割」の右の「出席」で、その場で出席を記録できます。" },
+      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。下の「今日の時間割」の右の丸で、自分用に出席を記録できます（Moodleの出席にはなりません）。" },
       { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
       { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
@@ -603,9 +606,9 @@
             ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：Moodleで出席する`);
           } else {
             ab = el("button", "att-btn later"); ab.type = "button";
-            ab.append(el("span", "ring", ""), el("span", "cap", "出席"));
-            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：出席は授業の日に押せます`);
-            ab.addEventListener("click", () => { const cp = ab.querySelector(".cap"); cp.textContent = "当日"; setTimeout(() => { cp.textContent = "出席"; }, 1800); });
+            ab.append(el("span", "ring", ""), el("span", "cap", "記録"));
+            ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：出席の記録は授業の日に付けられます`);
+            ab.addEventListener("click", () => { const cp = ab.querySelector(".cap"); cp.textContent = "当日"; setTimeout(() => { cp.textContent = "記録"; }, 1800); });
           }
           wrap.append(b, ab);
           ul.append(wrap);
@@ -666,17 +669,19 @@
         // 右の大きいボタンで、その場で出席を記録（もう一度押すと取り消し）
         const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
         const ab = el("button", "att-btn" + (done ? " on" : p === pNow ? " now" : ""));
-        ab.append(el("span", "ring", done ? "✓" : ""), el("span", "cap", done ? "出席済" : "出席"));
+        ab.append(el("span", "ring", done ? "✓" : ""), el("span", "cap", done ? "記録済" : "記録"));
         ab.type = "button"; ab.setAttribute("aria-pressed", String(done));
-        ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：${done ? "出席を記録ずみ（押すと取り消し）" : "今日 出席した"}`);
+        ab.setAttribute("aria-label", `${nick[c.id] || K.shortName(c.name)}：${done ? "出席を記録ずみ（押すと取り消し）" : "出席したと記録する（Moodleの出席にはなりません）"}`);
         ab.addEventListener("click", () => {
           x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey());
-          cnt[c.id] = x; store.set("cnt", cnt); renderHome(); renderTT();
+          cnt[c.id] = x; store.set("cnt", cnt); store.set("attTip", 1); renderHome(); renderTT();
         });
         row.append(time, b, ab);
         list.append(row);
       });
       box.append(s2, list);
+      // 右の丸は自分用の記録。Moodleの出席とは別だと、一度押すまで書いておく
+      if (!store.get("attTip", 0)) box.append(el("p", "att-tip", "右の丸は、自分用の出席の記録です。Moodleの出席にはならないので、Moodleでの出席も忘れずに。"));
     }
   }
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
@@ -966,7 +971,7 @@
     const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
     const maxP = MAXP;
 
-    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.31）
+    // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.32）
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
@@ -1181,7 +1186,15 @@
       if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
       try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); renderFriends(); } catch (e) { alert(e.message); }
     });
-    row.append(cp, rn);
+    const parts = [cp];
+    if (navigator.share) {
+      const sh = el("button", "", "LINEなどで送る"); sh.type = "button";
+      sh.addEventListener("click", () => {
+        navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nフレンドの画面で入れてね\nhttps://moolet.pages.dev/?openExternalBrowser=1` }).catch(() => {});
+      });
+      parts.unshift(sh);
+    }
+    row.append(...parts, rn);
     me.append(code, el("p", "muted", "教えた人から申請が届きます。承認した人にだけ時間割が見えます。"), row);
 
     // 友だちを足す
@@ -1364,7 +1377,7 @@
   /* ---------- グループ ---------- */
   // サーバーのグループ（招待した友だちにも同じものが見える）。ここにあるのは前回もらった写し
   let groups = store.get("sgroups", []);       // [{ id, name, state:'in'|'inv', byName, members:[{id,name,state,tt,updated}] }]
-  store.del("groups");                         // v0.9.31 のスマホだけのグループは使わない
+  store.del("groups");                         // v0.9.32 のスマホだけのグループは使わない
   const setGroups = (g) => { groups = g; store.set("sgroups", g); };
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
@@ -1668,8 +1681,8 @@
       "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
     ["ホーム", [
       "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
-      "出席は、下の「今日の時間割」の右の「出席」で記録します。Moodle に出席の画面がある授業は、上に「Moodleで出席する」も出ます。",
-      "その下に今日・明日の締切と、今日の時間割が並びます。今日の時間割の右の「出席」を押すと、その授業の出席をすぐ記録できます（もう一度押すと取り消し）。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
+      "出席は、下の「今日の時間割」の右の丸「記録」で、自分用に記録します（Moodleの出席にはなりません）。Moodle に出席の画面がある授業は、上に「Moodleで出席する」も出ます。",
+      "その下に今日・明日の締切と、今日の時間割が並びます。今日の時間割の右の丸「記録」を押すと、その授業の出席をすぐ記録できます（もう一度押すと取り消し）。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",
