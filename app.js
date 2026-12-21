@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.67"
+  const APP_VERSION = "0.9.70"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1204,13 +1204,15 @@
   // 時間割のマスに出す名前。末尾の「B」「Ⅱ」などは小さく分けて、本体を読みやすくする
   function cellLabel(c) {
     const name = nick[c.id] || K.shortName(c.name);
-    const m = /^(.+?)\s*([A-ZＡ-ＺⅠ-Ⅹ]|I{1,3}|IV|[0-9０-９])$/.exec(name);
-    // 長い名前は字を小さくして4行まで（略称を付ければ大きく出る）
-    const box = el("span", "cname" + (name.length > 10 ? " long" : ""));
-    if (m && !nick[c.id]) { box.append(m[1]); box.append(el("span", "suf", m[2])); }
-    else box.append(name);
+    // v0.9.68 言葉のかたまりで行を分け、いちばん長い行がマスの幅にちょうど入る大きさにする
+    const L = K.cellLines(name);
+    const box = el("span", "cname");
+    box.style.setProperty("--n", L.n);
+    box.setAttribute("aria-label", name);
+    L.lines.forEach((t, i) => box.append(el("span", "ln", t + (L.cut && i === L.lines.length - 1 ? "…" : ""))));
     return box;
   }
+
 
 
   // 空いたマスを押したとき：検索窓と、自分の授業の一覧（打つほど近い順に絞る）
@@ -1480,6 +1482,7 @@
           const inner = el("button", "cls");
           inner.type = "button";
           inner.addEventListener("click", () => openSheet(c, d, p));
+          inner.style.setProperty("--cc", K.courseColor(c.id));   // v0.9.69 授業ごとの色でマスを薄く塗る（よその時間割アプリの定番）
           inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (attN(c.id)) foot.append(el("span", "cnt-badge" + (((cnt[c.id] || {}).dates || []).includes(todayKey()) ? " on" : ""), "✓" + attN(c.id)));

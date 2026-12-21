@@ -143,7 +143,8 @@ button.cls{cursor:pointer}
 .note{font-size:var(--fs-cap);color:var(--muted);background:var(--card);border-radius:12px;padding:12px 14px;margin:12px 0 0}
 @keyframes up{from{transform:translateY(40px);opacity:.5}}
 @keyframes fade{from{opacity:0}}
-.cls .cname{font-size:var(--fs-sm);line-height:1.28;text-wrap:balance;word-break:auto-phrase;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.cls .cname{display:flex;flex-direction:column;font-size:min(var(--fs-sm),calc(100cqi / var(--n,4)));line-height:1.22;letter-spacing:-.02em;overflow:hidden}
+.cls .cname .ln{display:block;white-space:nowrap}
 .cls .suf{font-size:var(--fs-xs);font-weight:600;color:var(--muted);margin-left:2px}
 .nick{margin-top:18px}
 .nick input{padding:10px 12px}
@@ -189,7 +190,6 @@ button.danger{color:#c62828}
 .next .meta{white-space:nowrap;overflow:hidden}
 .next .meta span:last-child{overflow:hidden;text-overflow:ellipsis}
 .next .due{font-size:var(--fs-cap);color:var(--muted);margin-top:2px;padding-right:44px;font-variant-numeric:tabular-nums}
-.cls .cname.long{font-size:var(--fs-xs);-webkit-line-clamp:4;hyphens:auto}
 .sheet .rm{margin-top:28px;font-size:var(--fs-cap)}
 .picker-top .plain{margin:0;padding:8px 4px}
 .note-ng{display:grid;gap:10px;justify-items:start}
@@ -705,3 +705,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .tour-row button.quiet{background:none;color:var(--muted);border:1px solid var(--line);font-weight:600}
 .tour-tip:focus{outline:none}
 /* v0.9.62 Moodleの出席の記録 */
+
+/* v0.9.69 授業ごとの色：薄く塗って、左に濃い線 */
+.grid .cls{background:color-mix(in srgb,var(--cc,var(--card)) 14%,var(--card));border-color:color-mix(in srgb,var(--cc,var(--line)) 30%,var(--line));box-shadow:inset 3px 0 0 var(--cc,transparent)}
+.grid td.now .cls{box-shadow:inset 3px 0 0 var(--cc,transparent),0 0 0 2px var(--accent)}

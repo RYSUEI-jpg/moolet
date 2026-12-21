@@ -224,8 +224,71 @@
   }
   const shortName = (name) => name.replace(/[（(][^）)]*[）)]/g, "").replace(/／.*$/, "").trim() || name;
 
+  // 時間割のマス用：授業名を「意味のかたまり」で行に分ける（v0.9.68）
+  // コンピュータ概論B → ["コンピュータ", "概論B"]。カタカナ・漢字・英数字のかたまりで切り、長すぎるかたまりだけ途中で切る
+  const NO_START = /^[ァィゥェォャュョッヮヵヶーぁぃぅぇぉゃゅょっ、。・）」』]/;
+  const cw = (ch) => (/[\x20-\x7e]/.test(ch) ? 0.6 : 1);
+  const wOf = (t) => [...t].reduce((a, ch) => a + cw(ch), 0);
+  // 区切りはブラウザの日本語の単語分け（Intl.Segmenter）。無ければ字の種類で分ける
+  const SEG = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("ja", { granularity: "word" }) : null;
+  const SUFFIX = /^[学論法史語術科系会]$/;
+  function chunksOf(name) {
+    const src = name.replace(/[\s\u3000]+/g, " ").trim();
+    const raw = SEG ? [...SEG.segment(src)].map((x) => x.segment).filter((t) => t.trim())
+      : (src.match(/[ァ-ヺー]+|[\u4e00-\u9fff々〆]+|[ぁ-ゖ]+|[A-Za-z0-9.+#\-]+|[^ ]/g) || [src]);
+    const out = [];
+    for (let i = 0; i < raw.length; i++) {
+      const t = raw[i], prev = out[out.length - 1], next = raw[i + 1] || "";
+      const single = /^[\u4e00-\u9fff]$/.test(t);
+      // 前にくっつける：ひらがな（「と」「の」）・記号・短い英数字や番号（B・2・Ⅱ）・「学」「論」など後ろに付く漢字1字
+      const glueBack = /^[ぁ-ゖ]+$/.test(t) || /^[・:：\-]$/.test(t) || /^([A-Za-zＡ-Ｚ]|[0-9０-９]+|[Ⅰ-Ⅻ]+|I{1,3}|IV|VI{0,3})$/.test(t) || (single && SUFFIX.test(t));
+      if (prev != null && glueBack) out[out.length - 1] = prev + t;
+      else if (single && /^[\u4e00-\u9fff]/.test(next)) raw[i + 1] = t + next;   // 「代|数学」→「代数学」
+      else out.push(t);
+    }
+    return out;
+  }
+  function splitLong(t, cap) {
+    // cap に入らないかたまりを、なるべく同じ長さに分ける。行頭に来てはいけない字（ュ・ー など）は避ける
+    const chs = [...t], total = wOf(t);
+    if (total <= cap) return [t];
+    // 漢字だけのかたまりは2字ずつ（端の1字は最後に付ける）：情報処理論 → 情報・処理論
+    if (/^[\u4e00-\u9fff々〆]+$/.test(t)) {
+      const a = []; for (let i = 0; i < chs.length; i += 2) a.push(chs.slice(i, i + 2).join(""));
+      if (a.length > 1 && a[a.length - 1].length === 1) a[a.length - 2] += a.pop();
+      return a;
+    }
+    const res = []; let pieces = Math.ceil(total / cap);
+    while (chs.length) {
+      const goal = Math.min(cap, Math.ceil(wOf(chs.join("")) / pieces));
+      let k = 0, w = 0; while (k < chs.length && w + cw(chs[k]) <= goal) w += cw(chs[k++]);
+      while (k > 1 && k < chs.length && NO_START.test(chs[k])) k--;
+      res.push(chs.splice(0, Math.max(1, k)).join("")); pieces = Math.max(1, pieces - 1);
+    }
+    return res;
+  }
+  function layoutName(name, cap) {
+    const lines = []; let splits = 0;
+    for (const t of chunksOf(name)) {
+      const parts = splitLong(t, cap); if (!/^[\u4e00-\u9fff々〆]+$/.test(t)) splits += parts.length - 1;
+      for (const ch of parts) {
+        const last = lines[lines.length - 1];
+        if (last != null && wOf(last + ch) <= cap) lines[lines.length - 1] = last + ch; else lines.push(ch);
+      }
+    }
+    return { lines, splits };
+  }
+  // 幅4字で3行に入ればそれ。言葉の途中で切れるなら、5字（4行まで）で切れずに済むか試す。最後は6字で4行（あふれは…）
+  function cellLines(name) {
+    const pack = (l, cap, max) => ({ lines: l.lines.slice(0, max), cut: l.lines.length > max, n: Math.max(cap === 4 ? 3.4 : 0, ...l.lines.map(wOf)) });
+    const a = layoutName(name, 4), b = layoutName(name, 5), c = layoutName(name, 6);
+    if (a.lines.length <= 3 && (!a.splits || !(b.lines.length <= 4 && b.splits < a.splits))) return pack(a, 4, 3);
+    if (b.lines.length <= 4) return pack(b, 5, 4);
+    return pack(c, 6, 4);
+  }
+
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getCalendarUrl, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName, cellLines, chunksOf,
   };
 })(globalThis);
