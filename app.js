@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.78"
+  const APP_VERSION = "0.9.79"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1232,7 +1232,7 @@
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
   setInterval(() => { if (data && !$("tabHome").hidden && !document.hidden) renderHome(); }, 60 * 1000);
 
-  function place(c) { const s = tt[c.id]; if (s === "none") return null; return s || K.detectSlot(c); }
+  function place(c) { const s = tt[c.id]; if (s === "none" || s === "shu") return null; return s || K.detectSlot(c); }
   // 時間割の候補（v0.9.53）：その授業の締切・開始の時刻が、授業の時間（始まる15分前〜終わって60分後）に
   // 2回以上同じ曜日・時限で重なっていたら、そこを候補にする（リアクションペーパーや小テストは授業中が締切のことが多い）
   function guessSlot(c) {
@@ -1240,7 +1240,7 @@
     let hit = 0;
     ts.forEach((t) => {
       const d = new Date(t * 1000), wd = d.getDay() - 1, m = d.getHours() * 60 + d.getMinutes();
-      if (wd < 0 || wd > 4) return;
+      if (wd < 0 || wd > 5) return;
       const p = periods.findIndex(([a, b]) => m >= toMin(a) - 15 && m <= toMin(b) + 60);
       if (p < 0) return;
       hit++; const k = wd + ":" + (p + 1); cnt[k] = (cnt[k] || 0) + 1;
@@ -1339,7 +1339,7 @@
       const before = JSON.stringify(tt);
       const undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
       if (taken) delete tt[taken.id];
-      tt[c.id] = { d, p: p + 1 }; saveTT(); close(); renderTT();
+      tt[c.id] = { d, p: p + 1 }; if (d === 5) store.set("sat", true); saveTT(); close(); renderTT();
       cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は入っていない授業へ` : ""), "happy", undo);
     });
     const hide = el("button", "plain", "この授業は時間割に出さない"); hide.type = "button";
@@ -1349,8 +1349,14 @@
       cheer("時間割から外したよ。空いているマスを押せば、いつでも戻せるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
     });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 5), () => d, (i) => { d = i; }),
-      el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, hide);
+    const shuB = el("button", "plain", "集中講義（曜日・時限が決まっていない）にする"); shuB.type = "button";
+    shuB.addEventListener("click", () => {
+      const before = JSON.stringify(tt);
+      tt[c.id] = "shu"; saveTT(); close(); renderTT();
+      cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
+    });
+    sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
+      el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
     back.append(sh); document.body.append(back); ok.focus();
   }
   function openPicker(d, p) {
@@ -1408,7 +1414,7 @@
 
     sh.append(el("div", "grip"));
     const pt = periods[p - 1] || [];
-    sh.append(el("div", "sheet-when", `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
+    sh.append(el("div", "sheet-when", d < 0 ? "集中講義・曜日なし" : `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
     sh.append(el("h2", "sheet-title", c.name));
     if (c.cat) sh.append(el("p", "muted", c.cat));
 
@@ -1511,7 +1517,11 @@
       if (!confirm(`「${c.name}」を時間割から外しますか？\n（あとで空いたマスの＋から置き直せます）`)) return;
       tt[c.id] = "none"; saveTT(); close(); renderTT();
     });
-    sh.append(nk, open, cl, rm);
+    if (d < 0) {   // 集中講義：曜日と時限が決まったら表に置ける
+      const mv = el("button", "plain", "曜日と時限を決めて表に置く"); mv.type = "button";
+      mv.addEventListener("click", () => { close(); openPlace(c); });
+      sh.append(nk, open, cl, mv, rm);
+    } else sh.append(nk, open, cl, rm);
     back.append(sh);
     document.body.append(back);
     cl.focus();
@@ -1539,8 +1549,9 @@
     }
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
-    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none");   // 「出さない」にした授業は除く
-    const days = Object.keys(cell).some((k) => k.startsWith("5-")) ? 6 : 5;
+    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none" && tt[c.id] !== "shu");   // 「出さない」「集中講義」は除く
+    const hasSat = Object.keys(cell).some((k) => k.startsWith("5-"));
+    const days = hasSat || (!past && store.get("sat", false)) ? 6 : 5;   // v0.9.79 土曜の列は、土曜に授業があるか「土曜を出す」のとき
     const maxP = MAXP;
 
     // 曜日ごとの切り替えはやめ、表（週）だけにした（v0.9.51）
@@ -1594,6 +1605,28 @@
     }
     wrap.append(t);
     box.append(wrap);
+    // v0.9.79 土曜の列を出す／しまう（土曜に授業があるときは出しっぱなし）
+    if (!past && !hasSat) {
+      const sat = el("button", "plain tt-sat", days === 6 ? "土曜の列をしまう" : "＋ 土曜の列を出す"); sat.type = "button";
+      sat.addEventListener("click", () => { store.set("sat", days !== 6); renderTT(); });
+      box.append(sat);
+    }
+    // v0.9.79 集中講義（曜日・時限の決まっていない授業）
+    const shu = past ? [] : ttCourses().filter((c) => tt[c.id] === "shu");
+    if (shu.length) {
+      const sec = el("div", "sec tt-shu-sec");
+      sec.append(el("h2", "", "集中講義・曜日なし"), el("span", "count", shu.length + "つ"));
+      const wrap2 = el("div", "shu-list");
+      shu.forEach((c) => {
+        const b = el("button", "shu-item"); b.type = "button";
+        b.style.setProperty("--cc", K.courseColor(c.id));
+        b.append(el("span", "t", nick[c.id] || K.shortName(c.name)));
+        if (tasks[c.id]) b.append(el("span", "c", `課題 ${tasks[c.id]}件`));
+        b.addEventListener("click", () => openSheet(c, -1, 0));
+        wrap2.append(b);
+      });
+      box.append(sec, wrap2);
+    }
     if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
     if (!past && unplaced.length) {
       const sec = el("div", "sec tt-unplaced-sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
@@ -2428,6 +2461,8 @@
       "授業のマスを押すと、その授業の課題、出席の記録、Moodle の授業ページへのリンクが出ます。",
       "出席は「今日 出席した」を押すと1回ふえます。数がずれたら −・＋ で直せます。出席の記録はこのスマホの中だけで、大学には送りません。",
       "曜日・時限が分からなかった授業は「時間割に入っていない授業」に出ます。候補があれば「置く」で入ります。",
+      "土曜に授業がある人は、表の下の「＋ 土曜の列を出す」で土曜の列が出ます。",
+      "集中講義など曜日・時限が決まっていない授業は、「時間割に入っていない授業」から押して「集中講義にする」を選ぶと、表の下の「集中講義・曜日なし」に入ります。",
       "時限の時刻は、設定の「時限の時刻」で変えられます。"]],
     ["締切の通知（ベル）", [
       "上のベルから始めます。「明日締切」「あと3時間」などを、アプリを開いていなくても知らせます。",

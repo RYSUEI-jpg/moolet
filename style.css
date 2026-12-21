@@ -761,3 +761,10 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .chk-line{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-size:var(--fs-sm);color:var(--muted)}
 .chk-line input{margin-top:3px;accent-color:var(--accent)}
 .xfer-card .fr-row{justify-content:flex-start}
+
+/* v0.9.79 土曜の列・集中講義 */
+.tt-sat{display:block;margin:6px auto 0;font-size:var(--fs-sm)}
+.shu-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.shu-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);
+  background:color-mix(in srgb,var(--cc,var(--card)) 14%,var(--card));box-shadow:inset 3px 0 0 var(--cc,transparent);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.shu-item .c{font-size:var(--fs-xs);color:var(--accent)}
