@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.59"
+  const APP_VERSION = "0.9.60"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -564,21 +564,31 @@
       }
       return null;
     };
-    // tap: その場所を押すと次へ。tap でないものは「次へ」ボタンで進む
+    // v0.9.60 全機能を順に。tap＝光っている所を押す、pet＝相棒をタップ、hold＝相棒を長押し、pre＝見せる前に開く画面
     const STEPS = [
-      { q: "#tabHome .home-now", t: "ようこそ！", b: "ホームでは、いまの授業（なければ次の授業）と、今日・明日の締切が見られます。授業の時間になると、ここに「Moodleで出席する」ボタンが出ます。" },
-      { q: "#topBuddy, #btnReload", t: "相棒と更新", b: "上の真ん中にいるのがあなたの相棒。タップでなでる、長押しで相棒の画面（名前・性格）。画面のいちばん上で下に引っぱって離すと、Moodleから読み直します。" },
+      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。授業の時間になると「Moodleで出席する」ボタンが出て、押すとMoodleの出席の画面へ行けます。出席した回数もここに。" },
+      { q: "#topBuddy", t: "相棒をなでてみよう", b: "上の真ん中にいるのが、あなたの相棒です。光っている相棒をタップしてください。", pet: true },
+      { q: "#topBuddy", t: "今度は長押し", b: "相棒を、指を離さずに長押ししてください。相棒の画面が開きます。", hold: true },
+      { q: "#tabBuddy .persona-pick, #tabBuddy .card", t: "相棒の画面", b: "見た目・名前・性格（やさしい・ツンデレ・関西など8種類）を選べます。性格を変えると、ひとことも通知も、その口調になります。" },
+      { q: "#topBuddy, #btnReload", pre: "tabHome", t: "Moodleから読み直す", b: "ホームのいちばん上で、画面を下に引っぱって離すと、Moodleから最新の締切を読み直します。開くたびにも自動で読み直します。" },
+      { q: "#tabHome .od-bar", t: "期限切れ", b: "締切を過ぎたのに、まだ提出していない課題があると、赤い帯で知らせます。押すと課題の画面へ。" },
+      { q: "#tabHome .home-dl-sec", t: "近い締切", b: "今日・明日の締切が、残り時間つきで並びます。提出し終わったら右の「済」を押すと、一覧から外れます（まちがえたら「もどす」）。" },
       { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
-      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodle の課題が、締切の近い順に並びます。提出し終わったら、右の ✓ で一覧から外せます。" },
+      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodleの課題が、締切の近い順にぜんぶ並びます。押すとMoodleのその課題が開きます。期限切れの課題は別にまとめて出ます。" },
       { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
-      { q: "#tabTT .grid-card", t: "時間割", b: "空いているマスを押すと、授業を入れられます。授業のマスを押すと、課題や出席の記録が出ます。" },
-      { q: "#btnNt", t: "締切の通知", b: "ベルを押すと、締切が近づいたときにスマホへ知らせる設定ができます。押してみてください。", tap: true },
-      { q: "#tabNt .card", t: "通知はここから", b: "使いたくなったら、ここから始められます。使わなくても大丈夫です。" },
+      { q: "#tabTT .grid-card", t: "時間割", b: "授業名に曜日・時限があれば自動で入ります。空いているマスを押すと授業を入れられ、授業のマスを押すと、その授業の課題と出席の記録が出ます。" },
+      { q: "#tabTT .tt-unplaced-sec", t: "入っていない授業", b: "置き場所が分からなかった授業はここに。締切の時刻から曜日・時限を予想できたものには候補が出て、「置く」で入ります。" },
+      { q: "#btnNt", t: "締切の通知", b: "ベルを押してください。", tap: true },
+      { q: "#tabNt .nt-opts, #tabNt .card", t: "通知の設定", b: "前日の21時・3時間前・毎朝・授業の出席など、知らせるタイミングを選べます。自分で決めた時刻に知らせることも、アイコンに数を出すこともできます。使わなくても大丈夫です。" },
       { q: '#tabs button[data-tab="tabFr"]', t: "フレンド", b: "「フレンド」を押してください。", tap: true },
-      { q: "#tabFr .card", t: "友だちと時間割を見せ合う", b: "フレンドコードを教え合うと、同じ授業や空きコマが重なる時間が分かります。" },
+      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", t: "友だち・ランキング・グループ", b: "友だちと時間割を見せ合うと、同じ授業が分かります。相棒をなでた回数のランキングや、グループでみんなの空きコマも。友だちの追加とフレンドコードは、いちばん下にあります。" },
+      { q: "#btnProf", t: "プロフィール", b: "人のアイコンを押してください。", tap: true },
+      { q: "#tabProf .card", t: "プロフィール", b: "友だちに見える名前や、入学と卒業見込みを入れておけます。" },
       { q: "#btnSet", t: "最後に設定", b: "歯車を押してください。", tap: true },
-      { q: "#tabSet .card", t: "おつかれさまでした", b: "この説明は「使い方を見る」から、いつでも読み返せます。", last: true },
+      { q: "#tabSet .cal-card", t: "カレンダーに入れる", b: "締切をスマホのカレンダーに自動で入れることもできます。カレンダーの通知でも知らせてもらえます。" },
+      { q: "#tabSet .help-card, #tabSet .card", t: "おつかれさまでした", b: "この説明は、設定の「使い方を見る」から、いつでもやり直せます。", last: true },
     ];
+    const curTab = () => ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].find((t) => !$(t).hidden);
     const ov = el("div", "tour"), hole = el("div", "tour-hole"), tip = el("div", "tour-tip");
     const ti = el("b", ""), bo = el("p", ""), row = el("div", "tour-row");
     const skip = el("button", "plain", "とばす"), nx = el("button", "", "次へ");
@@ -597,20 +607,41 @@
     }
     function go() {
       i++;
-      while (i < STEPS.length && !vis(STEPS[i].q)) i++;   // 出ていない部品（通知の準備中など）はとばす
+      for (; i < STEPS.length; i++) {
+        if (STEPS[i].pre && curTab() !== STEPS[i].pre) setTab(STEPS[i].pre);
+        if (vis(STEPS[i].q)) break;
+      }   // 出ていない部品（通知の準備中など）はとばす
       if (i >= STEPS.length) return end();
       const st = STEPS[i];
       target = vis(st.q);
       target.scrollIntoView({ block: "center" });
       ti.textContent = st.t; bo.textContent = st.b;
-      nx.hidden = !!st.tap; nx.textContent = st.last ? "はじめる" : "次へ";
-      ov.classList.toggle("tap", !!st.tap);
+      const act = st.tap || st.pet || st.hold;
+      nx.hidden = !!act; nx.textContent = st.last ? "はじめる" : "次へ";
+      ov.classList.toggle("tap", !!act);
       requestAnimationFrame(place);
     }
     // 暗いところは押せない。光っているところを押したときだけ、その部品を押して次へ
+    const inHole = (e) => { const r = hole.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+    // 相棒の長押し（600ms）となでる
+    let holdT = 0, petAt = -1;
+    ov.addEventListener("pointerdown", (e) => {
+      const st = STEPS[i]; if (!st || !st.hold || !inHole(e)) return;
+      holdT = setTimeout(() => { holdT = 0; setTab("tabBuddy"); setTimeout(go, 300); }, 600);
+    });
+    const unhold = () => { if (holdT) { clearTimeout(holdT); holdT = 0; const st = STEPS[i]; if (st && st.hold) bo.textContent = "もう少し長く、指を離さずに押してみてください。"; } };
+    ov.addEventListener("pointerup", unhold); ov.addEventListener("pointercancel", unhold);
     ov.addEventListener("click", (e) => {
       if (tip.contains(e.target)) return;
-      const st = STEPS[i]; if (!st || !st.tap) return;
+      const st = STEPS[i];
+      if (st && st.pet && inHole(e) && petAt !== i) {
+        petAt = i;
+        const sv = target.querySelector("svg.mascot");
+        if (sv) pet(sv, e.clientX, e.clientY);
+        bo.textContent = "なでると、相棒がひとこと返してくれます。";
+        setTimeout(go, 1600); return;
+      }
+      if (!st || !st.tap) return;
       // 光っている枠（動いている途中でも）か、部品そのものを押したら進む
       const inR = (r, p) => e.clientX >= r.left - p && e.clientX <= r.right + p && e.clientY >= r.top - p && e.clientY <= r.bottom + p;
       if (inR(target.getBoundingClientRect(), 6) || inR(hole.getBoundingClientRect(), 0)) {
@@ -1014,7 +1045,7 @@
       w.addEventListener("click", () => setTab("tabTasks"));
       box.append(w);
     }
-    const sec = el("div", "sec");
+    const sec = el("div", "sec home-dl-sec");
     sec.append(el("h2", "", "近い締切"), el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
     if (!soon.length) { const n = el("p", "note home-empty"); n.append(el("span", "", "今出せる課題はありません")); box.append(n); }
@@ -1419,7 +1450,7 @@
     box.append(wrap);
     if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
     if (!past && unplaced.length) {
-      const sec = el("div", "sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
+      const sec = el("div", "sec tt-unplaced-sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
       sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${total - unplaced.length}/${total}つ置いた`));
       const list = el("div", "list");
       const isFree = (g) => !ttCourses().some((x) => { const q = place(x); return q && q.d === g.d && q.p === g.p; });
@@ -2257,13 +2288,13 @@
     bk.addEventListener("click", () => setTab(lastTab));
     head.append(bk, el("h2", "", "設定"));
     box.append(head);
-    const hc = el("div", "card");
+    const hc = el("div", "card help-card");
     const hb = el("button", "ghost", "使い方を見る"); hb.type = "button";
     hb.addEventListener("click", () => setTab("tabHelp"));
     hc.append(el("h2", "", "はじめての人へ"), el("p", "muted", "ホーム画面への入れ方や、それぞれの画面でできることを説明します。"), hb);
     box.append(hc);
     // スマホに通知（カレンダー登録）
-    const cal = el("div", "card");
+    const cal = el("div", "card cal-card");
     cal.append(el("h2", "", "締切をスマホのカレンダーに入れる"),
       el("p", "muted", "1回登録すると、Moodleの締切がスマホのカレンダーに自動で入ります。カレンダーの通知（例：1日前）を設定すれば、アプリを開いていなくても届きます。"));
     const b = el("button", "", "登録用のURLを作る");

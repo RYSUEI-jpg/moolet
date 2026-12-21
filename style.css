@@ -698,3 +698,5 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .fr-more>summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;color:var(--accent)}
 .fr-more[open]>summary{margin-bottom:8px}
 .fr-more .fr-blocked{margin-top:10px}
+/* v0.9.60 ツアー中の長押しで文字選択やメニューを出さない */
+.tour{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
