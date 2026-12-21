@@ -854,3 +854,11 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 #tabFr .list{gap:0;border-radius:14px;overflow:hidden;background:var(--card)}
 #tabFr .list .item{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;margin:0;background:none}
 #tabFr .list > :first-child{border-top:0}
+
+/* v0.9.93 ホームの右上に出席の回数 */
+.home-now{position:relative}
+.home-attn{position:absolute;top:16px;right:18px;display:flex;flex-direction:column;align-items:center;min-width:64px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.home-attn b{font-size:var(--fs-h1, 28px);line-height:1.1;font-variant-numeric:tabular-nums}
+.home-attn span{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap}
+.home-attn.ok{border-color:var(--calm)}.home-attn.ok span{color:var(--calm)}
+.home-now .home-cls{padding-right:84px}
