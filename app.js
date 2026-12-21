@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.70"
+  const APP_VERSION = "0.9.72"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1202,8 +1202,8 @@
 
 
   // 時間割のマスに出す名前。末尾の「B」「Ⅱ」などは小さく分けて、本体を読みやすくする
-  function cellLabel(c) {
-    const name = nick[c.id] || K.shortName(c.name);
+  function cellLabel(c) { return nameLines(nick[c.id] || K.shortName(c.name)); }
+  function nameLines(name) {
     // v0.9.68 言葉のかたまりで行を分け、いちばん長い行がマスの幅にちょうど入る大きさにする
     const L = K.cellLines(name);
     const box = el("span", "cname");
@@ -1574,6 +1574,7 @@
   let reqs = store.get("reqs", { in: [], out: [], blocked: [] });   // 友だち申請（名前だけ）     // [{ id, name, tt, updated }]
 
   async function call(method, path, body) {
+    if (DEMO) return demoCall(method, path);   // v0.9.71 デモはサーバーに送らない（見本の友だちで動く）
     const r = await fetch(API + path, {
       method, headers: Object.assign({ "Content-Type": "application/json" }, srv ? { Authorization: `Bearer ${srv.id}.${srv.secret}` } : {}),
       body: body ? JSON.stringify(body) : undefined,
@@ -1584,6 +1585,29 @@
     return j;
   }
   const saveSrv = () => store.set("srv", srv);
+  // v0.9.71 デモ用の見本の友だち・グループ。自分のデモの時間割から「同じ授業」「空きコマ」が出るように作る
+  function demoFriends() {
+    if (srv && srv.fr) return;
+    const mine = Object.entries(myCells()).map(([k, v]) => { const [d, p] = k.split("-").map(Number); return { d, p, cid: v.cid, name: v.name }; });
+    const mon = monthKey();
+    const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1] },
+      tt: mine.filter((_, i) => pick.includes(i)).concat(extra) });
+    friends = [
+      mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 42]),
+      mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 17]),
+      mk("d3", "ゆい", [], [{ d: 1, p: 2, cid: 904, name: "日本文学史" }, { d: 4, p: 3, cid: 905, name: "美術論" }], ["me", 5]),
+    ];
+    srv = Object.assign({}, srv || {}, { id: "demo", secret: "x", fr: true, code: "DEMO1234", name: "あなた" });
+    reqs = { in: [{ id: "d4", name: "はると" }], out: [], blocked: [] };
+    groups = [{ id: "g1", name: "ゼミの3人", state: "in", byName: "さくら",
+      members: [{ id: "demo", name: "あなた", state: "in" }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f))) }];
+  }
+  async function demoCall(method, path) {
+    if (method === "GET" && path === "/friends") return friends;
+    if (method === "GET" && path === "/friends/requests") return reqs;
+    if (method === "GET" && path === "/groups") return groups;
+    throw new Error("デモでは使えません。ログインすると使えます");
+  }
   const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning || p.att)); };
 
   // 時間割（フレンド中だけ）と締切（通知中だけ）をサーバーへ。変わったときだけ、まとめて
@@ -1679,7 +1703,8 @@
   async function renderFriends(fetchNow) {
     const box = $("tabFr");
     box.textContent = "";
-    if (!API) { box.append(el("p", "note", "フレンド機能は準備中です。")); return; }
+    if (DEMO) demoFriends();
+    else if (!API) { box.append(el("p", "note", "フレンド機能は準備中です。")); return; }
     if (!srv || !srv.fr) {
       const c = el("div", "card");
       c.append(el("h2", "", "友だちと時間割を見せ合う"),
@@ -2059,8 +2084,8 @@
       for (let d = 0; d < days; d++) {
         const a = mine[d + "-" + p], b = theirs[d + "-" + p];
         let td;
-        if (a && b && a.cid === b.cid) { td = el("td", "fr-same"); td.append(el("span", "cname", a.name)); }
-        else if (b) { td = el("td", "fr-them"); td.append(el("span", "cname", K.shortName(b.name))); }
+        if (a && b && a.cid === b.cid) { td = el("td", "fr-same"); td.append(nameLines(a.name)); }
+        else if (b) { td = el("td", "fr-them"); td.append(nameLines(K.shortName(b.name))); }
         else if (!a) { td = el("td", "fr-free"); td.append(el("span", "cname", "空き")); }
         else td = el("td", "fr-me");
         tr.append(td);
