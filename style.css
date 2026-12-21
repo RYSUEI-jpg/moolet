@@ -845,3 +845,12 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 #tabTasks .list > :first-child,#tabTasks .list > :first-child .item{border-top:0}
 #tabTasks .list .dot,#tabTasks .task-chips .dot{display:none}
 #tabTasks .tag-quiz{background:none;color:var(--muted);border:1px solid var(--line);font-weight:500}
+/* v0.9.92 フレンドの画面をシンプルに：緑の太枠・色の帯・影をやめる */
+#tabFr .card,#tabFr .list{box-shadow:none;border:1px solid var(--line)}
+#tabFr .grp-inv{border:1px solid var(--line);background:var(--card);padding:14px 16px}
+#tabFr .grp-inv .muted{font-size:var(--fs-xs)}
+#tabFr .grp-inv .fr-row button{min-height:38px;padding:6px 14px;font-size:var(--fs-sm)}
+#tabFr .rank-row.me{background:none;font-weight:700}
+#tabFr .list{gap:0;border-radius:14px;overflow:hidden;background:var(--card)}
+#tabFr .list .item{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;margin:0;background:none}
+#tabFr .list > :first-child{border-top:0}
