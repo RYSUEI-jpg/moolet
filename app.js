@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.90"
+  const APP_VERSION = "0.9.91"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -845,7 +845,7 @@
         row.append(a, when, checkBtn(e));
         ul.append(row);
       });
-      box.append(sec, ul, el("p", "muted small od-note", "遅れて出せるかは授業しだいです。Moodleで確かめてください。出し終えたら「済」で外せます。"));
+      box.append(sec, ul, el("p", "muted small od-note", "遅れて出せるかは Moodle で確かめてね。"));
     }
 
     if (!ev.length) {

@@ -834,3 +834,14 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 /* v0.9.89 次の授業のカードに今日のほかの授業を小さく */
 .home-now .td-list.in-top{margin:12px -4px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
 .home-now .td-list.in-top .td-row{padding:7px 4px;font-size:var(--fs-sm)}
+/* v0.9.91 課題の画面をシンプルに：色の線・色の点・影をやめ、1枚の一覧に */
+#tabTasks .next::before{display:none}
+#tabTasks .next{border:1px solid var(--line);box-shadow:none;border-radius:14px;padding:14px 16px}
+#tabTasks .next .left{font-size:var(--fs-h2);margin:2px 0 4px}
+#tabTasks .next .ttl{font-size:var(--fs-body);font-weight:700}
+#tabTasks .next .meta .dot{display:none}
+#tabTasks .list{gap:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#tabTasks .list .item,#tabTasks .list .item[style*="--cc"]{border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;margin:0;background:none}
+#tabTasks .list > :first-child,#tabTasks .list > :first-child .item{border-top:0}
+#tabTasks .list .dot,#tabTasks .task-chips .dot{display:none}
+#tabTasks .tag-quiz{background:none;color:var(--muted);border:1px solid var(--line);font-weight:500}
