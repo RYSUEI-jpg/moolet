@@ -711,3 +711,11 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 /* v0.9.69 授業ごとの色：薄く塗って、左に濃い線 */
 .grid .cls{background:color-mix(in srgb,var(--cc,var(--card)) 14%,var(--card));border-color:color-mix(in srgb,var(--cc,var(--line)) 30%,var(--line));box-shadow:inset 3px 0 0 var(--cc,transparent)}
 .grid td.now .cls{box-shadow:inset 3px 0 0 var(--cc,transparent),0 0 0 2px var(--accent)}
+
+/* v0.9.73 空の画面の相棒 */
+.empty-buddy{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:20px 16px;color:var(--muted)}
+.empty-buddy .mascot{margin-bottom:4px}
+.empty-buddy b{color:var(--fg);font-size:var(--fs-h3)}
+.empty-buddy span{font-size:var(--fs-sm);max-width:26em;line-height:1.5}
+.empty.empty-buddy{padding:36px 16px}
+.home-empty .mascot{flex:none}

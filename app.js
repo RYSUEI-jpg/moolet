@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.72"
+  const APP_VERSION = "0.9.73"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -24,6 +24,14 @@
   // 相棒の種類。色と飾りがちがう。サーバー（server/src/index.js の BUDDIES）と同じ名前
   const BUDDY = { m: "みどり", neko: "ねこ", me: "めばえ", tuno: "つの", yoru: "よる" };
   const myBuddy = () => (BUDDY[store.get("buddy", "m")] ? store.get("buddy", "m") : "m");
+  // v0.9.73 空の画面：相棒＋ひとこと（よそのイラストは使わず、相棒でまとめる）
+  function emptyBuddy(title, sub, mood = "happy", size = 84) {
+    const w = el("div", "empty-buddy");
+    const m = mascot(mood, size);   // なでられる
+    w.append(m, el("b", "", title));
+    if (sub) w.append(el("span", "", sub));
+    return w;
+  }
   function mascot(mood = "look", size = 72, b = myBuddy()) {
     const sv = document.createElementNS(SVGNS, "svg");
     sv.dataset.b = b;
@@ -804,9 +812,9 @@
     }
 
     if (!ev.length) {
-      const em = el("div", "empty");
       const odN = overdue().length;
-      em.append(el("b", "", odN ? "これからの締切はありません" : "ぜんぶ片づいてる"), el("span", "", odN ? "上の期限切れだけ、Moodleで確かめてください" : "今出せる課題はありません"));
+      const em = emptyBuddy(odN ? "これからの締切はありません" : "ぜんぶ片づいてる", odN ? "上の期限切れだけ、Moodleで確かめてください" : "今出せる課題はありません。ひと休みしよう", odN ? "look" : "happy", 96);
+      em.classList.add("empty");
       box.append(em);
     } else {
       // 次の締切
@@ -1049,8 +1057,7 @@
       }
       top.append(el("p", "muted small home-att", (done ? "今日は出席できた・" : "") + `出席 ${attN(c.id)}回`));
     } else if (!ttCourses().some((c) => place(c))) {
-      top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
-        el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
+      top.append(emptyBuddy("時間割がまだ空っぽです", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。", "look", 64));
       const go = el("button", "ghost home-go", "時間割に授業を入れる"); go.type = "button";
       go.addEventListener("click", () => setTab("tabTT"));
       top.append(go);
@@ -1098,7 +1105,7 @@
     sec.append(el("h2", "", nSoon ? "近い締切" : "次の締切"));
     if (nSoon) sec.append(el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
-    if (!soon.length) { const n = el("p", "note home-empty"); n.append(el("span", "", od.length ? "今日・明日の締切はありません" : "今出せる課題はありません")); box.append(n); }
+    if (!soon.length) { const n = el("p", "note home-empty"); const m = mascot(od.length ? "look" : "happy", 36); m.classList.add("no-pet"); n.append(m, el("span", "", od.length ? "今日・明日の締切はありません" : "今出せる課題はありません")); box.append(n); }
     else {
       const ul = el("div", "list");
       const dayLabel = (d) => {
@@ -1836,7 +1843,7 @@
       ad.addEventListener("click", () => { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => { const i = m.querySelector("input"); if (i) i.focus({ preventScroll: true }); }, 350); });
       sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), ad);
       list.textContent = "";
-      if (!friends.length) { list.append(el("p", "note", "まだいません。コードを教えて、申請し合いましょう。")); return; }
+      if (!friends.length) { list.append(emptyBuddy("友だちはまだいません", "下の「友だちを追加・自分のコード」から、コードを教え合って申請しよう。", "wink", 72)); return; }
       const ul = el("div", "list");
       const mine = myCells();
       friends.forEach((fr) => {
