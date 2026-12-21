@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.88"
+  const APP_VERSION = "0.9.89"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1119,8 +1119,9 @@
     }
     if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
-      top.append(el("div", "lab", cur ? "いまの授業" : "次の授業"),
-        el("div", "home-when", `${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
+      // v0.9.89 「今日の時間割」に統合：次（いま）の授業だけ大きく、ほかは下に小さく
+      top.append(el("div", "lab", "今日の時間割"),
+        el("div", "home-when", `${cur ? "いま" : "次"}・${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
       const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
@@ -1135,7 +1136,7 @@
         if (url) a.addEventListener("click", () => goAtt(c));
         top.append(a);
       }
-      top.append(el("p", "muted small home-att", (done ? "今日は出席できた・" : "") + `出席 ${attN(c.id)}回`));
+
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(emptyBuddy("時間割がまだ空っぽです", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。", "look", 64));
       const go = el("button", "ghost home-go", "時間割に授業を入れる"); go.type = "button";
@@ -1218,8 +1219,9 @@
       const tasksBy = {};
       live().forEach((e) => { if (e.course) tasksBy[e.course.id] = (tasksBy[e.course.id] || 0) + 1; });
       const list = el("div", "td-list");
-      let marked = false;
+      let marked = !!pick;
       rows.forEach(([p, c]) => {
+        if (pick && p === pick[0]) return;   // 大きく出している授業は除く
         const pt = periods[p - 1] || [], st = toMin(pt[0]), en = toMin(pt[1]);
         const past = pt[1] && en <= mins, isNow = p === pNow;
         const isNext = !isNow && !past && !marked && !rows.some(([q]) => q === pNow);
@@ -1236,7 +1238,8 @@
         row.append(el("span", "n", note));
         list.append(row);
       });
-      box.append(s2, list);
+      if (pick) { if (list.children.length) { list.classList.add("in-top"); top.append(list); } }
+      else box.append(s2, list);
     }
   }
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す

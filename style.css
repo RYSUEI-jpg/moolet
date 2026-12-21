@@ -830,3 +830,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .td-row.past .t,.td-row.past .p{color:var(--faint)}
 .td-row.now .t{font-weight:700}
 .td-list .td-row{border-radius:0;box-shadow:none;margin:0;min-height:0}
+
+/* v0.9.89 次の授業のカードに今日のほかの授業を小さく */
+.home-now .td-list.in-top{margin:12px -4px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none}
+.home-now .td-list.in-top .td-row{padding:7px 4px;font-size:var(--fs-sm)}
