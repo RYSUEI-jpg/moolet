@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.60"
+  const APP_VERSION = "0.9.61"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -458,6 +458,8 @@
     const on = IOS_SAFARI && !INAPP && !rest && (pre || (view === "app" && !$("tabHome").hidden));
     box.hidden = !on;
     if (!on) return;
+    $("a2Skip").textContent = pre ? "Safariのまま使う（おすすめしません）" : "あとで";
+    $("a2Lose").hidden = !pre;
     $("a2Note").textContent = pre ? "ここで同意・ログインせず、ホーム画面のMooletで始めるのがおすすめです" : "Safariで入れた内容は引き継がれないので、そこでもう一度ログインしてください";
     if (view === "app") $("viewApp").before(box); else $("viewTerms").before(box);
   }
@@ -477,7 +479,7 @@
       $("inappHow").textContent = "下のボタンで" + browser + "が開きます。開いたら、ホーム画面に追加してから使ってください。";
     } else {
       open.hidden = true;
-      $("inappHow").textContent = "画面の右上か右下にある「…」などのメニューから「ブラウザで開く」を選んでください。見つからないときは、アドレスをコピーして" + browser + "に貼り付けてください。開いたら、ホーム画面に追加してから使ってください。";
+      $("inappHow").textContent = "下の「アドレスをコピー」を押して、" + browser + "のアドレス欄に貼り付けてください（右上や右下の「…」から「ブラウザで開く」を選んでもOK）。開いたら、ホーム画面に追加してから使ってください。";
     }
     box.hidden = false;
   }
@@ -594,6 +596,10 @@
     const skip = el("button", "plain", "とばす"), nx = el("button", "", "次へ");
     skip.type = nx.type = "button";
     row.append(skip, nx); tip.append(ti, bo, row);
+    // 読み上げ・キーボードでも進めるように（v0.9.61）：ダイアログとして名前を付け、押す手順にも「代わりに押す」を出す
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ti.id = "tourTitle"; bo.id = "tourBody"; ov.setAttribute("aria-labelledby", "tourTitle"); ov.setAttribute("aria-describedby", "tourBody");
+    tip.tabIndex = -1;
     ov.append(hole, tip); document.body.append(ov);
     let i = -1, target = null;
     const end = () => { tourOn = false; store.set("tour", 1); ov.remove(); window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
@@ -617,7 +623,9 @@
       target.scrollIntoView({ block: "center" });
       ti.textContent = st.t; bo.textContent = st.b;
       const act = st.tap || st.pet || st.hold;
-      nx.hidden = !!act; nx.textContent = st.last ? "はじめる" : "次へ";
+      nx.hidden = false; nx.textContent = st.last ? "はじめる" : act ? "代わりに押す" : "次へ";
+      nx.classList.toggle("quiet", !!act);
+      setTimeout(() => tip.focus({ preventScroll: true }), 50);
       ov.classList.toggle("tap", !!act);
       requestAnimationFrame(place);
     }
@@ -648,7 +656,14 @@
         target.click(); setTimeout(go, 250);
       }
     });
-    nx.addEventListener("click", () => (STEPS[i] && STEPS[i].last ? end() : go()));
+    nx.addEventListener("click", () => {
+      const st = STEPS[i]; if (!st) return;
+      if (st.last) return end();
+      if (st.hold) { setTab("tabBuddy"); return setTimeout(go, 300); }
+      if (st.pet) { const sv = target.querySelector("svg.mascot"), r = target.getBoundingClientRect(); if (sv) pet(sv, r.left + r.width / 2, r.top + r.height / 2); return setTimeout(go, 900); }
+      if (st.tap) { target.click(); return setTimeout(go, 250); }
+      go();
+    });
     skip.addEventListener("click", end);
     window.addEventListener("resize", place); window.addEventListener("scroll", place, true);
     go();
@@ -657,6 +672,8 @@
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
   // キャラの返事：画面の下に小さな吹き出し。押したことに返事をする（「もどす」を付けられる）
   let cheerT = 0;
+  // 通信の失敗は alert ではなく相棒の吹き出しで（v0.9.61）
+  const oops = (e) => cheer(/fetch|network|load failed/i.test((e && e.message) || "") || !(e && e.message) ? "通信できませんでした。電波を確かめて、もう一度押してね" : e.message, "worry");
   function cheer(text, mood = "happy", undo, undoLabel = "もどす") {
     document.querySelectorAll(".cheer").forEach((n) => n.remove());
     const c = el("div", "cheer"); c.setAttribute("role", "status");
@@ -691,7 +708,7 @@
     const L = LINES[k] || { done: ["おつかれ！"], all: ["ぜんぶ片づいた！"], att: ["いってらっしゃい"] };
     TALK[k] = { gen: L.gen, soon: L.soon, night: L.night, morning: L.morning, free: L.free };
     PERSONA[k] = { name: PNAME[k], done: L.done, talk: TALK[k],
-      get all() { return pickLine(L.all); }, get att() { return pickLine(L.att); }, allList: L.all };
+      get all() { return pickLine(L.all); }, get att() { return pickLine(L.att); }, allList: L.all, attList: L.att };
   });
   const persona = () => PERSONA[store.get("persona", "tomo")] || PERSONA.tomo;
   const pickLine = (a) => a[Math.floor(Math.random() * a.length)];
@@ -758,7 +775,8 @@
 
     if (!ev.length) {
       const em = el("div", "empty");
-      em.append(el("b", "", "ぜんぶ片づいてる"), el("span", "", "今出せる課題はありません"));
+      const odN = overdue().length;
+      em.append(el("b", "", odN ? "これからの締切はありません" : "ぜんぶ片づいてる"), el("span", "", odN ? "上の期限切れだけ、Moodleで確かめてください" : "今出せる課題はありません"));
       box.append(em);
     } else {
       // 次の締切
@@ -800,7 +818,12 @@
       const u = el("button", "plain", `済にした${doneN}件を戻す`);
       u.type = "button";
       u.style.cssText = "display:block;margin:16px auto 0";
-      u.addEventListener("click", () => { data.events.forEach((e) => delete done[e.id]); store.set("done", done); render(); });
+      // 戻すのは数えたもの（これからの締切）だけ。押しまちがえても吹き出しの「もどす」で元どおり（v0.9.61）
+      u.addEventListener("click", () => {
+        const ids = data.events.filter((e) => done[e.id] && e.due > Date.now() / 1000).map((e) => e.id), prev = ids.map((id) => [id, done[id]]);
+        ids.forEach((id) => delete done[id]); store.set("done", done); render();
+        cheer(`${ids.length}件を一覧に戻したよ`, "happy", () => { prev.forEach(([id, v]) => { done[id] = v; }); store.set("done", done); render(); });
+      });
       box.append(u);
     }
   }
@@ -833,7 +856,7 @@
     ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
     const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
     const nleft = el("p", "muted small buddy-left");
-    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "「相棒」にもどす"; nleft.textContent = `あと${10 - [...ni2.value].length}文字・通知を使っているときは通知の題名にもなります`; };
+    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "名前を付けない"; nleft.textContent = `あと${10 - [...ni2.value].length}文字・通知を使っているときは通知の題名にもなります`; };
     ni2.addEventListener("input", upd); upd();
     ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
     nr.append(ni2, ns);
@@ -848,7 +871,7 @@
       pr.append(b2);
     });
     const cp = PERSONA[store.get("persona", "tomo")] || PERSONA.tomo, ct = TALK[store.get("persona", "tomo")] || {};
-    buddy.append(pr, el("p", "persona-ex", `たとえば「${(ct.gen || [])[0] || cp.done[0]}」「${cp.allList[0]}」。セリフは100通り。通知もこの口調で届きます。`));
+    buddy.append(pr, el("p", "persona-ex", `たとえば「${(ct.gen || [])[0] || cp.done[0]}」「${cp.allList[0]}」。セリフは${Object.values(ct).flat().length + cp.done.length + (cp.allList || []).length + (cp.attList || []).length}通り。通知もこの口調で届きます。`));
     const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
     hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); drawTopBuddy(); });
     hl.append(hc, el("span", "", "上のバーに相棒を出す"));
@@ -999,7 +1022,7 @@
         });
         top.append(a);
       }
-      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました・" : "") + `出席 ${attN(c.id)}回`));
+      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました（Moodleで送れたか確かめてね）・" : "") + `出席 ${attN(c.id)}回`));
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
         el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
@@ -1046,9 +1069,11 @@
       box.append(w);
     }
     const sec = el("div", "sec home-dl-sec");
-    sec.append(el("h2", "", "近い締切"), el("span", "count keep", `今日・明日 ${nSoon}件`));
+    // 今日・明日が0件なら「次の締切」（数字の0とリストが食いちがわないように。v0.9.61）
+    sec.append(el("h2", "", nSoon ? "近い締切" : "次の締切"));
+    if (nSoon) sec.append(el("span", "count keep", `今日・明日 ${nSoon}件`));
     box.append(sec);
-    if (!soon.length) { const n = el("p", "note home-empty"); n.append(el("span", "", "今出せる課題はありません")); box.append(n); }
+    if (!soon.length) { const n = el("p", "note home-empty"); n.append(el("span", "", od.length ? "今日・明日の締切はありません" : "今出せる課題はありません")); box.append(n); }
     else {
       const ul = el("div", "list");
       const dayLabel = (d) => {
@@ -1198,12 +1223,19 @@
     const ok = el("button", "", "ここに置く"); ok.type = "button";
     ok.addEventListener("click", () => {
       const taken = ttCourses().find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
-      if (taken && !confirm(`${K.DAYS[d]}曜${p + 1}限には「${taken.name}」が入っています。入れ替えますか？`)) return;
-      if (taken) tt[taken.id] = "none";
+      // 置いたら吹き出しで知らせて「もどす」。入っていた授業は消さずに「入っていない授業」へ（v0.9.61）
+      const before = JSON.stringify(tt);
+      const undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
+      if (taken) delete tt[taken.id];
       tt[c.id] = { d, p: p + 1 }; saveTT(); close(); renderTT();
+      cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は入っていない授業へ` : ""), "happy", undo);
     });
     const hide = el("button", "plain", "この授業は時間割に出さない"); hide.type = "button";
-    hide.addEventListener("click", () => { tt[c.id] = "none"; saveTT(); close(); renderTT(); });
+    hide.addEventListener("click", () => {
+      const before = JSON.stringify(tt);
+      tt[c.id] = "none"; saveTT(); close(); renderTT();
+      cheer("時間割から外したよ。空いているマスを押せば、いつでも戻せるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
+    });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 5), () => d, (i) => { d = i; }),
       el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, hide);
@@ -1643,7 +1675,7 @@
     const rn = el("button", "plain", "コードを作り直す"); rn.type = "button";
     rn.addEventListener("click", async () => {
       if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
-      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); renderFriends(); } catch (e) { alert(e.message); }
+      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); renderFriends(); } catch (e) { oops(e); }
     });
     const parts = [cp];
     if (navigator.share) {
@@ -1654,7 +1686,7 @@
       parts.unshift(sh);
     }
     row.append(...parts, rn);
-    me.append(code, el("p", "muted", "教えた人から申請が届きます。承認した人にだけ時間割が見えます。"), row);
+    me.append(code, el("p", "muted", "教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と今月なでた回数が見えます。課題や締切、出席は見えません。"), row);
 
     // 友だちを足す
     const add = el("div", "card");
@@ -1667,12 +1699,12 @@
     f.append(inp, go);
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      go.disabled = true; msg.textContent = ""; msg.className = "msg";
+      go.disabled = true; go.textContent = "送信中…"; msg.textContent = ""; msg.className = "msg";
       try {
         const r = await call("POST", "/friends", { code: inp.value });
         if (r.pending) {
           if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name });
-          msg.textContent = `${r.name || "相手"}さんに申請しました。承認されると友だちになります。`;
+          msg.textContent = `${r.name || "相手"}さんに申請しました。いちばん上の「申請中」に出ています。承認されると友だち一覧に入ります。`;
         } else {
           if (!friends.some((x) => x.id === r.id)) friends.push({ id: r.id, name: r.name, tt: r.tt || [], updated: r.updated });
           reqs.in = reqs.in.filter((x) => x.id !== r.id);
@@ -1680,8 +1712,9 @@
         }
         store.set("friends", friends); store.set("reqs", reqs);
         msg.className = "msg ok"; inp.value = ""; drawReqs(); drawList();
-      } catch (err) { msg.textContent = err.message; msg.className = "msg ng"; }
-      go.disabled = false;
+        cheer(r.pending ? "申請したよ。上の「申請中」で待ってね" : "友だちになったよ！", "happy");
+      } catch (err) { msg.textContent = /fetch|network/i.test(err.message) ? "通信できませんでした。電波を確かめて、もう一度押してください。" : err.message; msg.className = "msg ng"; }
+      go.disabled = false; go.textContent = "追加";
     });
     add.append(f, msg);
 
@@ -1690,14 +1723,14 @@
     const reqDo = async (btn, method, path, after) => {
       btn.disabled = true;
       try { const r = await call(method, path); after(r); store.set("reqs", reqs); store.set("friends", friends); drawReqs(); drawBlocked(); drawList(); drawBell(); }
-      catch (e) { alert(e.message); btn.disabled = false; }
+      catch (e) { oops(e); btn.disabled = false; }
     };
     const drawReqs = () => {
       rbox.textContent = "";
       reqs.in.forEach((q) => {
         const c = el("div", "card grp-inv");
         c.append(el("p", "", `${q.name || "（名前なし）"}さんから友だち申請が届いています。`),
-          el("p", "muted small", "承認すると、お互いの名前と時間割が見えるようになります。"));
+          el("p", "muted small", "承認すると、お互いの名前・時間割・相棒と今月なでた回数が見えます。課題や締切、出席は見えません。"));
         const row = el("div", "fr-row");
         const yes = el("button", "", "承認する"); yes.type = "button";
         const no = el("button", "ghost", "断る"); no.type = "button";
@@ -1766,12 +1799,12 @@
     drawList();
     const stop = el("button", "plain danger rm", "フレンドをやめる"); stop.type = "button";
     stop.addEventListener("click", async () => {
-      if (!confirm("フレンドをやめますか？サーバーから名前と時間割が消え、友だち全員とのつながりが切れます。")) return;
+      if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
       try {
         await call("DELETE", "/friends");
         srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
         await dropSrvIfUnused(); lastSync = ""; renderFriends();
-      } catch (e) { alert(e.message); }
+      } catch (e) { oops(e); }
     });
     // なでなでランキング（今月）：自分とフレンドの相棒、なでた回数の多い順
     const rank = el("div");
@@ -1791,7 +1824,7 @@
         row.append(no, mc, el("span", "t", x.name + (x.me ? "（自分）" : "")), el("span", "rank-n", x.n + "回"));
         ul.append(row);
       });
-      rank.append(s, ul);
+      rank.append(s, ul, el("p", "muted small", "なでた回数は友だちにも見えます。"));
       if (friends.length && rows.every((x) => !x.n)) rank.append(el("p", "note", "プロフィールの相棒をなでると、ここに載ります。"));
     };
     drawRank();
@@ -1801,7 +1834,7 @@
       gsec.textContent = ""; glist.textContent = "";
       const mk = el("button", "plain", "作る"); mk.type = "button";
       mk.addEventListener("click", () => {
-        if (!friends.length) { alert("先に友だちを追加してください。"); return; }
+        if (!friends.length) { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); cheer("グループは友だちを追加してから作れるよ"); return; }
         editGroup(null, drawGroups);
       });
       gsec.append(el("h2", "", "グループ"), mk);
@@ -1815,11 +1848,11 @@
         const no = el("button", "ghost", "断る"); no.type = "button";
         yes.addEventListener("click", async () => {
           yes.disabled = true;
-          try { setGroups(await call("POST", `/groups/${g.id}/join`)); drawGroups(); } catch (e) { alert(e.message); yes.disabled = false; }
+          try { setGroups(await call("POST", `/groups/${g.id}/join`)); drawGroups(); } catch (e) { oops(e); yes.disabled = false; }
         });
         no.addEventListener("click", async () => {
           if (!confirm(`「${g.name}」への招待を断りますか？`)) return;
-          try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((x) => x.id !== g.id)); drawGroups(); } catch (e) { alert(e.message); }
+          try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((x) => x.id !== g.id)); drawGroups(); } catch (e) { oops(e); }
         });
         row.append(yes, no); c.append(row); glist.append(c);
       });
@@ -1844,8 +1877,8 @@
     // v0.9.57 表は 友だち→ランキング→グループ。追加・コード・ブロックは「友だちを追加」の中へ（友だちがいないうちは開いておく）
     const more = el("details", "fr-more"); more.id = "frMore";
     more.open = !friends.length;
-    more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox);
-    box.append(rbox, sec, list, rank, gsec, glist, more, stop);
+    more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox, stop);
+    box.append(rbox, sec, list, rank, gsec, glist, more);
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
@@ -1966,7 +1999,7 @@
     lv.addEventListener("click", async () => {
       if (!confirm(`「${g.name}」から抜けますか？あなたの時間割は、このグループのみんなに見えなくなります。`)) return;
       try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((x) => x.id !== g.id)); close(); after && after(); }
-      catch (e) { alert(e.message); }
+      catch (e) { oops(e); }
     });
     sh.append(ed, cl, lv);
     back.append(sh); document.body.append(back);
@@ -2012,7 +2045,7 @@
     rm.addEventListener("click", async () => {
       if (!confirm(`${fr.name || "この人"}さんと友だちをやめますか？お互いの時間割が見えなくなります。`)) return;
       try { await call("DELETE", "/friends/" + fr.id); friends = friends.filter((x) => x.id !== fr.id); store.set("friends", friends); close(); renderFriends(); }
-      catch (e) { alert(e.message); }
+      catch (e) { oops(e); }
     });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(cl, rm);
@@ -2026,7 +2059,7 @@
     const head = el("div", "set-head");
     const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
     bk.addEventListener("click", () => setTab(lastTab));
-    head.append(bk, el("h2", "", "締切の通知"));
+    head.append(bk, el("h2", "", "通知"));
     box.append(head);
     if (srv && srv.fr && reqs.in.length) {
       const rc = el("div", "card grp-inv");
@@ -2115,10 +2148,11 @@
       if (srv.fr) {
         const fl = el("label", "agree"), fi = el("input"); fi.type = "checkbox"; fi.checked = p.freq !== false;
         fi.addEventListener("change", async () => {
-          srv.prefs = Object.assign({}, srv.prefs, { freq: fi.checked }); saveSrv();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
+          const was = srv.prefs; srv.prefs = Object.assign({}, srv.prefs, { freq: fi.checked }); saveSrv();
+          try { await call("PUT", "/me", { prefs: srv.prefs }); }
+          catch (e) { srv.prefs = was; saveSrv(); fi.checked = !fi.checked; msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
         });
-        fl.append(fi, " フレンド申請が届いたとき"); list.append(fl);
+        fl.append(fi, " 友だち申請が届いたとき"); list.append(fl);
       }
       // 相棒から届く：題名が相棒の名前になり、性格の口調でひとこと添える
       const vl = el("label", "agree"), vi = el("input"); vi.type = "checkbox"; vi.checked = p.voice !== false;
@@ -2164,7 +2198,7 @@
     c.append(msg);
     const stop = el("button", "plain danger rm", "通知をやめる"); stop.type = "button";
     stop.addEventListener("click", async () => {
-      if (!confirm("通知をやめますか？サーバーに送った締切は消えます。")) return;
+      if (!confirm("通知をやめますか？\nスマホに通知が届かなくなり、選んだタイミングや自分で決めた時刻もリセットされます。課題の一覧はそのまま残ります。")) return;
       try {
         await call("PUT", "/me", { push: null, prefs: {}, dl: [], ntt: [] });
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
@@ -2212,36 +2246,43 @@
   const HELP = [
     ["ホーム画面に入れる", [
       "アプリのように、ホーム画面から1回で開けるようになります。",
-      "iPhone：Safari で開き、下の共有ボタン（□に↑）→「ホーム画面に追加」。",
+      "iPhone：Safari で開き、下の共有ボタン（□に↑）を押す（見当たらないときは「…」→「共有」）→ 下へずらして「ホーム画面に追加」→ 右上の「追加」。",
       "Android：Chrome で開き、右上の︙ →「ホーム画面に追加」または「アプリをインストール」。",
       "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
     ["ホーム", [
       "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
       "授業が始まる10分前から終わるまで、いちばん上のカードに「Moodleで出席する」ボタンが出ます。押すとMoodleの出席の画面が開き、その日の出席回数も1つ増えます。Moodleに出席の画面がない授業では「Moodleで授業を開く」になります。",
-      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。"]],
+      "出席はMoodleの画面で「出席」を送るまで完了しません。アプリの出席回数は、ボタンを押した回数の目安です。",
+      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。",
+      "ホームのいちばん上で画面を下に引っぱって離すと、Moodleから最新の課題を読み直します。開くたびにも自動で読み直します。"]],
+    ["相棒", [
+      "上の真ん中にいるのが相棒です。タップするとなでられて、ひとこと返してくれます。",
+      "長押しすると相棒の画面が開き、見た目・名前・性格（8種類）を選べます。性格を変えると、ひとことや通知の口調も変わります。",
+      "なでた回数は、フレンドのなでなでランキングに出ます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
-      "提出し終わったら、右の ✓ を押すと一覧から外れます。間違えたときは、一覧の下の「済にした○件を戻す」で戻せます。",
-      "上の ↻ を押すと、Moodle から最新の課題を読み直します。"]],
+      "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧の下の「済にした○件を戻す」で戻せます。",
+      "締切を過ぎてまだ「済」にしていない課題は、ホームの赤い帯と課題の画面にまとめて出ます（7日間）。"]],
     ["時間割", [
       "空いているマスを押すと、そこに入れる授業を選べます。",
       "授業のマスを押すと、その授業の課題、出席の記録、Moodle の授業ページへのリンクが出ます。",
       "出席は「今日 出席した」を押すと1回ふえます。数がずれたら −・＋ で直せます。出席の記録はこのスマホの中だけで、大学には送りません。",
+      "曜日・時限が分からなかった授業は「時間割に入っていない授業」に出ます。候補があれば「置く」で入ります。",
       "時限の時刻は、設定の「時限の時刻」で変えられます。"]],
     ["締切の通知（ベル）", [
       "上のベルから始めます。「明日締切」「あと3時間」などを、アプリを開いていなくても知らせます。",
-      "いつ知らせるかは、前日の21時・3時間前・1時間前・毎朝8時のまとめ から選べます。",
-      "サーバーに送るのは締切だけです。名前や時間割は送りません。",
+      "前日の21時・3時間前・1時間前・毎朝のまとめ・授業の出席・自分で決めた時刻から選べます。アイコンに数を出すこともできます。",
+      "サーバーに送るのは締切と相棒の名前・性格だけです（出席の通知を選んだ人は授業の曜日・時刻、自分で決めた時刻を入れた人はその時刻も）。大学のID・パスワードは送りません。",
       "やめるときは、ベル →「通知をやめる」。"]],
     ["締切をカレンダーに入れる", [
       "通知の代わりに、スマホのカレンダーに締切を入れることもできます。",
       "設定 →「登録用のURLを作る」→ iPhone か Android のリンクを押します。",
       "このURLを人に送らないでください。知っている人は締切を見られます。"]],
     ["フレンド", [
-      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。",
+      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。始めたあとは、友だち・なでなでランキング・グループが上に並び、友だちの追加と自分のコードは画面のいちばん下にあります。",
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
-      "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「フレンド申請が届いたとき」で切れます）。",
+      "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割、相棒と今月なでた回数（なでなでランキング）だけです。課題や締切、出席は見えません。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
@@ -2251,7 +2292,7 @@
       "入学した年度と卒業見込みを入れると、時間割の学期が入学した学期から並び、いま何年生か・卒業まであと何学期かが出ます。"]],
     ["困ったとき", [
       "通知が来ない：アプリを完全に閉じて開き直し、設定のいちばん下の版が新しくなっているか見てください。そのあと、ベル →「このスマホで表示を試す」で、スマホが通知を出せるか確かめられます。",
-      "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って ↻ を押してください。",
+      "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って、画面を下に引っぱって読み直してください。",
       "「ローカルネットワーク上の他のデバイスへのアクセス」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるため、Chromeが聞いてきます。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしてしまったら、アドレスバー左のアイコン →「権限」で許可に戻してください。",
       "ログインし直したい・やめたい：設定 →「ログアウトしてデータを消す」。このスマホとサーバーのデータが消えます。"]],
     ["安全のために", [
@@ -2341,12 +2382,12 @@
     const acc = el("div", "card");
     acc.append(el("h2", "", "アカウント"),
       el("p", "muted", `${auth.sitename || auth.site} にログイン中。データはこのスマホの中に保存します（通知・フレンドを使う場合は、その分だけサーバーへ）。`));
-    const out2 = el("button", "ghost", "ログアウトしてデータを消す");
+    const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
     out2.type = "button";
     out2.addEventListener("click", async () => {
-      if (!confirm("ログアウトして、このスマホに保存した課題・時間割を消しますか？" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だちとのつながりも切れます。" : ""))) return;
+      if (!confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
       if (srv) {
-        try { await call("DELETE", "/me"); } catch (e) { if (srv) { alert("サーバーのデータを消せませんでした。通信を確かめて、もう一度押してください。"); return; } }
+        try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
       }
       Object.keys(localStorage).filter((k) => k.startsWith(PFX)).forEach((k) => localStorage.removeItem(k));
@@ -2465,10 +2506,10 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        setStatus(data ? "更新できず" : "更新できませんでした", true);
+        setStatus(data ? `更新できず・${fetchedText()}のまま` : "更新できませんでした", true);
         const denied = navigator.onLine !== false && (await lnaState()) === "denied";
         cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : denied ? LNA_DENIED : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
-        if (data) { renderTasks(live(), Date.now() / 1000); }
+        if (data) { renderTasks(live(), Date.now() / 1000); renderHome(); }
       }
     }
     $("btnReload").disabled = false;
@@ -2580,6 +2621,7 @@
     const seen = { [courses[8].id]: thu.map((d) => Math.floor(d.getTime() / 1000) + p4 * 60 + 20 * 60) };
     return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att, seen };
   }
+  let enterDemo = () => {};
   function setupDemo() {
     // 上に「デモ中」の帯。最初からやり直せる
     const bar = el("div", "demo-bar");
@@ -2590,17 +2632,19 @@
     document.body.prepend(bar);
     // ログイン画面に「デモのデータで入る」
     const go = el("button", "ghost demo-go", "デモのデータで入る"); go.type = "button";
-    go.addEventListener("click", () => {
+    go.addEventListener("click", () => enterDemo());
+    $("loginForm").after(go);
+    // 「ログインせずにデモ」なので、同意とログインの画面はとばして、すぐ入る（v0.9.61）
+    enterDemo = () => {
       const d = demoData();
       auth = d.auth; data = d.data; att = d.att;
       store.set("auth", auth); store.set("data", data); store.set("att", att); store.set("seen", d.seen);
       show("app"); setTab("tabHome"); render(); setStatus("デモ中");
-    });
-    $("loginForm").after(go);
+    };
     // デモの中の Moodle へのリンクは開かない
     document.addEventListener("click", (e) => {
       const a = e.target.closest && e.target.closest('a[href^="https://demo.invalid"]');
-      if (a) { e.preventDefault(); alert("デモなので、ここではMoodleは開きません。本物では、Moodleの画面が開きます。"); }
+      if (a) { e.preventDefault(); cheer("デモなので、ここではMoodleは開かないよ。本物ではMoodleの画面が開くよ"); }
     }, true);
     const lf = $("loginForm");
     lf.addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); $("loginMsg").textContent = "デモでは本物のログインはしません。下の「デモのデータで入る」を押してください。"; $("loginMsg").className = "msg ng"; }, true);
@@ -2657,5 +2701,6 @@
   drawDate();
   if (route()) { /* 説明を先に見せる */ }
   else if (auth) { show("app"); setTab("tabHome"); if (data) render(); refresh(); }
+  else if (DEMO) enterDemo();
   else show("login");
 })();

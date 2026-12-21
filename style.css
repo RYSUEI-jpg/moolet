@@ -700,3 +700,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .fr-more .fr-blocked{margin-top:10px}
 /* v0.9.60 ツアー中の長押しで文字選択やメニューを出さない */
 .tour{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+/* v0.9.61 吹き出しの「もどす」をボタンらしく */
+.cheer-undo{opacity:1;text-decoration:none;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:0 14px;font-weight:700}
+.tour-row button.quiet{background:none;color:var(--muted);border:1px solid var(--line);font-weight:600}
+.tour-tip:focus{outline:none}
