@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.93"
+  const APP_VERSION = "0.9.94"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1122,11 +1122,6 @@
       // v0.9.89 「今日の時間割」に統合：次（いま）の授業だけ大きく、ほかは下に小さく
       top.append(el("div", "lab", "今日の時間割"),
         el("div", "home-when", `${cur ? "いま" : "次"}・${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
-      // v0.9.93 出席の回数を右上に（利用者の希望の位置）
-      { const xa = cnt[c.id] || { dates: [], adj: 0 }, today = xa.dates.includes(todayKey());
-        const badge = el("div", "home-attn" + (today ? " ok" : ""));
-        badge.append(el("span", "", today ? "出席 今日✓" : "出席"), el("b", "", attN(c.id) + "回"));
-        top.append(badge); }
       const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
@@ -1136,7 +1131,8 @@
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
         const url = att[c.id] && att[c.id].url;
-        const a = el("a", url ? "att-go" : "att-go sub", url ? "Moodleで出席する ›" : "Moodleで授業を開く ›");
+        // v0.9.94 出席ボタンはカードの右上に（利用者がスクショで指定）。出席の画面がなければ授業のページ
+        const a = el("a", "home-attbtn" + (url ? "" : " sub"), "出席");
         a.href = url || c.url; a.target = "_blank"; a.rel = "noopener";
         if (url) a.addEventListener("click", () => goAtt(c));
         top.append(a);
