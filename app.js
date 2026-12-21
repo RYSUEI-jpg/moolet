@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.80"
+  const APP_VERSION = "0.9.81"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -273,6 +273,8 @@
   let cnt = store.get("cnt", {});             // 授業id → { dates: ["2026-12-20"…], adj: 手で足し引きした数 }
   const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
+  let ccol = store.get("ccol", {});           // v0.9.81 授業id → 自分で選んだ色（"rainbow" は虹）
+  const CC_SWATCH = ["#f4a6a6", "#f6c48f", "#f3df85", "#a8d8a0", "#8fd0c8", "#9cc1ee", "#b9a8e8", "#eaa8d2", "#c9c2b6"];
   let nick = store.get("nick", {});           // 授業id → 時間割に出す短い名前
   let viewTerm = null;                         // 時間割で見ている学期（null は今の学期）
 
@@ -1313,6 +1315,44 @@
     return r >= 0.6 ? Math.round(r * 50) : 0;
   }
   // 時限が分からない授業を、曜日と時限を選んで置く
+  // v0.9.81 時間割のカスタマイズ：表ぜんたいの色と、授業ごとの色
+  function openCustom() {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet cust");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "時間割のカスタマイズ");
+    const close = () => back.remove();
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const draw = () => {
+      sh.textContent = "";
+      sh.append(el("div", "grip"), el("h2", "", "時間割のカスタマイズ"), el("p", "muted", "マスの色"));
+      const seg = el("div", "seg"), cur = store.get("ttColor", "none");
+      [["none", "なし"], ["pastel", "淡い色"], ["rainbow", "🌈 虹色"]].forEach(([v, lab]) => {
+        const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(cur === v));
+        b.addEventListener("click", () => { store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy"); });
+        seg.append(b);
+      });
+      sh.append(seg, el("p", "muted", "授業ごとの色（選ぶと、上の設定より優先）"));
+      const list = el("div", "cust-list");
+      ttCourses().filter((c) => tt[c.id] !== "none").forEach((c) => {
+        const row = el("div", "cust-row");
+        row.append(el("span", "t", nick[c.id] || K.shortName(c.name)));
+        const sw = el("div", "sw");
+        const mk = (v, cls, label) => {
+          const b = el("button", "swatch " + cls); b.type = "button"; b.setAttribute("aria-label", label);
+          if (v && v !== "rainbow") b.style.background = v;
+          b.setAttribute("aria-pressed", String((ccol[c.id] || "") === (v || "")));
+          b.addEventListener("click", () => { if (v) ccol[c.id] = v; else delete ccol[c.id]; store.set("ccol", ccol); renderTT(); draw(); });
+          sw.append(b);
+        };
+        mk("", "auto", "おまかせ");
+        CC_SWATCH.forEach((v, i) => mk(v, "", "色" + (i + 1)));
+        mk("rainbow", "rbw", "虹色");
+        row.append(sw); list.append(row);
+      });
+      const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+      sh.append(list, cl);
+    };
+    draw(); back.append(sh); document.body.append(back);
+  }
   function openPlace(c, init) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", c.name + "を置く");
@@ -1558,7 +1598,7 @@
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
-    const wrap = el("div", "grid-card"), t = el("table", "grid" + (store.get("ttColor", "none") === "pastel" ? " pastel" : ""));
+    const wrap = el("div", "grid-card"), t = el("table", "grid " + store.get("ttColor", "none"));
     const hr = el("tr");
     hr.append(el("th", "per", ""));
     for (let d = 0; d < days; d++) {
@@ -1578,7 +1618,8 @@
           const inner = el("button", "cls");
           inner.type = "button";
           inner.addEventListener("click", () => openSheet(c, d, p));
-          inner.style.setProperty("--cc", K.courseColor(c.id));   // v0.9.69 授業ごとの色でマスを薄く塗る（よその時間割アプリの定番）
+          inner.style.setProperty("--cc", ccol[c.id] && ccol[c.id] !== "rainbow" ? ccol[c.id] : K.courseColor(c.id));
+          if (ccol[c.id] === "rainbow") inner.classList.add("rb"); else if (ccol[c.id]) inner.classList.add("own");   // v0.9.81 自分で選んだ色
           inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (attN(c.id)) foot.append(el("span", "cnt-badge" + (((cnt[c.id] || {}).dates || []).includes(todayKey()) ? " on" : ""), "✓" + attN(c.id)));
@@ -1608,9 +1649,8 @@
     // v0.9.79 土曜の列を出す／しまう（土曜に授業があるときは出しっぱなし）
     // v0.9.80 マスの色：なし（既定）／淡いパステル
     const opts = el("div", "tt-opts");
-    const pastel = store.get("ttColor", "none") === "pastel";
-    const col = el("button", "plain tt-sat", pastel ? "色をなしにする" : "マスに淡い色をつける"); col.type = "button";
-    col.addEventListener("click", () => { store.set("ttColor", pastel ? "none" : "pastel"); renderTT(); });
+    const col = el("button", "plain tt-sat", "🎨 カスタマイズ"); col.type = "button";
+    col.addEventListener("click", openCustom);
     opts.append(col);
     if (!past && !hasSat) {
       const sat = el("button", "plain tt-sat", days === 6 ? "土曜の列をしまう" : "＋ 土曜の列を出す"); sat.type = "button";
@@ -1711,7 +1751,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });

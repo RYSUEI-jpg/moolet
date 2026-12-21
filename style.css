@@ -770,3 +770,19 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .shu-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);
   background:var(--card);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
 .shu-item .c{font-size:var(--fs-xs);color:var(--accent)}
+
+/* v0.9.81 カスタマイズ：虹色・授業ごとの色 */
+@keyframes rbw{to{background-position:200% 0}}
+.grid .cls.own{background:color-mix(in srgb,var(--cc) 30%,var(--card));border-color:color-mix(in srgb,var(--cc) 50%,var(--line))}
+.grid.rainbow .cls,.grid .cls.rb{background:linear-gradient(110deg,#ffb3b3,#ffd59e,#fff3a0,#b8f0b0,#a8e4ff,#c8b4ff,#ffb3e6,#ffb3b3);background-size:200% 100%;animation:rbw 3s linear infinite;border-color:transparent;color:#3a3a36}
+.grid.rainbow .cls.own{animation:none;background:color-mix(in srgb,var(--cc) 30%,var(--card))}
+@media (prefers-reduced-motion:reduce){.grid.rainbow .cls,.grid .cls.rb{animation:none}}
+.cust .seg{margin-bottom:12px}
+.cust-list{display:flex;flex-direction:column;gap:10px;margin:6px 0 12px;max-height:46vh;overflow:auto}
+.cust-row .t{display:block;font-weight:600;font-size:var(--fs-sm);margin-bottom:4px}
+.cust-row .sw{display:flex;flex-wrap:wrap;gap:6px}
+.swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--fg)}
+.swatch.auto{background:var(--card);position:relative}
+.swatch.auto::after{content:"";position:absolute;inset:6px;border-top:2px solid var(--muted);transform:rotate(-45deg) translateY(6px)}
+.swatch.rbw{background:conic-gradient(#ff8a8a,#ffd27a,#fff07a,#8fe08a,#7ad0ff,#b49aff,#ff8ad8,#ff8a8a)}
