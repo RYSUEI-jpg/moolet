@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   prefs TEXT NOT NULL DEFAULT '{}', -- 通知の設定 {day1,h3,h1,morning}
   push TEXT,                      -- 通知の宛先（ブラウザの購読情報）
   ntt TEXT NOT NULL DEFAULT '[]', -- 出席の通知用の時間割 [{w,s,cid,name,url}]（出席の通知を選んだ人だけ。v0.9.51 で追加：ALTER TABLE users ADD COLUMN ntt TEXT NOT NULL DEFAULT '[]'）
+  past TEXT NOT NULL DEFAULT '[]', -- 昔とった授業 [{tm,name,cid}]（見せると決めた人だけ。v0.9.102 で追加：ALTER TABLE users ADD COLUMN past TEXT NOT NULL DEFAULT '[]'）
   pet TEXT NOT NULL DEFAULT '{}', -- 相棒となでた回数 {b,m,n}（フレンドのランキング用。v0.9.38 で追加：ALTER TABLE users ADD COLUMN pet TEXT NOT NULL DEFAULT '{}'）
   created INTEGER NOT NULL,
   updated INTEGER NOT NULL

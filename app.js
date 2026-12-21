@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.101"
+  const APP_VERSION = "0.9.102"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1786,7 +1786,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "frPast"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1814,7 +1814,8 @@
     const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1], l: pet[2] || 1 },
       tt: mine.filter((_, i) => pick.includes(i)).concat(extra) });
     friends = [
-      mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 18, 6]),
+      Object.assign(mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 18, 6]),
+        { past: [{ tm: "2026-1", name: "経営学入門A", cid: 991 }, { tm: "2026-1", name: "プログラミング基礎", cid: 992 }, { tm: "2025-2", name: "心理学概論", cid: 993 }] }),
       mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 9, 4]),
       mk("d3", "ゆい", [], [{ d: 1, p: 2, cid: 904, name: "日本文学史" }, { d: 4, p: 3, cid: 905, name: "美術論" }], ["me", 3, 2]),
     ];
@@ -1841,6 +1842,8 @@
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl };
+      // v0.9.102 昔とった授業：見せると決めた人だけ（既定はオフ）
+      if (srv.fr) body.past = store.get("frPast", false) ? pastCourses().map((c) => ({ tm: termKeys(c)[0], name: c.name, cid: c.id })) : [];
       if (srv.fr) { const bb = bond(); body.pet = { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }
       // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
       if (srv.nt) {
@@ -2153,7 +2156,12 @@
     const more = el("details", "fr-more"); more.id = "frMore";
     more.open = !friends.length;
     more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox, stop);
-    box.append(rbox, sec, list, rank, gsec, glist, more);
+    // v0.9.102 昔とった授業を見せるか（既定はオフ）
+    const pastSw = el("label", "chk-line fr-past-sw");
+    const pcb = el("input"); pcb.type = "checkbox"; pcb.checked = store.get("frPast", false);
+    pcb.addEventListener("change", () => { store.set("frPast", pcb.checked); lastSync = ""; srvSync(); cheer(pcb.checked ? "昔とった授業も友だちに見せるよ。話のきっかけになるといいね" : "昔とった授業は見せないようにしたよ", "happy"); });
+    pastSw.append(pcb, el("span", "", "昔とった授業も友だちに見せる（授業名と学期だけ）"));
+    box.append(rbox, sec, list, pastSw, rank, gsec, glist, more);
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
@@ -2281,6 +2289,11 @@
   }
 
   // 友だちと自分の時間割を重ねて見る
+  function pastCourses() {
+    if (!data) return [];
+    const cur = curTerm();
+    return data.courses.concat(data.others || []).filter((c) => { const k = termKeys(c)[0]; return k && k < cur; });
+  }
   function openFriend(fr) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", fr.name);
@@ -2315,6 +2328,22 @@
     }
     const wrap = el("div", "grid-card"); wrap.append(t);
     sh.append(wrap);
+    // v0.9.102 昔とった授業（相手が見せているときだけ）。自分も取っていた授業に印
+    if ((fr.past || []).length) {
+      const mineIds = new Set(data.courses.concat(data.others || []).map((c) => c.id));
+      const det = el("details", "fr-past");
+      const same = fr.past.filter((x) => mineIds.has(x.cid)).length;
+      det.append(el("summary", "", `昔とった授業（${fr.past.length}）` + (same ? `・いっしょだった ${same}` : "")));
+      const byT = {};
+      fr.past.forEach((x) => { (byT[x.tm] = byT[x.tm] || []).push(x); });
+      Object.keys(byT).sort().reverse().forEach((k) => {
+        det.append(el("p", "fr-past-t", termName(k)));
+        const ul = el("div", "fr-past-l");
+        byT[k].forEach((x) => { const r = el("span", "fr-past-i" + (mineIds.has(x.cid) ? " same" : ""), x.name); if (mineIds.has(x.cid)) r.title = "自分も取っていた"; ul.append(r); });
+        det.append(ul);
+      });
+      sh.append(det);
+    }
     if (fr.updated) sh.append(el("p", "muted small", "友だちの時間割：" + new Date(fr.updated).toLocaleDateString("ja-JP") + " 時点"));
     const rm = el("button", "plain danger rm", "友だちをやめる"); rm.type = "button";
     rm.addEventListener("click", async () => {
@@ -2560,7 +2589,7 @@
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
-      "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）だけです。課題や締切、出席の中身は見えません。",
+      "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、それに「昔とった授業も見せる」をオンにした人は昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [

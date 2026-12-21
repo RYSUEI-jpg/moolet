@@ -32,6 +32,12 @@ function cleanTT(tt) {
     cid: x.cid | 0, name: str(x.name, 80),
   })).filter((x) => x.name);
 }
+// v0.9.102 昔とった授業（フレンドに見せると決めた人だけ）[{tm:"2026-1", name, cid}]
+function cleanPast(a) {
+  if (!Array.isArray(a)) return [];
+  return a.slice(0, 200).map((x) => ({ tm: /^\d{4}-[12]$/.test(x && x.tm) ? x.tm : "", name: str(x && x.name, 80), cid: (x && x.cid) | 0 }))
+    .filter((x) => x.tm && x.name);
+}
 function cleanDL(dl) {
   if (!Array.isArray(dl)) return [];
   return dl.slice(0, 100).map((x) => ({ id: x.id | 0, title: str(x.title, 120), due: x.due | 0, course: str(x.course, 80) }))
@@ -195,6 +201,7 @@ async function api(req, env) {
       const set = [], val = [];
       if ("name" in body) { set.push("name = ?"); val.push(str(body.name, 20).trim()); }
       if ("tt" in body) { set.push("tt = ?"); val.push(JSON.stringify(cleanTT(body.tt))); }
+      if ("past" in body) { set.push("past = ?"); val.push(JSON.stringify(cleanPast(body.past))); }
       if ("dl" in body) { set.push("dl = ?"); val.push(JSON.stringify(cleanDL(body.dl))); }
       if ("prefs" in body || "bud" in body) {
         // 相棒の名前・性格・口調は、通知の設定を送り直しても消さない
@@ -236,8 +243,8 @@ async function api(req, env) {
 
   if (path === "/api/friends" && req.method === "GET") {
     const rs = await env.DB.prepare(
-      "SELECT u.id, u.name, u.tt, u.updated, u.pet FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
-    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated, pet: petOf(u) })), 200, req, env);
+      "SELECT u.id, u.name, u.tt, u.updated, u.pet, u.past FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
+    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated, pet: petOf(u), past: (() => { try { return JSON.parse(u.past || "[]"); } catch { return []; } })() })), 200, req, env);
   }
   // コードを入れると申請になる。相手が承認したら友だち。相手からも申請が来ていれば、その場で友だち
   if (path === "/api/friends" && req.method === "POST") {
@@ -308,7 +315,7 @@ async function api(req, env) {
     const code = await newCode(env);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
-      env.DB.prepare("UPDATE users SET name = '', tt = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
+      env.DB.prepare("UPDATE users SET name = '', tt = '[]', past = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
       env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
       env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
     ]);
