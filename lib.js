@@ -154,6 +154,7 @@
       id: e.id,
       title: e.activityname || e.name,
       due: e.timesort,
+      mod: e.modulename || "",
       url: e.url || (e.action && e.action.url) || site + "/my/",
       course: e.course ? { id: e.course.id, name: e.course.fullname } : null,
     }));
@@ -170,7 +171,7 @@
         const title = e.activityname || e.name;
         if (haveKey.has((e.course && e.course.id) + ":" + title)) return;
         events.push({
-          id: e.id, title, due, extra: true,
+          id: e.id, title, due, extra: true, mod: e.modulename || "",
           url: e.url || site + "/calendar/view.php?view=upcoming",
           course: e.course ? { id: e.course.id, name: e.course.fullname } : null,
         });

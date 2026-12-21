@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.75"
+  const APP_VERSION = "0.9.77"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -790,11 +790,31 @@
     return "それ以降";
   }
 
+  let taskFilter = null;   // v0.9.76 授業で絞り込み（授業id）。アプリを開き直すと「すべて」に戻る
   function renderTasks(ev, now) {
     const box = $("tabTasks");
     box.textContent = "";
     const doneN = data.events.filter((e) => done[e.id] && e.due > now).length;
-    const od = overdue();
+    let od = overdue();
+    // 授業で絞り込むチップ（よその課題アプリの定番）。課題のある授業が2つ以上のときだけ
+    const cids = new Map();
+    od.concat(ev).forEach((e) => { if (e.course) cids.set(e.course.id, nick[e.course.id] || K.shortName(e.course.name)); });
+    if (taskFilter && !cids.has(taskFilter)) taskFilter = null;
+    if (cids.size >= 2) {
+      const bar = el("div", "task-chips");
+      const chip = (label, id, n) => {
+        const b = el("button", "chip");
+        b.type = "button"; b.setAttribute("aria-pressed", String(taskFilter === id));
+        if (id) { b.append(dot(id)); }
+        b.append(el("span", "", label), el("small", "", String(n)));
+        b.addEventListener("click", () => { taskFilter = id; render(); });
+        return b;
+      };
+      bar.append(chip("すべて", null, od.length + ev.length));
+      [...cids].forEach(([id, name]) => bar.append(chip(name, id, od.concat(ev).filter((e) => e.course && e.course.id === id).length)));
+      box.append(bar);
+    }
+    if (taskFilter) { const f = (e) => e.course && e.course.id === taskFilter; od = od.filter(f); ev = ev.filter(f); }
     if (od.length) {
       const sec = el("div", "sec od-sec");
       sec.append(el("h2", "", "期限切れ（未提出のまま）"), el("span", "count", od.length + "件"));
@@ -812,7 +832,7 @@
     }
 
     if (!ev.length) {
-      const odN = overdue().length;
+      const odN = od.length;
       const em = emptyBuddy(odN ? "これからの締切はありません" : "ぜんぶ片づいてる", odN ? "上の期限切れだけ、Moodleで確かめてください" : "今出せる課題はありません。ひと休みしよう", odN ? "look" : "happy", 96);
       em.classList.add("empty");
       box.append(em);
@@ -822,7 +842,9 @@
       const wrap = el("div", "next-wrap");
       const next = el("a", "next u-" + K.urgency(fl));
       next.href = f.url; next.target = "_blank"; next.rel = "noopener";
-      next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), el("div", "ttl", f.title),
+      const ttl = el("div", "ttl", f.title);
+      if (f.mod === "quiz") ttl.append(el("span", "tag tag-quiz", "小テスト"));
+      next.append(el("div", "lab", "次の締切"), el("div", "left", K.leftText(fl)), ttl,
         courseLine(f, "meta"), el("div", "due", K.fmtDue(f.due) + " まで"));
       wrap.append(next, checkBtn(f));
       box.append(wrap);
@@ -837,9 +859,11 @@
         list.forEach((e) => {
           const left = e.due - now, d = new Date(e.due * 1000);
           const row = el("div", "item u-" + K.urgency(left));
+          if (e.course) row.style.setProperty("--cc", K.courseColor(e.course.id));
           const a = el("a");
           a.href = e.url; a.target = "_blank"; a.rel = "noopener";
           const t = el("span", "t", e.title);
+          if (e.mod === "quiz") t.append(el("span", "tag tag-quiz", "小テスト"));
           if (e.extra) t.append(el("span", "tag", "タイムライン外"));
           a.append(t, courseLine(e, "c"));
           const when = el("span", "when");
@@ -852,17 +876,36 @@
         box.append(sec, ul);
       });
     }
+    // 済にした課題：たたんだ一覧で1件ずつ戻せる（よその課題アプリの「完了済み」）。全部戻すボタンもその中に（v0.9.76）
     if (doneN) {
-      const u = el("button", "plain", `済にした${doneN}件を戻す`);
-      u.type = "button";
-      u.style.cssText = "display:block;margin:16px auto 0";
-      // 戻すのは数えたもの（これからの締切）だけ。押しまちがえても吹き出しの「もどす」で元どおり（v0.9.61）
-      u.addEventListener("click", () => {
-        const ids = data.events.filter((e) => done[e.id] && e.due > Date.now() / 1000).map((e) => e.id), prev = ids.map((id) => [id, done[id]]);
-        ids.forEach((id) => delete done[id]); store.set("done", done); render();
-        cheer(`${ids.length}件を一覧に戻したよ`, "happy", () => { prev.forEach(([id, v]) => { done[id] = v; }); store.set("done", done); render(); });
+      const dl = data.events.filter((e) => done[e.id] && e.due > now).sort((a, b) => a.due - b.due);
+      const det = el("details", "done-box");
+      det.append(el("summary", "", `済にした課題（${doneN}件）`));
+      const ul = el("div", "list");
+      dl.forEach((e) => {
+        const row = el("div", "item done-row");
+        const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+        a.append(el("span", "t", e.title), courseLine(e, "c"));
+        const back = el("button", "plain", "戻す"); back.type = "button";
+        back.addEventListener("click", () => {
+          const v = done[e.id]; delete done[e.id]; store.set("done", done); render();
+          cheer("一覧に戻したよ", "happy", () => { done[e.id] = v; store.set("done", done); render(); });
+        });
+        row.append(a, back); ul.append(row);
       });
-      box.append(u);
+      det.append(ul);
+      if (doneN > 1) {
+        const u = el("button", "plain", `${doneN}件ぜんぶ戻す`);
+        u.type = "button";
+        u.style.cssText = "display:block;margin:10px auto 0";
+        u.addEventListener("click", () => {
+          const ids = dl.map((e) => e.id), prev = ids.map((id) => [id, done[id]]);
+          ids.forEach((id) => delete done[id]); store.set("done", done); render();
+          cheer(`${ids.length}件を一覧に戻したよ`, "happy", () => { prev.forEach(([id, v]) => { done[id] = v; }); store.set("done", done); render(); });
+        });
+        det.append(u);
+      }
+      box.append(det);
     }
   }
 
@@ -2356,7 +2399,7 @@
       "なでた回数は、フレンドのなでなでランキングに出ます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
-      "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧の下の「済にした○件を戻す」で戻せます。",
+      "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧のいちばん下の「済にした課題」から1件ずつ戻せます。",
       "締切を過ぎてまだ「済」にしていない課題は、ホームの赤い帯と課題の画面にまとめて出ます（7日間）。"]],
     ["時間割", [
       "空いているマスを押すと、そこに入れる授業を選べます。",
@@ -2705,7 +2748,7 @@
       ["期末レポート 構想メモ", 3, 2 * D + 3 * H], ["演習問題 5", 5, 3 * D + 10 * H], ["グループ発表資料", 4, 5 * D], ["中間テスト", 6, 8 * D],
       ["第9回 振り返りシート", 2, -(1 * D + 4 * H)],   // 期限切れ
     ];
-    const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, url: site + "/mod/assign/" + (i + 1),
+    const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, mod: /テスト/.test(title) ? "quiz" : "assign", url: site + "/mod/" + (/テスト/.test(title) ? "quiz" : "assign") + "/" + (i + 1),
       course: { id: courses[ci].id, name: courses[ci].name } }));
     const att = {};
     [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
