@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.57"
+  const APP_VERSION = "0.9.58"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -649,7 +649,7 @@
     clearTimeout(cheerT);
     // 「もどす」付きは6秒。指やフォーカスが乗っている間は消さない
     const bye = () => { if (c.matches(":hover, :focus-within")) { cheerT = setTimeout(bye, 1000); return; } c.classList.add("out"); setTimeout(() => c.remove(), 300); };
-    cheerT = setTimeout(bye, undo ? 6000 : 1800);
+    cheerT = setTimeout(bye, Math.min(9000, Math.max(undo ? 6000 : 1800, String(text).length * 110)));   // 長い文は読める時間だけ残す（v0.9.58）
   }
   // 相棒の性格（v0.9.51）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   // 性格（v0.9.56）：セリフは talk.js の MOOLET_LINES に性格ごと100個。all と att は読むたびに1つ選ぶ
@@ -2221,6 +2221,7 @@
     ["困ったとき", [
       "通知が来ない：アプリを完全に閉じて開き直し、設定のいちばん下の版が新しくなっているか見てください。そのあと、ベル →「このスマホで表示を試す」で、スマホが通知を出せるか確かめられます。",
       "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って ↻ を押してください。",
+      "「ローカルネットワーク上の他のデバイスへのアクセス」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるため、Chromeが聞いてきます。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしてしまったら、アドレスバー左のアイコン →「権限」で許可に戻してください。",
       "ログインし直したい・やめたい：設定 →「ログアウトしてデータを消す」。このスマホとサーバーのデータが消えます。"]],
     ["安全のために", [
       "大学のパスワードは保存しません。ログインしたあとは、Moodle が出す合鍵だけをこのスマホの中に置きます。",
@@ -2403,12 +2404,26 @@
     });
   }
 
+  // v0.9.58 学内Wi-Fiでは大学のMoodleが学内の住所に見え、Chromeが「ローカルネットワーク」の許可を聞く。
+  // まだ答えていない人には先に一言、ブロックした人には戻し方を出す（Chromeだけ。ほかのブラウザは null）
+  async function lnaState() {
+    for (const name of ["local-network-access", "local-network"]) {
+      try { return (await navigator.permissions.query({ name })).state; } catch (e) { /* 対応していない */ }
+    }
+    return null;
+  }
+  const LNA_DENIED = "Moodleにつながらなかった。大学のWi-Fiなら、Chromeの「ローカルネットワーク」がブロックになっているかも。アドレスバー左のアイコン →「権限」で許可に戻せるよ";   // 「ブロック」と返すだけのブラウザもあるので言い切らない
   async function refresh() {
     if (DEMO) { if (data) render(); setStatus("デモ中"); return; }
     $("btnReload").disabled = true;
     $("btnReload").classList.add("spin");
     setStatus("更新中…");
     $("topBuddy").classList.add("loading");
+    const lna = await lnaState();
+    if (lna === "prompt" && !store.get("lnaHint")) {
+      store.set("lnaHint", 1);
+      cheer("大学のWi-Fiだと「ローカルネットワーク」の確認が出ることがあるよ。大学のMoodleにつなぐだけだから「許可する」で大丈夫", "wink");
+    }
     try {
       await loadData();
       render();
@@ -2420,7 +2435,8 @@
         $("loginMsg").className = "msg ng";
       } else {
         setStatus(data ? "更新できず" : "更新できませんでした", true);
-        cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
+        const denied = navigator.onLine !== false && (await lnaState()) === "denied";
+        cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : denied ? LNA_DENIED : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
         if (data) { renderTasks(live(), Date.now() / 1000); }
       }
     }
