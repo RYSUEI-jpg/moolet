@@ -704,3 +704,9 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .cheer-undo{opacity:1;text-decoration:none;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:0 14px;font-weight:700}
 .tour-row button.quiet{background:none;color:var(--muted);border:1px solid var(--line);font-weight:600}
 .tour-tip:focus{outline:none}
+/* v0.9.62 Moodleの出席の記録 */
+.att-rec{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:var(--accent-soft)}
+.att-rec:empty{display:none}
+.att-rec b{display:block;color:var(--accent)}
+.att-rec p{margin:4px 0 0}
+.att-rec .plain{margin-top:4px}

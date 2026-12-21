@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.61"
+  const APP_VERSION = "0.9.62"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -383,15 +383,50 @@
     } catch (e) { attFail.add(c.id); return false; }
     finally { attBusy.delete(c.id); }
   }
+  // v0.9.62 Moodleの出席の記録：公式アプリと同じ入口（tool_mobile_get_content → mod_attendance の mobile_view_activity）で
+  // 学生本人のまとめ（記録された回数・得点・割合）を読む。cmid と courseid だけ渡す（sessid・status は渡さない＝出席は付けない）
+  let attRec = store.get("attRec", {});        // 授業id → { n, all, pct, pts, at } か { fail: true, at }
+  const ATTREC_TTL = 6 * 3600 * 1000;
+  function parseAttSummary(html) {
+    const out = {};
+    const re = /mod_attendance\.(\w+)'\s*\|\s*translate\s*\}\}\s*<\/ion-col>\s*<ion-col[^>]*>\s*([^<]*?)\s*<\/ion-col>/g;
+    let m;
+    while ((m = re.exec(html))) if (!(m[1] in out)) out[m[1]] = m[2].trim();
+    if (!("sessionscompleted" in out)) return null;
+    const num = (v) => { const x = parseFloat(String(v || "").replace(/[^\d.]/g, "")); return isFinite(x) ? x : null; };
+    return { n: num(out.sessionscompleted), all: num(out.sessionstotal), pct: out.percentagesessionscompleted || "", pts: out.pointssessionscompleted || "" };
+  }
+  async function readAttRec(c, force) {
+    const a = att[c.id];
+    const cm = a && a.url && /\/mod\/attendance\/view\.php/.test(a.url) && new URL(a.url).searchParams.get("id");
+    if (!cm) return false;
+    const r = attRec[c.id];
+    if (!force && r && Date.now() - r.at < ATTREC_TTL) return false;
+    try {
+      const j = await ws("tool_mobile_get_content", { component: "mod_attendance", method: "mobile_view_activity",
+        args: [{ name: "cmid", value: cm }, { name: "courseid", value: c.id }] });
+      const html = ((j && j.templates) || []).map((t) => t.html || "").join("");
+      const sum = parseAttSummary(html);
+      attRec[c.id] = sum ? Object.assign(sum, { at: Date.now() }) : { fail: true, at: Date.now() };
+    } catch (e) { attRec[c.id] = { fail: true, at: Date.now(), why: e.code || "" }; }
+    store.set("attRec", attRec);
+    return true;
+  }
+  // 「出席率 80%（Moodleの記録 10回）」。読めていなければ null
+  const attRecText = (id) => {
+    const r = attRec[id];
+    if (!r || r.fail || r.n == null) return null;
+    return (r.pct ? `出席率 ${r.pct}` : `記録 ${r.n}回`) + `（Moodleの記録済み ${r.n}回${r.all ? "・全" + r.all + "回" : ""}）`;
+  };
   async function checkAttendance() {
     if (DEMO) return;
     const DAY = 86400000;
     let changed = false;
     for (const c of ttCourses().filter((x) => place(x))) {
-      if (att[c.id] && Date.now() - att[c.id].at < DAY) continue;
-      if (await findAtt(c)) changed = true;
+      if (!(att[c.id] && Date.now() - att[c.id].at < DAY) && await findAtt(c)) changed = true;
+      if (await readAttRec(c)) changed = true;
     }
-    if (changed) renderTT();
+    if (changed) { renderTT(); renderHome(); }
   }
 
 
@@ -1022,7 +1057,7 @@
         });
         top.append(a);
       }
-      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました（Moodleで送れたか確かめてね）・" : "") + `出席 ${attN(c.id)}回`));
+      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました（Moodleで送れたか確かめてね）・" : "") + (attRecText(c.id) || `出席 ${attN(c.id)}回`)));
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
         el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
@@ -1342,6 +1377,23 @@
     drawAtt();
     sh.append(attBox);
 
+    // Moodleの出席の記録（v0.9.62）。読めた授業だけ。自分で数える欄はそのまま残す
+    const rec = el("div", "att-rec");
+    const drawRec = () => {
+      rec.textContent = "";
+      const r = attRec[c.id];
+      if (!r) return;
+      if (r.fail) { rec.append(el("p", "muted small", "Moodleの出席の記録は読めませんでした。下で自分で数えられます。")); return; }
+      const ago = Math.round((Date.now() - r.at) / 3600000);
+      rec.append(el("b", "", "Moodleの出席の記録"),
+        el("p", "", `記録済み ${r.n}回${r.all ? "（全" + r.all + "回）" : ""}` + (r.pct ? `・出席率 ${r.pct}` : "") + (r.pts ? `（得点 ${r.pts}）` : "")),
+        el("p", "muted small", `先生がMoodleに付けた記録です（${ago < 1 ? "さっき" : ago + "時間前に"}確認）。`));
+      const rb = el("button", "plain", "いま読み直す"); rb.type = "button";
+      rb.addEventListener("click", async () => { rb.disabled = true; rb.textContent = "読み直し中…"; await readAttRec(c, true); drawRec(); renderHome(); });
+      rec.append(rb);
+    };
+    drawRec();
+    sh.append(rec);
     // 自分で数える出席（紙の出席など）
     const ac = el("div", "att-count");
     const drawAc = () => {
