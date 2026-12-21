@@ -127,6 +127,13 @@
 
     // 今学期 = 締切のある授業と同じカテゴリ（例: 2026後期講義）
     const cats = new Set(rawEv.map((e) => e.course && e.course.coursecategory).filter(Boolean));
+    // v0.9.99 カテゴリ名から年度・前期後期を読む（例「2026後期講義」「令和8年度 前期」「26年度春学期」）
+    {
+      const t = new Date(now * 1000), m = t.getMonth(), fy = m >= 3 ? t.getFullYear() : t.getFullYear() - 1, half = m >= 3 && m <= 8 ? 1 : 2;
+      const named = new Set();
+      allCourses.forEach((c) => { const k = catTerm(c && c.coursecategory); if (k && k.y === fy && (!k.h || k.h === half)) named.add(c.coursecategory); });
+      named.forEach((x) => cats.add(x));
+    }
     if (!cats.size) recent.slice(0, 3).forEach((c) => cats.add(c.coursecategory));
     const seen = new Set();
     const courses = [];
@@ -137,7 +144,7 @@
         id: c.id,
         name: c.fullname,
         url: c.viewurl,
-        hint: [c.shortname, c.idnumber, stripHtml(c.summary)].join(" "),
+        hint: [(c.customfields || []).map((f) => (f.name || "") + " " + (f.value || f.valueraw || "")).join(" "), c.shortname, c.idnumber, c.coursecategory, stripHtml(c.summary)].join(" "),
       });
     });
 
@@ -146,7 +153,8 @@
     allCourses.forEach((c) => {
       if (!c || seen.has(c.id)) return;
       seen.add(c.id);
-      others.push({ id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", end: c.enddate || 0 });
+      others.push({ id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", end: c.enddate || 0,
+        hint: [(c.customfields || []).map((f) => (f.name || "") + " " + (f.value || f.valueraw || "")).join(" "), c.shortname, c.idnumber].join(" ") });
     });
     others.sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
 
@@ -183,11 +191,31 @@
 
   // 授業名などに「金曜2限」「木3」のような書き方があれば、曜日と時限を読み取る
   const Z2H = (s) => (s || "").replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
+  // v0.9.99 読める書き方を増やした：「月曜1限」「月1・2限」「(月)2」「月曜日 第3時限」「水4-5」「Mon 2」「Tue.3」「時間割 金3」など
+  const EN_DAY = { mon: "月", tue: "火", wed: "水", thu: "木", fri: "金", sat: "土" };
   function detectSlot(course) {
-    const text = Z2H(course.name + " " + (course.hint || ""));
-    let m = /(?<![0-9年])([月火水木金土])(?:曜日?)?\s*([1-5])\s*(?:限|時限)/.exec(text);
-    if (!m) m = /(?<![0-9])([月火水木金土])([1-5])(?![0-9日])/.exec(Z2H(course.hint || "").slice(0, 80));
+    const norm = (t) => Z2H(t || "").replace(/[（(［\[【]\s*([月火水木金土])\s*[）)］\]】]/g, "$1曜")
+      .replace(/\b(mon|tue|wed|thu|fri|sat)[a-z]*\.?/gi, (x, a) => EN_DAY[a.toLowerCase()] + "曜");
+    const text = norm(course.name + " " + (course.hint || "")), hint = norm(course.hint || "");
+    const pats = [
+      /(?<![0-9年])([月火水木金土])(?:曜日?)?\s*(?:第\s*)?([1-5])\s*(?:[・,，\-〜~]\s*[1-6]\s*)?(?:限|時限|コマ)/,
+      /(?<![0-9年])([月火水木金土])曜日?\s*(?:第\s*)?([1-5])(?![0-9日月年回分時週])/,
+      /(?<![0-9年])([月火水木金土])\s*([1-5])\s*(?:[・,，\-〜~]\s*[1-6])?(?![0-9日月年回分時週])/,
+    ];
+    for (const re of pats.slice(0, 2)) { const m = re.exec(text); if (m) return { d: DAYS.indexOf(m[1]), p: +m[2] }; }
+    const m = pats[2].exec(hint.slice(0, 200)) || pats[2].exec(Z2H(course.name || ""));
     return m ? { d: DAYS.indexOf(m[1]), p: +m[2] } : null;
+  }
+  // カテゴリ名の年度・学期（"2026後期" "令和8年度 前期" "26年度 春学期" "2026年度"）
+  function catTerm(name) {
+    const t = Z2H(name || "");
+    let y = 0, m;
+    if ((m = /(20[2-4][0-9])/.exec(t))) y = +m[1];
+    else if ((m = /令和\s*([0-9]{1,2})/.exec(t))) y = 2018 + +m[1];
+    else if ((m = /(?<![0-9])([2-4][0-9])\s*年度/.exec(t))) y = 2000 + +m[1];
+    if (!y) return null;
+    const h = /前期|春学期|第?1学期|1st/.test(t) ? 1 : /後期|秋学期|第?2学期|2nd/.test(t) ? 2 : 0;
+    return { y, h };
   }
 
   const courseColor = (id) => PALETTE[Math.abs(Number(id) || 0) % PALETTE.length];
