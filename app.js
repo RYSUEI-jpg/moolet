@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.73"
+  const APP_VERSION = "0.9.75"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1037,6 +1037,26 @@
     const pick = cur || nxt;
     const top = el("div", "card home-now");
     drawTopBuddy();
+    // v0.9.74 あいさつと今日のまとめ（よその学生向けアプリのホームの定番）
+    {
+      const h = now.getHours(), e0 = new Date(now); e0.setHours(23, 59, 59, 999);
+      const endT = e0.getTime() / 1000, nowT = now.getTime() / 1000;
+      const todayAll = data.events.filter((e) => e.due > nowT - 86400 && e.due <= endT && new Date(e.due * 1000).toDateString() === now.toDateString());
+      const tDone = todayAll.filter((e) => done[e.id]).length, leftC = rows.filter(([p]) => { const pt = periods[p - 1] || []; return !(pt[1] && toMin(pt[1]) <= mins); }).length;
+      const hi = h < 5 ? "夜ふかしだね" : h < 11 ? "おはよう" : h < 18 ? "こんにちは" : "こんばんは";
+      const g = el("div", "home-greet");
+      const parts = [];
+      parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");
+      parts.push(todayAll.length ? `今日の締切 ${todayAll.length}件` : "今日の締切なし");
+      g.append(el("b", "", hi), el("span", "", parts.join("・")));
+      if (todayAll.length) {
+        const bar = el("div", "home-prog"), fill = el("i");
+        fill.style.width = Math.round(tDone / todayAll.length * 100) + "%";
+        bar.append(fill);
+        g.append(bar, el("span", "home-prog-t", tDone === todayAll.length ? `${tDone}/${todayAll.length} 済・ぜんぶ終わった！` : `${tDone}/${todayAll.length} 済`));
+      }
+      box.append(g);
+    }
     if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       top.append(el("div", "lab", cur ? "いまの授業" : "次の授業"),
@@ -1131,21 +1151,35 @@
       box.append(all);
     }
 
-    // 今日の時間割
+    // 今日の時間割：縦のタイムライン。終わった授業は薄く、いまの授業・次の授業に「あと○分」、その授業の課題の数（v0.9.74）
     if (rows.length) {
       const s2 = el("div", "sec");
       s2.append(el("h2", "", "今日の時間割"), el("span", "count", rows.length + "コマ"));
-      const list = el("div", "list");
+      const tasksBy = {};
+      live().forEach((e) => { if (e.course) tasksBy[e.course.id] = (tasksBy[e.course.id] || 0) + 1; });
+      const list = el("div", "tl");
+      let marked = false;
       rows.forEach(([p, c]) => {
-        const pt = periods[p - 1] || [], past = pt[1] && toMin(pt[1]) <= mins;
-        const row = el("div", "item" + (p === pNow ? " now" : "") + (past ? " past" : ""));
+        const pt = periods[p - 1] || [], st = toMin(pt[0]), en = toMin(pt[1]);
+        const past = pt[1] && en <= mins, isNow = p === pNow;
+        const isNext = !isNow && !past && !marked && !rows.some(([q]) => q === pNow);
+        if (isNow || isNext) marked = true;
+        const row = el("div", "tl-row" + (isNow ? " now" : "") + (past ? " past" : "") + (isNext ? " tl-next" : ""));
+        const dotc = el("span", "tl-dot");
+        if (past) dotc.innerHTML = CHECK;
         const time = el("span", "time"); time.append(el("b", "", pt[0] || ""), p + "限");
-        const b = el("button", "row-btn"); b.type = "button";
+        const b = el("button", "tl-card"); b.type = "button";
+        b.style.setProperty("--cc", K.courseColor(c.id));
         b.addEventListener("click", () => openSheet(c, wd, p));
         const t = el("span", "t", nick[c.id] || K.shortName(c.name));
-        if (p === pNow) t.append(el("span", "pill-now", "いま"));
+        if (isNow) t.append(el("span", "pill-now", "いま"));
         b.append(t);
-        row.append(time, b);
+        const sub = [];
+        if (isNow && pt[1]) sub.push(`あと${Math.max(1, en - mins)}分で終わる`);
+        else if (isNext && pt[0] && st - mins <= 180) sub.push(st - mins <= 0 ? "まもなく" : `あと${st - mins}分で始まる`);
+        if (tasksBy[c.id]) sub.push(`課題 ${tasksBy[c.id]}件`);
+        if (sub.length) b.append(el("span", "c", sub.join("・")));
+        row.append(time, dotc, b);
         list.append(row);
       });
       box.append(s2, list);
