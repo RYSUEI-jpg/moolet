@@ -872,3 +872,4 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .fr-past-i.same{border-color:var(--accent);color:var(--accent);font-weight:700}
 .fr-past-i.same::before{content:"いっしょ・"}
 .fr-past-sw{margin:4px 2px 12px;font-size:var(--fs-sm)}
+.sheet-fr{margin:8px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:var(--fs-sm)}.sheet-fr p{margin:2px 0}
