@@ -756,3 +756,8 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .done-box{margin-top:18px}
 .done-box summary{cursor:pointer;color:var(--muted);font-size:var(--fs-sm);font-weight:600;padding:8px 4px}
 .done-row .t{text-decoration:line-through;color:var(--muted)}
+
+/* v0.9.78 データの引き継ぎ */
+.chk-line{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-size:var(--fs-sm);color:var(--muted)}
+.chk-line input{margin-top:3px;accent-color:var(--accent)}
+.xfer-card .fr-row{justify-content:flex-start}

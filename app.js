@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.77"
+  const APP_VERSION = "0.9.78"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -558,6 +558,7 @@
     if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
     if (!store.get("tour", 0) && !tourOn) setTimeout(startTour, 500);
     else setTimeout(askAtt, 800);
+    if (sessionStorage.getItem("moolet-imported")) { sessionStorage.removeItem("moolet-imported"); setTimeout(() => cheer("データを引き継いだよ。おかえり！", "happy"), 900); }
   }
   let polled = false;
 
@@ -1669,6 +1670,27 @@
     return j;
   }
   const saveSrv = () => store.set("srv", srv);
+  // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge"];
+  function exportData(withSrv) {
+    const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
+    XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
+    if (withSrv && srv && srv.id) out.srv = srv;
+    return out;
+  }
+  function importData(j) {
+    if (!j || j.app !== "moolet" || typeof j.data !== "object") throw new Error("not moolet");
+    const when = new Date(j.at || 0);
+    const other = j.site && auth && j.site !== auth.site;
+    const msg = `${when.getMonth() + 1}/${when.getDate()} ${pad(when.getHours())}:${pad(when.getMinutes())} に書き出したデータを読み込みます。\n今のスマホの時間割・出席の回数・相棒などは、このデータで置き換わります。`
+      + (other ? "\n\n※ 別の大学のMoodleで書き出したデータです。授業が合わないかもしれません。" : "")
+      + (j.srv && !(srv && srv.id === j.srv.id) ? "\n\nフレンド・通知のつながりも、このデータのものに切り替わります。" : "");
+    if (!confirm(msg)) return;
+    Object.entries(j.data).forEach(([k, v]) => { if (XFER_KEYS.includes(k)) localStorage.setItem(PFX + k, JSON.stringify(v)); });
+    if (j.srv && j.srv.id && j.srv.secret) localStorage.setItem(PFX + "srv", JSON.stringify(j.srv));
+    sessionStorage.setItem("moolet-imported", "1");
+    location.reload();
+  }
   // v0.9.71 デモ用の見本の友だち・グループ。自分のデモの時間割から「同じ授業」「空きコマ」が出るように作る
   function demoFriends() {
     if (srv && srv.fr) return;
@@ -2432,6 +2454,7 @@
       "通知が来ない：アプリを完全に閉じて開き直し、設定のいちばん下の版が新しくなっているか見てください。そのあと、ベル →「このスマホで表示を試す」で、スマホが通知を出せるか確かめられます。",
       "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って、画面を下に引っぱって読み直してください。",
       "「ローカルネットワーク上の他のデバイスへのアクセス」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるため、Chromeが聞いてきます。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしてしまったら、アドレスバー左のアイコン →「権限」で許可に戻してください。",
+      "機種変更・ブラウザを変える：古いスマホで 設定 →「データの引き継ぎ」→「書き出す」。できたファイルを新しいスマホに送り、Moodleにログインしてから同じ所の「読み込む」で選びます。",
       "ログインし直したい・やめたい：設定 →「ログアウトしてデータを消す」。このスマホとサーバーのデータが消えます。"]],
     ["安全のために", [
       "大学のパスワードは保存しません。ログインしたあとは、Moodle が出す合鍵だけをこのスマホの中に置きます。",
@@ -2516,6 +2539,37 @@
     });
     per.append(tbl);
 
+    // v0.9.78 データの引き継ぎ（機種変更・ブラウザを変えるとき）。Moodle の合鍵は入れない（新しいスマホでログインし直す）
+    {
+      const xc = el("div", "card xfer-card");
+      xc.append(el("h2", "", "データの引き継ぎ"),
+        el("p", "muted", "機種変更やブラウザを変えるときに。時間割・授業の名前・出席の回数・済にした課題・相棒・プロフィールを1つのファイルにまとめます。"));
+      const withFr = el("label", "chk-line");
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = !!(srv && srv.id);
+      withFr.append(cb, el("span", "", "フレンド・通知のつながりも入れる（ファイルは人に渡さないでください）"));
+      if (srv && srv.id) xc.append(withFr);
+      const row = el("div", "fr-row");
+      const save = el("button", "", "書き出す"); save.type = "button";
+      save.addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(exportData(cb.checked))], { type: "application/json" });
+        const d = new Date(), name = `moolet-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+        const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        cheer(`「${name}」をダウンロードに保存したよ。新しいスマホに送って「読み込む」で戻せるよ`, "happy");
+      });
+      const load = el("button", "ghost", "読み込む"); load.type = "button";
+      const fi = el("input"); fi.type = "file"; fi.accept = ".json,application/json,text/plain"; fi.hidden = true;
+      load.addEventListener("click", () => fi.click());
+      fi.addEventListener("change", async () => {
+        const f = fi.files && fi.files[0]; fi.value = "";
+        if (!f) return;
+        try { importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
+      });
+      row.append(save, load, fi);
+      xc.append(row, el("p", "muted small", "新しいスマホでは、先に大学のMoodleにログインしてから「読み込む」を押します。ファイルはパスワードやMoodleの合鍵を含みません。"));
+      box.append(xc);
+    }
+
     // アカウント
     const acc = el("div", "card");
     acc.append(el("h2", "", "アカウント"),
@@ -2523,7 +2577,7 @@
     const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
     out2.type = "button";
     out2.addEventListener("click", async () => {
-      if (!confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
+      if (!confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。\n（残したいときは、先に上の「データの引き継ぎ」→「書き出す」）" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
       if (srv) {
         try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
