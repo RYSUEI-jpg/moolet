@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.56"
+  const APP_VERSION = "0.9.57"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1714,7 +1714,9 @@
     const sec = el("div", "sec"), list = el("div");
     const drawList = () => {
       sec.textContent = "";
-      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"));
+      const ad = el("button", "plain", "＋ 追加"); ad.type = "button";
+      ad.addEventListener("click", () => { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => { const i = m.querySelector("input"); if (i) i.focus({ preventScroll: true }); }, 350); });
+      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), ad);
       list.textContent = "";
       if (!friends.length) { list.append(el("p", "note", "まだいません。コードを教えて、申請し合いましょう。")); return; }
       const ul = el("div", "list");
@@ -1808,7 +1810,11 @@
       glist.append(ul);
     };
     drawGroups();
-    box.append(rbox, me, add, sec, list, rank, gsec, glist, blBox, stop);
+    // v0.9.57 表は 友だち→ランキング→グループ。追加・コード・ブロックは「友だちを追加」の中へ（友だちがいないうちは開いておく）
+    const more = el("details", "fr-more"); more.id = "frMore";
+    more.open = !friends.length;
+    more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox);
+    box.append(rbox, sec, list, rank, gsec, glist, more, stop);
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }

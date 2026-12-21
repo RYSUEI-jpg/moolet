@@ -693,3 +693,8 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .my-add{display:flex;gap:6px;align-items:center}
 .my-add input{width:auto;min-height:44px}
 .my-add .ghost{margin:0;min-height:44px}
+/* v0.9.57 フレンド：追加まわりは下にたたむ */
+.fr-more{margin:22px 0 0;border-top:1px solid var(--line);padding-top:4px}
+.fr-more>summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;color:var(--accent)}
+.fr-more[open]>summary{margin-bottom:8px}
+.fr-more .fr-blocked{margin-top:10px}
