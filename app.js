@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.97"
+  const APP_VERSION = "0.9.98"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2096,7 +2096,7 @@
         row.append(no, mc, nm, el("span", "rank-n", "+" + x.n));
         ul.append(row);
       });
-      rank.append(s, ul, el("p", "muted small", "出席できた +3・課題を済 +2（締切前なら +1）・なでる +1（1日3回）。友だちに見えるのはレベルと今週ふえた分だけで、課題や出席の中身は見えません。毎週月曜にリセット。"));
+      rank.append(s, ul);   // v0.9.98 下の説明はやめた（使い方の「相棒」「フレンド」に書いてある）
     };
     drawRank();
     // グループ（このスマホの中だけ。友だちの時間割を重ねて、みんなの空きコマを出す）
