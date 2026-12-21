@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.103"
+  const APP_VERSION = "0.9.104"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -125,6 +125,11 @@
     srvSync();
     const lv = bondLv(b.t);
     if (lv > before) setTimeout(() => cheer(`${store.get("buddyName", "") || "相棒"}との仲良し度が Lv.${lv} になった！`, "wink"), 1600);
+  }
+  function attBond(cid) {
+    const b = bond(); b.ad = b.ad || {};
+    if (b.ad[cid] === todayKey()) return;
+    b.ad[cid] = todayKey(); store.set("bond", b); addBond(3);
   }
   const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
   const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
@@ -609,7 +614,7 @@
     };
     // v0.9.60 全機能を順に。tap＝光っている所を押す、pet＝相棒をタップ、hold＝相棒を長押し、pre＝見せる前に開く画面
     const STEPS = [
-      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。授業の時間になると「Moodleで出席する」ボタンが出ます。出席を送って戻ってくると相棒が「出席できた？」と聞くので、「できた」で1回数えます。" },
+      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。出席の画面がある授業は、右上の丸い「出席」ボタンから出席できます。出席を送って戻ってくると相棒が「出席できた？」と聞くので、「できた」で1回数えます。" },
       { q: "#topBuddy", t: "相棒をなでてみよう", b: "上の真ん中にいるのが、あなたの相棒です。光っている相棒をタップしてください。", pet: true },
       { q: "#topBuddy", t: "今度は長押し", b: "相棒を、指を離さずに長押ししてください。相棒の画面が開きます。", hold: true },
       { q: "#tabBuddy .persona-pick, #tabBuddy .card", t: "相棒の画面", b: "見た目・名前・性格（やさしい・ツンデレ・関西など8種類）を選べます。性格を変えると、ひとことも通知も、その口調になります。" },
@@ -624,7 +629,7 @@
       { q: "#btnNt", t: "締切の通知", b: "ベルを押してください。", tap: true },
       { q: "#tabNt .nt-opts, #tabNt .card", t: "通知の設定", b: "前日の21時・3時間前・毎朝・授業の出席など、知らせるタイミングを選べます。自分で決めた時刻に知らせることも、アイコンに数を出すこともできます。使わなくても大丈夫です。" },
       { q: '#tabs button[data-tab="tabFr"]', t: "フレンド", b: "「フレンド」を押してください。", tap: true },
-      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", t: "友だち・ランキング・グループ", b: "友だちと時間割を見せ合うと、同じ授業が分かります。相棒をなでた回数のランキングや、グループでみんなの空きコマも。友だちの追加とフレンドコードは、いちばん下にあります。" },
+      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", t: "友だち・ランキング・グループ", b: "友だちと時間割を見せ合うと、同じ授業が分かります。相棒との仲良し度の今週のランキングや、グループでみんなの空きコマも。友だちの追加とフレンドコードは、いちばん下にあります。" },
       { q: "#btnProf", t: "プロフィール", b: "人のアイコンを押してください。", tap: true },
       { q: "#tabProf .card", t: "プロフィール", b: "友だちに見える名前や、入学と卒業見込みを入れておけます。" },
       { q: "#btnSet", t: "最後に設定", b: "歯車を押してください。", tap: true },
@@ -731,7 +736,7 @@
     if (x.dates.includes(todayKey())) { store.del("attAsk"); return; }
     const name = nick[c.id] || K.shortName(c.name);
     cheer(`${name}、出席できた？`, "look", () => {
-      x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); addBond(3);
+      x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); attBond(c.id);
       renderHome(); renderTT(); setTimeout(() => cheer(pickLine(persona().done), "happy"), 200);
     }, "できた");
     const box = document.querySelector(".cheer");
@@ -1144,8 +1149,7 @@
       const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
-      // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
-      // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.51）
+      // 出席ボタン：カード右上の丸。出席の画面が見つかった授業だけ、時間に関係なく出す（v0.9.94・97）
       const soonStart = !!(att[c.id] && att[c.id].url);   // v0.9.97 出席の画面がある授業だけ出席ボタンを出す
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
@@ -1530,10 +1534,8 @@
         b.href = a.url; b.target = "_blank"; b.rel = "noopener";
         b.addEventListener("click", () => goAtt(c));
         attBox.append(b);
-      } else if (a) {
-        attBox.append(el("p", "note", "この授業のMoodleには、出席用の活動が見つかりませんでした。"));
-      } else if (attBusy.has(c.id)) {
-        attBox.append(el("p", "note", "出席用の活動を探しています…"));
+      } else if (a || attBusy.has(c.id)) {
+        // v0.9.104 出席の画面がない授業・探している途中は何も出さない
       } else {
         const n = el("div", "note note-ng");
         n.append(el("span", "", "出席用の活動を探せませんでした。通信を確かめてください。"));
@@ -1564,7 +1566,7 @@
       row.append(
         mk("−", "ac-step", () => { if (attN(c.id) > 0) { x.adj = (x.adj || 0) - 1; save(); } }),
         mk(done ? "今日は記録ずみ ✓" : "今日 出席した", "ac-today" + (done ? " on" : ""), () => {
-          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey()); save(); }),
+          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey()); if (!done) attBond(c.id); save(); }),
         mk("＋", "ac-step", () => { x.adj = (x.adj || 0) + 1; save(); }));
       ac.append(n, row);
       const last = x.dates.slice(-3).reverse().map((d) => d.slice(5).replace("-", "/"));
@@ -1854,7 +1856,7 @@
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl };
-      // v0.9.102 昔とった授業：見せると決めた人だけ（既定はオフ）
+      // v0.9.103 昔とった授業：フレンドを使う人はいつも送る（同意画面・使い方に明記）
       if (srv.fr) body.past = pastCourses().map((c) => ({ tm: termKeys(c)[0], name: c.name, cid: c.id }));   // v0.9.103 いつも見せる（利用者の判断）
       if (srv.fr) { const bb = bond(); body.pet = { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }
       // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
@@ -1900,8 +1902,8 @@
            ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
            ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切と時間割は消えます。"]]
-        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と今月なでた回数だけ。締切は送りません。"],
-           ["見える人：", "申請を承認し合った友だちだけ。名前と時間割、相棒となでた回数が見えます（申請中は名前だけ）。"],
+        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と仲良し度、昔とった授業の名前だけ。締切は送りません。"],
+           ["見える人：", "申請を承認し合った友だちだけ。名前と時間割、相棒と仲良し度、昔とった授業が見えます（申請中は名前だけ）。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
            ["やめるとき：", "フレンドのタブ →「フレンドをやめる」で、名前と時間割が消え、友だちのつながりも切れます。"]])
       .forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
@@ -1976,7 +1978,7 @@
       parts.unshift(sh);
     }
     row.append(...parts, rn);
-    me.append(code, el("p", "muted", "教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と今月なでた回数が見えます。課題や締切、出席は見えません。"), row);
+    me.append(code, el("p", "muted", "教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"), row);
 
     // 友だちを足す
     const add = el("div", "card");
@@ -2020,7 +2022,7 @@
       reqs.in.forEach((q) => {
         const c = el("div", "card grp-inv");
         c.append(el("p", "", `${q.name || "（名前なし）"}さんから友だち申請が届いています。`),
-          el("p", "muted small", "承認すると、お互いの名前・時間割・相棒と今月なでた回数が見えます。課題や締切、出席は見えません。"));
+          el("p", "muted small", "承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"));
         const row = el("div", "fr-row");
         const yes = el("button", "", "承認する"); yes.type = "button";
         const no = el("button", "ghost", "断る"); no.type = "button";
@@ -2096,7 +2098,7 @@
         await dropSrvIfUnused(); lastSync = ""; renderFriends();
       } catch (e) { oops(e); }
     });
-    // なでなでランキング（今月）：自分とフレンドの相棒、なでた回数の多い順
+    // 今週の仲良しランキング：自分とフレンドの相棒、今週ふえた仲良し度の多い順（v0.9.95）
     const rank = el("div");
     const drawRank = () => {
       rank.textContent = "";
