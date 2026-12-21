@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.85"
+  const APP_VERSION = "0.9.86"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -160,6 +160,20 @@
   };
   const ATT_WORDS = /出席|出欠|点呼|受講(確認|登録|報告)|リアクション\s*ペーパー|コメント\s*シート|ミニッツ\s*ペーパー|attendance|roll\s*call|check-?in/i;
 
+  // v0.9.86 外観：auto（スマホに合わせる）／light／dark。CSS の prefers-color-scheme:dark の規則を切り替える
+  function applyTheme(v) {
+    const cond = v === "dark" ? "all" : v === "light" ? "not all" : "(prefers-color-scheme:dark)";
+    for (const sh of document.styleSheets) {
+      let rules; try { rules = sh.cssRules; } catch (e) { continue; }
+      for (const r of rules) if (r.media && (r.__dk || /prefers-color-scheme:\s*dark/.test(r.media.mediaText))) { r.__dk = 1; r.media.mediaText = cond; }
+    }
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+      if (!m.dataset.m) m.dataset.m = m.media;
+      const dark = /dark/.test(m.dataset.m);
+      m.media = v === "auto" ? m.dataset.m : (dark === (v === "dark") ? "all" : "not all");
+    });
+  }
+  applyTheme(store.get("theme", "auto"));
   let auth = store.get("auth", null);         // { site, token, userid, sitename }
   let data = store.get("data", null);         // { events, courses, others, fetchedAt }
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
@@ -1751,7 +1765,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -2650,6 +2664,17 @@
       row.append(save, load, fi);
       xc.append(row, el("p", "muted small", "新しいスマホでは、先に大学のMoodleにログインしてから「読み込む」を押します。ファイルはパスワードやMoodleの合鍵を含みません。"));
       box.append(xc);
+      // v0.9.86 外観（ライト・ダーク）
+      const th = el("div", "card theme-card");
+      th.append(el("h2", "", "画面の明るさ"), el("p", "muted", "ダークモードにすると、夜でもまぶしくありません。"));
+      const seg = el("div", "seg"), cur = store.get("theme", "auto");
+      [["auto", "スマホに合わせる"], ["light", "ライト"], ["dark", "ダーク"]].forEach(([v, lab]) => {
+        const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(cur === v));
+        b.addEventListener("click", () => { store.set("theme", v); applyTheme(v); seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });
+        seg.append(b);
+      });
+      th.append(seg);
+      box.insertBefore(th, xc);
     }
 
     // アカウント
