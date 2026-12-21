@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.65"
+  const APP_VERSION = "0.9.66"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -606,6 +606,7 @@
     drawBell();
     if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
     if (!store.get("tour", 0) && !tourOn) setTimeout(startTour, 500);
+    else setTimeout(askAtt, 800);
   }
   let polled = false;
 
@@ -625,7 +626,7 @@
     };
     // v0.9.60 全機能を順に。tap＝光っている所を押す、pet＝相棒をタップ、hold＝相棒を長押し、pre＝見せる前に開く画面
     const STEPS = [
-      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。授業の時間になると「Moodleで出席する」ボタンが出て、押すとMoodleの出席の画面へ行けます。出席した回数もここに。" },
+      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。授業の時間になると「Moodleで出席する」ボタンが出ます。出席を送って戻ってくると相棒が「出席できた？」と聞くので、「できた」で1回数えます。" },
       { q: "#topBuddy", t: "相棒をなでてみよう", b: "上の真ん中にいるのが、あなたの相棒です。光っている相棒をタップしてください。", pet: true },
       { q: "#topBuddy", t: "今度は長押し", b: "相棒を、指を離さずに長押ししてください。相棒の画面が開きます。", hold: true },
       { q: "#tabBuddy .persona-pick, #tabBuddy .card", t: "相棒の画面", b: "見た目・名前・性格（やさしい・ツンデレ・関西など8種類）を選べます。性格を変えると、ひとことも通知も、その口調になります。" },
@@ -729,6 +730,35 @@
   function dot(id) { const d = el("span", "dot"); d.style.background = K.courseColor(id); return d; }
   // キャラの返事：画面の下に小さな吹き出し。押したことに返事をする（「もどす」を付けられる）
   let cheerT = 0;
+  // v0.9.66 出席は「戻ってきたら聞く」：出席ボタンでMoodleへ行き、アプリに戻ったら相棒が「出席できた？」。できた、で1回数える
+  // （大学の自動出欠は記録をアプリから読めないため。押しただけでは数えない）
+  function goAtt(c) {
+    store.set("attAsk", { cid: c.id, at: Date.now(), day: todayKey() });
+    setTimeout(() => cheer(persona().att, "wink"), 400);
+  }
+  function askAtt() {
+    const q = store.get("attAsk", null);
+    if (!q) return;
+    const age = Date.now() - q.at;
+    if (q.day !== todayKey() || age > 3 * 3600e3) { store.del("attAsk"); return; }
+    if (age < 4000) return;   // 開いてすぐ戻ったときは聞かない（まだ送っていない）
+    const c = data && data.courses.find((x) => x.id === q.cid);
+    if (!c) { store.del("attAsk"); return; }
+    const x = cnt[c.id] || { dates: [], adj: 0 };
+    if (x.dates.includes(todayKey())) { store.del("attAsk"); return; }
+    const name = nick[c.id] || K.shortName(c.name);
+    cheer(`${name}、出席できた？`, "look", () => {
+      x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk");
+      renderHome(); renderTT(); setTimeout(() => cheer(pickLine(persona().done), "happy"), 200);
+    }, "できた");
+    const box = document.querySelector(".cheer");
+    if (!box) return;
+    clearTimeout(cheerT);   // 答えるまで出しておく
+    const no = el("button", "cheer-undo cheer-no", "まだ"); no.type = "button";
+    no.addEventListener("click", () => { store.del("attAsk"); box.remove(); cheer("Moodleで「出席」を送ってから、もう一度ボタンを押してね", "worry"); });
+    box.append(no);
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(askAtt, 500); });
   // 通信の失敗は alert ではなく相棒の吹き出しで（v0.9.61）
   const oops = (e) => cheer(/fetch|network|load failed/i.test((e && e.message) || "") || !(e && e.message) ? "通信できませんでした。電波を確かめて、もう一度押してね" : e.message, "worry");
   function cheer(text, mood = "happy", undo, undoLabel = "もどす") {
@@ -1071,15 +1101,10 @@
         const url = att[c.id] && att[c.id].url;
         const a = el("a", url ? "att-go" : "att-go sub", url ? "Moodleで出席する ›" : "Moodleで授業を開く ›");
         a.href = url || c.url; a.target = "_blank"; a.rel = "noopener";
-        if (url) a.addEventListener("click", () => {
-          setTimeout(() => cheer(persona().att, "wink"), 400);
-          if (done) return;
-          x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt);
-          setTimeout(() => { renderHome(); renderTT(); }, 300);
-        });
+        if (url) a.addEventListener("click", () => goAtt(c));
         top.append(a);
       }
-      top.append(el("p", "muted small home-att", (done ? "今日は出席ボタンを押しました（Moodleで送れたか確かめてね）・" : "") + (attRecText(c.id) || `出席 ${attN(c.id)}回`)));
+      top.append(el("p", "muted small home-att", (done ? "今日は出席できた・" : "") + (attRecText(c.id) || `出席 ${attN(c.id)}回`)));
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(el("div", "lab", "授業"), el("div", "home-cls static", "時間割がまだ空っぽです"),
         el("p", "muted", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。"));
@@ -1378,6 +1403,7 @@
       if (a && a.url) {
         const b = el("a", "big-btn", "出席する");
         b.href = a.url; b.target = "_blank"; b.rel = "noopener";
+        b.addEventListener("click", () => goAtt(c));
         attBox.append(b);
       } else if (a) {
         attBox.append(el("p", "note", "この授業のMoodleには、出席用の活動が見つかりませんでした。"));
@@ -2338,8 +2364,8 @@
       "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
     ["ホーム", [
       "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
-      "授業が始まる10分前から終わるまで、いちばん上のカードに「Moodleで出席する」ボタンが出ます。押すとMoodleの出席の画面が開き、その日の出席回数も1つ増えます。Moodleに出席の画面がない授業では「Moodleで授業を開く」になります。",
-      "出席はMoodleの画面で「出席」を送るまで完了しません。アプリの出席回数は、ボタンを押した回数の目安です。",
+      "授業が始まる10分前から終わるまで、いちばん上のカードに「Moodleで出席する」ボタンが出ます。押すとMoodleの出席の画面が開きます。出席を送ってアプリに戻ると、相棒が「出席できた？」と聞くので、「できた」を押すと出席回数が1つ増えます。Moodleに出席の画面がない授業では「Moodleで授業を開く」になります。",
+      "大学の自動出欠の記録はアプリから読めないので、出席回数は「できた」と答えた回数です。数がずれたら、授業の画面の −・＋ で直せます。",
       "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。",
       "ホームのいちばん上で画面を下に引っぱって離すと、Moodleから最新の課題を読み直します。開くたびにも自動で読み直します。"]],
     ["相棒", [
