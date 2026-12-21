@@ -1,6 +1,6 @@
 // 画面の部品だけを保存して、電波が弱くても開けるようにする。Moodle とのやりとりは保存しない。
-const CACHE = "kym-app-v0.9.86";
-const FILES = ["./", "index.html", "style.css?v=0.9.86", "lib.js?v=0.9.86", "talk.js?v=0.9.86", "app.js?v=0.9.86", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
+const CACHE = "kym-app-v0.9.88";
+const FILES = ["./", "index.html", "style.css?v=0.9.88", "lib.js?v=0.9.88", "talk.js?v=0.9.88", "app.js?v=0.9.88", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
 // 新しい版は、古い版が閉じるのを待たずにすぐ入れ替わる（通知を受け取る部分を古いまま残さない）
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(

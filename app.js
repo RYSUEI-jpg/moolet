@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.86"
+  const APP_VERSION = "0.9.88"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1217,29 +1217,23 @@
       s2.append(el("h2", "", "今日の時間割"), el("span", "count", rows.length + "コマ"));
       const tasksBy = {};
       live().forEach((e) => { if (e.course) tasksBy[e.course.id] = (tasksBy[e.course.id] || 0) + 1; });
-      const list = el("div", "tl");
+      const list = el("div", "td-list");
       let marked = false;
       rows.forEach(([p, c]) => {
         const pt = periods[p - 1] || [], st = toMin(pt[0]), en = toMin(pt[1]);
         const past = pt[1] && en <= mins, isNow = p === pNow;
         const isNext = !isNow && !past && !marked && !rows.some(([q]) => q === pNow);
         if (isNow || isNext) marked = true;
-        const row = el("div", "tl-row" + (isNow ? " now" : "") + (past ? " past" : "") + (isNext ? " tl-next" : ""));
-        const dotc = el("span", "tl-dot");
-        if (past) dotc.innerHTML = CHECK;
-        const time = el("span", "time"); time.append(el("b", "", pt[0] || ""), p + "限");
-        const b = el("button", "tl-card"); b.type = "button";
-        b.style.setProperty("--cc", K.courseColor(c.id));
-        b.addEventListener("click", () => openSheet(c, wd, p));
-        const t = el("span", "t", nick[c.id] || K.shortName(c.name));
-        if (isNow) t.append(el("span", "pill-now", "いま"));
-        b.append(t);
-        const sub = [];
-        if (isNow && pt[1]) sub.push(`あと${Math.max(1, en - mins)}分で終わる`);
-        else if (isNext && pt[0] && st - mins <= 180) sub.push(st - mins <= 0 ? "まもなく" : `あと${st - mins}分で始まる`);
-        if (tasksBy[c.id]) sub.push(`課題 ${tasksBy[c.id]}件`);
-        if (sub.length) b.append(el("span", "c", sub.join("・")));
-        row.append(time, dotc, b);
+        // v0.9.87 1行ずつの静かな一覧（色・強弱なし、スクロールせず全部見える）
+        const row = el("button", "td-row" + (past ? " past" : "") + (isNow ? " now" : "")); row.type = "button";
+        row.addEventListener("click", () => openSheet(c, wd, p));
+        row.append(el("span", "p", p + "限"), el("span", "tm", pt[0] || ""), el("span", "t", nick[c.id] || K.shortName(c.name)));
+        let note = "";
+        if (isNow) note = pt[1] ? `いま・あと${Math.max(1, en - mins)}分` : "いま";
+        else if (isNext && pt[0] && st - mins <= 180) note = st - mins <= 0 ? "まもなく" : `あと${st - mins}分`;
+        else if (past) note = "済";
+        if (tasksBy[c.id]) note = (note ? note + "・" : "") + `課題${tasksBy[c.id]}`;
+        row.append(el("span", "n", note));
         list.append(row);
       });
       box.append(s2, list);
