@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.95"
+  const APP_VERSION = "0.9.96"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -792,7 +792,10 @@
       ev.preventDefault();
       if (b.classList.contains("pop")) return;
       done[e.id] = e.due;
-      const gain = 2 + (e.due > Date.now() / 1000 ? 1 : 0); addBond(gain);
+      // v0.9.96 同じ課題で点が入るのは1回だけ（済→戻す→済 で無限に上がらないように）
+      const bb0 = bond(); bb0.got = bb0.got || {};
+      const gain = bb0.got[e.id] ? 0 : 2 + (e.due > Date.now() / 1000 ? 1 : 0);
+      if (gain) { bb0.got[e.id] = e.due; Object.keys(bb0.got).forEach((k) => { if (bb0.got[k] < Date.now() / 1000 - 60 * 86400) delete bb0.got[k]; }); store.set("bond", bb0); addBond(gain); }
       Object.keys(done).forEach((k) => { if (done[k] < Date.now() / 1000 - 7 * 86400) delete done[k]; });
       store.set("done", done);
       // 丸が緑にふくらんでから一覧が変わる。キャラが返事をして、「もどす」で取り消せる
@@ -802,7 +805,7 @@
       setTimeout(() => {
         render();
         cheer(left ? pickLine(persona().done) : persona().all, left ? "happy" : "wink",
-          () => { delete done[e.id]; store.set("done", done); const bb = bond(); bb.t = Math.max(0, bb.t - gain); bb.wn = Math.max(0, bb.wn - gain); store.set("bond", bb); render(); });
+          () => { delete done[e.id]; store.set("done", done); if (gain) { const bb = bond(); bb.t = Math.max(0, bb.t - gain); bb.wn = Math.max(0, bb.wn - gain); if (bb.got) delete bb.got[e.id]; store.set("bond", bb); } render(); });
       }, 320);
     });
     return b;
