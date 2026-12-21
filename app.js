@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.100"
+  const APP_VERSION = "0.9.101"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1301,7 +1301,8 @@
   // 時間割に出す授業。学期を言わなければ今の学期（フレンドや出席にも使う）
   function ttCourses(term) {
     if (!data) return [];
-    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none"));
+    // v0.9.101 前の学期に置いた授業（もう終わった授業）は今の学期に出さない
+    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none" && !(c.end && termKeys(c)[0] < curTerm())));
     // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
     return data.courses.concat(data.others || []).filter((c) => termKeys(c).includes(term));
   }
@@ -1405,7 +1406,7 @@
     };
     const ok = el("button", "", "ここに置く"); ok.type = "button";
     ok.addEventListener("click", () => {
-      const taken = ttCourses().find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
+      const taken = ttCourses(viewTerm).find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
       // 置いたら吹き出しで知らせて「もどす」。入っていた授業は消さずに「入っていない授業」へ（v0.9.61）
       const before = JSON.stringify(tt);
       const undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
@@ -1434,7 +1435,8 @@
       el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
     back.append(sh); document.body.append(back); ok.focus();
   }
-  function openPicker(d, p) {
+  function openPicker(d, p, term) {
+    const past = term && term !== curTerm();
     const back = el("div", "sheet-back");
     const sh = el("div", "sheet picker");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
@@ -1448,13 +1450,13 @@
     const inp = el("input");
     inp.type = "search"; inp.placeholder = "授業名で探す（ひらがなでもOK）";
     const list = el("div", "pick-rows");
-    const placed = new Set(ttCourses().filter((c) => place(c)).map((c) => c.id));
+    const placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
     const nowS = Date.now() / 1000;
     const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id));
     const draw = () => {
       list.textContent = "";
       const q = norm(inp.value);
-      const hits = !q ? pool.filter((c) => !c.end || c.end > nowS)
+      const hits = !q ? pool.filter((c) => past ? termKeys(c).includes(term) : (!c.end || c.end > nowS))
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
       if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。前の学期の授業は名前で探せます。"));
@@ -1462,7 +1464,7 @@
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", c.cat || ""));
         b.addEventListener("click", () => {
-          Object.keys(tt).forEach((id) => { const v = tt[id]; if (v && v.d === d && v.p === p) tt[id] = "none"; });
+          ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
           tt[c.id] = { d, p }; saveTT(); close(); renderTT(); checkAttendance();
         });
         list.append(b);
@@ -1620,7 +1622,7 @@
       sel.addEventListener("change", () => { viewTerm = sel.value; renderTT(); });
       bar.append(sel);
       box.append(bar);
-      if (past) box.append(el("p", "help", "前の学期の時間割です。Moodle の授業の情報から作っているので、見るだけです。"));
+      if (past) box.append(el("p", "help", "前の学期の時間割です。空いているマスや下の授業を押すと、置き直せます。"));
     }
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
@@ -1666,13 +1668,11 @@
           if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
           inner.append(foot);
           td.append(inner);
-        } else if (past) {
-          td.append(el("span", "slot empty-past"));
         } else {
           const s2 = el("button", "slot", "＋");
           s2.type = "button";
           s2.setAttribute("aria-label", `${K.DAYS[d]}曜${p}限に授業を入れる`);
-          s2.addEventListener("click", () => openPicker(d, p));
+          s2.addEventListener("click", () => openPicker(d, p, viewTerm));
           td.append(s2);
         }
         tr.append(td);
@@ -1751,9 +1751,9 @@
         sec.append(el("h2", "", "時限が分からない授業"), el("span", "count", rest.length + "つ"));
         const list = el("div", "list");
         rest.forEach((c) => {
-          const a = el("a", "item");
-          a.href = c.url || "#"; a.target = "_blank"; a.rel = "noopener";
-          a.append(el("span", "t", c.name), el("span", "chev", "›"));
+          const a = el("button", "item row-btn unplaced"); a.type = "button";   // v0.9.101 前の学期の授業も置ける
+          a.append(el("span", "t", c.name), el("span", "c", "押して曜日と時限を選ぶ"));
+          a.addEventListener("click", () => openPlace(c));
           list.append(a);
         });
         box.append(sec, list);
