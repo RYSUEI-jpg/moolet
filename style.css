@@ -861,3 +861,4 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .home-attbtn.sub{background:var(--card);color:var(--accent);border:2px solid var(--accent);box-shadow:none}
 .home-attbtn:active{transform:scale(.96)}
 .home-now .home-cls{padding-right:84px}
+#tabFr .rank-lv{color:var(--muted);font-weight:500;font-size:var(--fs-xs)}

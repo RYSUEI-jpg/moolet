@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.94"
+  const APP_VERSION = "0.9.95"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -105,15 +105,30 @@
     store.set("pets", store.get("pets", 0) + 1);
     const mon = monthKey(), pm = store.get("petm", {});
     store.set("petm", pm.m === mon ? { m: mon, n: pm.n + 1 } : { m: mon, n: 1 });
+    { const b = bond(); if (b.d !== todayKey()) { b.d = todayKey(); b.dp = 0; } if (b.dp < 3) { b.dp++; store.set("bond", b); addBond(1); } }
     srvSync();
     document.querySelectorAll(".pet-count").forEach((n) => { n.textContent = petText(); });
     clearTimeout(sv._t);
     sv._t = setTimeout(() => { setMood(sv, sv.dataset.mood); sv.classList.remove("petted"); }, 1100);
   }
   let lastCount = 0;
+  // v0.9.95 相棒との仲良し度：出席できた +3、課題を済 +2（締切前なら +1）、なでる +1（1日3回まで）。下がらない
+  const weekKey = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+    const w1 = new Date(d.getFullYear(), 0, 4); return d.getFullYear() + "-" + String(1 + Math.round(((d - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7)).padStart(2, "0"); };
+  const bondLv = (t) => 1 + Math.floor(Math.sqrt(t / 2));
+  const bondNext = (lv) => 2 * lv * lv;   // このレベルを抜けるのに要る合計
+  function bond() { const b = store.get("bond", { t: 0, w: "", wn: 0, d: "", dp: 0 }); if (b.w !== weekKey()) { b.w = weekKey(); b.wn = 0; } return b; }
+  function addBond(n) {
+    const b = bond(), before = bondLv(b.t);
+    b.t += n; b.wn += n; store.set("bond", b);
+    document.querySelectorAll(".pet-count").forEach((x) => { x.textContent = petText(); });
+    srvSync();
+    const lv = bondLv(b.t);
+    if (lv > before) setTimeout(() => cheer(`${store.get("buddyName", "") || "相棒"}との仲良し度が Lv.${lv} になった！`, "wink"), 1600);
+  }
   const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
   const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
-  const petText = () => `なでた回数 ${store.get("pets", 0)}回`;
+  const petText = () => { const b = bond(), lv = bondLv(b.t); return `仲良し度 Lv.${lv}（次まで あと${bondNext(lv) - b.t}）・今週 +${b.wn}`; };
   {
     // なでるのは指を離したとき（v0.9.52）。長押し・スクロールしようとして触っただけでは数えない
     let cur = null, lx = 0, ly = 0, run = 0, moved = 0, hold = 0, rubbed = false, held = false;
@@ -716,7 +731,7 @@
     if (x.dates.includes(todayKey())) { store.del("attAsk"); return; }
     const name = nick[c.id] || K.shortName(c.name);
     cheer(`${name}、出席できた？`, "look", () => {
-      x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk");
+      x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); addBond(3);
       renderHome(); renderTT(); setTimeout(() => cheer(pickLine(persona().done), "happy"), 200);
     }, "できた");
     const box = document.querySelector(".cheer");
@@ -777,6 +792,7 @@
       ev.preventDefault();
       if (b.classList.contains("pop")) return;
       done[e.id] = e.due;
+      const gain = 2 + (e.due > Date.now() / 1000 ? 1 : 0); addBond(gain);
       Object.keys(done).forEach((k) => { if (done[k] < Date.now() / 1000 - 7 * 86400) delete done[k]; });
       store.set("done", done);
       // 丸が緑にふくらんでから一覧が変わる。キャラが返事をして、「もどす」で取り消せる
@@ -786,7 +802,7 @@
       setTimeout(() => {
         render();
         cheer(left ? pickLine(persona().done) : persona().all, left ? "happy" : "wink",
-          () => { delete done[e.id]; store.set("done", done); render(); });
+          () => { delete done[e.id]; store.set("done", done); const bb = bond(); bb.t = Math.max(0, bb.t - gain); bb.wn = Math.max(0, bb.wn - gain); store.set("bond", bb); render(); });
       }, 320);
     });
     return b;
@@ -1763,7 +1779,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1787,13 +1803,13 @@
   function demoFriends() {
     if (srv && srv.fr) return;
     const mine = Object.entries(myCells()).map(([k, v]) => { const [d, p] = k.split("-").map(Number); return { d, p, cid: v.cid, name: v.name }; });
-    const mon = monthKey();
-    const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1] },
+    const mon = weekKey();
+    const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1], l: pet[2] || 1 },
       tt: mine.filter((_, i) => pick.includes(i)).concat(extra) });
     friends = [
-      mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 42]),
-      mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 17]),
-      mk("d3", "ゆい", [], [{ d: 1, p: 2, cid: 904, name: "日本文学史" }, { d: 4, p: 3, cid: 905, name: "美術論" }], ["me", 5]),
+      mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 18, 6]),
+      mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 9, 4]),
+      mk("d3", "ゆい", [], [{ d: 1, p: 2, cid: 904, name: "日本文学史" }, { d: 4, p: 3, cid: 905, name: "美術論" }], ["me", 3, 2]),
     ];
     srv = Object.assign({}, srv || {}, { id: "demo", secret: "x", fr: true, code: "DEMO1234", name: "あなた" });
     reqs = { in: [{ id: "d4", name: "はると" }], out: [], blocked: [] };
@@ -1818,7 +1834,7 @@
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl };
-      if (srv.fr) body.pet = { b: myBuddy(), m: monthKey(), n: monthPets() };
+      if (srv.fr) { const bb = bond(); body.pet = { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }
       // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
       if (srv.nt) {
         body.bud = { bn: store.get("buddyName", ""), ps: store.get("persona", "tomo") };
@@ -2062,22 +2078,22 @@
     const rank = el("div");
     const drawRank = () => {
       rank.textContent = "";
-      const mon = monthKey();
-      const rows = [{ name: (srv.name || "自分"), b: myBuddy(), n: monthPets(), me: true }]
-        .concat(friends.map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === mon ? f.pet.n : 0 })))
-        .sort((a, b) => b.n - a.n);
+      const wk = weekKey(), me = bond();
+      const rows = [{ name: (srv.name || "自分"), b: myBuddy(), n: me.wn, l: bondLv(me.t), me: true }]
+        .concat(friends.map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === wk ? f.pet.n : 0, l: (f.pet && f.pet.l) || 1 })))
+        .sort((a, b) => b.n - a.n || b.l - a.l);
       const s = el("div", "sec");
-      s.append(el("h2", "", `なでなでランキング（${new Date().getMonth() + 1}月）`), el("span", "count", "相棒をなでた回数"));
+      s.append(el("h2", "", "今週の仲良しランキング"), el("span", "count", "相棒との仲良し度"));
       const ul = el("div", "card list rank");
       rows.forEach((x, i) => {
         const row = el("div", "item rank-row" + (x.me ? " me" : ""));
         const no = el("span", "rank-no", x.n ? String(i + 1) : "–");
         const mc = mascot(i === 0 && x.n ? "happy" : "look", 30, x.b); mc.classList.add("no-pet");
-        row.append(no, mc, el("span", "t", x.name + (x.me ? "（自分）" : "")), el("span", "rank-n", x.n + "回"));
+        const nm = el("span", "t", x.name + (x.me ? "（自分）" : "")); nm.append(el("small", "rank-lv", ` Lv.${x.l}`));
+        row.append(no, mc, nm, el("span", "rank-n", "+" + x.n));
         ul.append(row);
       });
-      rank.append(s, ul, el("p", "muted small", "なでた回数は友だちにも見えます。"));
-      if (friends.length && rows.every((x) => !x.n)) rank.append(el("p", "note", "プロフィールの相棒をなでると、ここに載ります。"));
+      rank.append(s, ul, el("p", "muted small", "出席できた +3・課題を済 +2（締切前なら +1）・なでる +1（1日3回）。友だちに見えるのはレベルと今週ふえた分だけで、課題や出席の中身は見えません。毎週月曜にリセット。"));
     };
     drawRank();
     // グループ（このスマホの中だけ。友だちの時間割を重ねて、みんなの空きコマを出す）
@@ -2510,7 +2526,7 @@
     ["相棒", [
       "上の真ん中にいるのが相棒です。タップするとなでられて、ひとこと返してくれます。",
       "長押しすると相棒の画面が開き、見た目・名前・性格（8種類）を選べます。性格を変えると、ひとことや通知の口調も変わります。",
-      "なでた回数は、フレンドのなでなでランキングに出ます。"]],
+      "出席できた・課題を済にした・なでた分だけ、相棒との仲良し度が上がります（下がりません）。フレンドの「今週の仲良しランキング」に出ます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧のいちばん下の「済にした課題」から1件ずつ戻せます。",
@@ -2533,11 +2549,11 @@
       "設定 →「登録用のURLを作る」→ iPhone か Android のリンクを押します。",
       "このURLを人に送らないでください。知っている人は締切を見られます。"]],
     ["フレンド", [
-      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。始めたあとは、友だち・なでなでランキング・グループが上に並び、友だちの追加と自分のコードは画面のいちばん下にあります。",
+      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。始めたあとは、友だち・今週の仲良しランキング・グループが上に並び、友だちの追加と自分のコードは画面のいちばん下にあります。",
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
-      "見えるのは名前と時間割、相棒と今月なでた回数（なでなでランキング）だけです。課題や締切、出席は見えません。",
+      "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）だけです。課題や締切、出席の中身は見えません。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [

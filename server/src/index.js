@@ -77,6 +77,7 @@ const cleanPet = (p) => {
     b: BUDDIES.includes(p.b) ? p.b : "m",
     m: /^\d{4}-\d{2}$/.test(p.m) ? p.m : "",
     n: Math.max(0, Math.min(1e6, Math.floor(Number(p.n) || 0))),
+    l: Math.max(1, Math.min(999, Math.floor(Number(p.l) || 1))),   // v0.9.95 相棒との仲良し度のレベル
   };
 };
 const petOf = (u) => { try { return cleanPet(JSON.parse(u.pet || "{}")); } catch { return cleanPet({}); } };
