@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.58"
+  const APP_VERSION = "0.9.59"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1618,7 +1618,7 @@
     if (navigator.share) {
       const sh = el("button", "", "LINEなどで送る"); sh.type = "button";
       sh.addEventListener("click", () => {
-        navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nフレンドの画面で入れてね\nhttps://moolet.pages.dev/?openExternalBrowser=1` }).catch(() => {});
+        navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nフレンドの画面で入れてね\nMooletの紹介：https://moolet.pages.dev/start/?openExternalBrowser=1` }).catch(() => {});
       });
       parts.unshift(sh);
     }

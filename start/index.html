@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moolet — Moodleの締切と時間割を、ひと目で</title>
+<meta name="description" content="大学のMoodleの締切・時間割・出席を、スマホでひと目で。学生が作った非公式アプリです。">
+<meta property="og:title" content="Moolet — Moodleの締切と時間割を、ひと目で">
+<meta property="og:description" content="締切・時間割・出席をスマホでひと目で。インストール不要、無料。学生が作った非公式アプリです。">
+<meta property="og:image" content="https://moolet.pages.dev/icon-m-512.png">
+<meta property="og:url" content="https://moolet.pages.dev/start/">
+<meta name="theme-color" content="#f7f2e8">
+<link rel="icon" href="../icon-m-192.png">
+<style>
+:root{--bg:#f7f2e8;--card:#fffdf7;--fg:#2a2520;--muted:#675e54;--line:#e6ddcc;--soft:#efe7d8;--accent:#2b7a57;--accent-soft:#e1eee5;--on:#fff;--ur:#b8361f;--ur-soft:#fdebe7;--soon:#8a5a10;--soon-soft:#fdf3e1}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--card:#221f1b;--fg:#f2ece2;--muted:#b3a99b;--line:#37322b;--soft:#2b2722;--accent:#82cfa6;--accent-soft:#1f3329;--on:#10261b;--ur:#ff8a73;--ur-soft:#3a1e19;--soon:#f0c060;--soon-soft:#352a14;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:0 auto;padding:0 20px calc(40px + env(safe-area-inset-bottom))}
+a{color:var(--accent)}
+.inapp{display:none;background:var(--soon-soft);color:var(--soon);padding:12px 20px;font-size:14px;font-weight:600}
+.inapp.on{display:block}
+.inapp a{color:inherit}
+header{padding:44px 0 8px;text-align:center}
+header img{width:88px;height:88px;border-radius:22px;box-shadow:0 6px 20px rgba(43,122,87,.18)}
+h1{font-size:40px;line-height:1.1;margin:14px 0 6px;font-weight:900;letter-spacing:-.02em}
+.lead{font-size:20px;font-weight:700;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 22px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;background:var(--accent);color:var(--on);font-weight:800;font-size:18px;text-decoration:none;margin:0 0 10px}
+.btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent);font-size:16px;min-height:48px}
+.tags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:14px 0 0;padding:0;list-style:none}
+.tags li{font-size:13px;font-weight:700;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px}
+h2{font-size:22px;margin:44px 0 12px;line-height:1.3}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:0 0 12px}
+.feat h3{margin:0 0 4px;font-size:17px}
+.feat p{margin:0;color:var(--muted);font-size:15px}
+.mock{margin:0 0 12px;border-radius:12px;background:var(--bg);padding:10px;font-size:14px}
+.mock .r{display:flex;justify-content:space-between;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 6px}
+.mock .r:last-child{margin:0}
+.mock b{font-weight:700}
+.pill{font-size:12px;font-weight:800;border-radius:999px;padding:2px 8px}
+.p-ur{background:var(--ur-soft);color:var(--ur)}.p-soon{background:var(--soon-soft);color:var(--soon)}.p-ok{background:var(--accent-soft);color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.grid span{background:var(--card);border:1px solid var(--line);border-radius:6px;height:28px;font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--muted);overflow:hidden;white-space:nowrap}
+.grid span.c{background:var(--accent-soft);color:var(--accent);font-weight:700;border-color:transparent}
+.bubble{display:flex;gap:10px;align-items:center}
+.bubble img{width:44px;height:44px;border-radius:12px}
+.bubble span{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px}
+.safe{list-style:none;padding:0;margin:0}
+.safe li{padding:14px 0;border-top:1px solid var(--line)}
+.safe li:first-child{border-top:0;padding-top:0}
+.safe b{display:block;font-size:16px}
+.safe span{color:var(--muted);font-size:15px}
+.tabs{display:flex;gap:6px;margin:0 0 10px}
+.tabs button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:700;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+ol.steps{margin:0;padding-left:1.4em}
+ol.steps li{margin:0 0 8px}
+details{border-top:1px solid var(--line);padding:4px 0}
+details:first-of-type{border-top:0}
+summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+details p{margin:0 0 12px;color:var(--muted)}
+.cta{margin:36px 0 0;text-align:center}
+footer{margin:40px 0 0;font-size:13px;color:var(--muted);text-align:center}
+</style>
+</head>
+<body>
+<div class="inapp" id="inapp">LINEなどのアプリの中で開いています。<a id="inappLink" href="?openExternalBrowser=1">ふだんのブラウザ（Chrome・Safari）で開く ›</a></div>
+<main>
+  <header>
+    <img src="../icon-m-512.png" alt="" width="88" height="88">
+    <h1>Moolet</h1>
+    <p class="lead">Moodleの締切と時間割を、ひと目で。</p>
+    <p class="sub">開いた瞬間に「今日やること」が分かる、<br>大学のMoodle用のスマホアプリです。</p>
+    <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
+    <a class="btn ghost" href="../?demo">ログインせずにデモを見る</a>
+    <ul class="tags"><li>無料</li><li>ストアからのインストール不要</li><li>パスワードは保存しない</li></ul>
+  </header>
+
+  <h2>できること</h2>
+  <div class="card feat">
+    <div class="mock" aria-hidden="true">
+      <div class="r"><b>第10回 課題レポート</b><span class="pill p-ur">あと4時間</span></div>
+      <div class="r"><b>小テスト 第9回</b><span class="pill p-soon">明日</span></div>
+      <div class="r"><b>リアクションペーパー</b><span class="pill p-ok">済</span></div>
+    </div>
+    <h3>近い締切を、残り時間つきで</h3>
+    <p>Moodleを開かなくても、次に出す課題が分かります。期限切れも見落としません。</p>
+  </div>
+  <div class="card feat">
+    <div class="mock grid" aria-hidden="true">
+      <span>月</span><span>火</span><span>水</span><span>木</span><span>金</span>
+      <span class="c">統計</span><span></span><span class="c">演習</span><span></span><span class="c">英語</span>
+      <span></span><span class="c">経営</span><span></span><span class="c">キャリア</span><span></span>
+    </div>
+    <h3>時間割と出席</h3>
+    <p>授業の時間になると、Moodleの出席の画面へすぐ行けるボタンが出ます。</p>
+  </div>
+  <div class="card feat">
+    <div class="mock" aria-hidden="true">
+      <div class="r"><b>前日の21時</b><span>「明日締切 2件」</span></div>
+      <div class="r"><b>フレンド</b><span>空きコマを見せ合う</span></div>
+    </div>
+    <h3>通知とフレンド（使いたい人だけ）</h3>
+    <p>締切の前にスマホへ通知。友だちと時間割を見せ合って、みんなの空きコマも分かります。</p>
+  </div>
+  <div class="card feat">
+    <div class="mock bubble" aria-hidden="true"><img src="../icon-m-192.png" alt=""><span>ひとつ片づいたね、えらい</span></div>
+    <h3>相棒がひとこと</h3>
+    <p>課題を済ませると、相棒が声をかけてくれます。性格は8種類から選べます。</p>
+  </div>
+
+  <h2>あやしくない？と思った人へ</h2>
+  <div class="card">
+    <ul class="safe">
+      <li><b>パスワードは、大学のMoodleにしか送りません</b><span>ログインはスマホから大学のMoodleへ直接。スマホにも作者にも、パスワードは残りません。ログインの画面に送り先のアドレスを表示します。</span></li>
+      <li><b>作者のサーバーを使うのは、通知とフレンドだけ</b><span>どちらも自分で始めたときだけ。締切・時間割などの表示は、すべてスマホの中で行います。</span></li>
+      <li><b>中身はすべて公開しています</b><span>プログラムは <a href="https://github.com/RYSUEI-jpg/moolet">GitHub</a> で誰でも読めます。</span></li>
+      <li><b>大学・Moodle社の公式アプリではありません</b><span>学生が個人で作りました。大事な締切は、最後にMoodleでも確かめてください。</span></li>
+      <li><b>いつでもやめられます</b><span>アプリの設定からログアウトすると、スマホのデータは消えます。サーバーのデータも設定から消せます。</span></li>
+    </ul>
+  </div>
+
+  <h2>ホーム画面に入れる</h2>
+  <p class="sub" style="margin:0 0 12px">ストアは使いません。ブラウザから「ホーム画面に追加」するとアプリのように使えます。</p>
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tA" aria-selected="true" aria-controls="pA">Android</button>
+      <button type="button" role="tab" id="tI" aria-selected="false" aria-controls="pI">iPhone</button>
+    </div>
+    <div role="tabpanel" id="pA" aria-labelledby="tA">
+      <ol class="steps">
+        <li>Chromeで「Mooletをはじめる」を押す</li>
+        <li>右上の「︙」→「ホーム画面に追加」（または「アプリをインストール」）</li>
+        <li>ホーム画面のMooletから、大学のMoodleのIDでログイン</li>
+      </ol>
+    </div>
+    <div role="tabpanel" id="pI" aria-labelledby="tI" hidden>
+      <ol class="steps">
+        <li>Safariで「Mooletをはじめる」を押す</li>
+        <li>下の共有ボタン（□に↑）→「ホーム画面に追加」</li>
+        <li>ホーム画面のMooletから、大学のMoodleのIDでログイン（通知もホーム画面のMooletからだけ届きます）</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>よくある質問</h2>
+  <div class="card">
+    <details><summary>お金はかかりますか？</summary><p>かかりません。広告もありません。</p></details>
+    <details><summary>アカウントを作る必要は？</summary><p>ありません。いつもの大学のMoodleのユーザー名とパスワードで入ります。</p></details>
+    <details><summary>大学のWi-Fiで「ローカルネットワーク」の確認が出ました</summary><p>大学のWi-Fiでは大学のMoodleが学内の住所に見えるため、Chromeが確認します。行き先は大学のMoodleだけなので「許可する」で大丈夫です。</p></details>
+    <details><summary>表示がMoodleとちがうときは？</summary><p>Moodleの表示が正しいです。右上の更新ボタンで取り直してください。</p></details>
+  </div>
+
+  <div class="cta">
+    <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
+    <a class="btn ghost" href="../?demo">まずデモを見る</a>
+  </div>
+
+  <footer>Moolet は個人が作った非公式アプリです。大学・Moodle社とは関係ありません。<br>Moodleは Moodle Pty Ltd の登録商標です。</footer>
+</main>
+<script>
+(function () {
+  var ua = navigator.userAgent;
+  var inApp = /\bLine\/|Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|musical_ly|BytedanceWebview|KAKAOTALK/i.test(ua);
+  if (inApp) document.getElementById("inapp").classList.add("on");
+  // 最初に開くタブを端末に合わせる
+  var tabs = [["tA", "pA"], ["tI", "pI"]];
+  function pick(i) {
+    tabs.forEach(function (t, j) {
+      document.getElementById(t[0]).setAttribute("aria-selected", i === j ? "true" : "false");
+      document.getElementById(t[1]).hidden = i !== j;
+    });
+  }
+  tabs.forEach(function (t, i) { document.getElementById(t[0]).addEventListener("click", function () { pick(i); }); });
+  if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) pick(1);
+})();
+</script>
+</body>
+</html>
