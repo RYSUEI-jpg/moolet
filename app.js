@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.64"
+  const APP_VERSION = "0.9.65"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -402,8 +402,10 @@
   // 出席プラグインでないとき：出席らしい活動（アンケート・フィードバックなど）の「完了」の数で数える（v0.9.64）
   async function readAttComp(c) {
     if (!att[c.id] || !att[c.id].list) await findAtt(c);
-    const list = (att[c.id] && att[c.id].list) || [];
-    if (!list.length) { attRec[c.id] = { fail: true, at: Date.now(), why: "出席らしい活動なし" }; return; }
+    const all = (att[c.id] && att[c.id].list) || [];
+    // 自動出欠（autoattendmod・block_autoattend）は記録をスマホ向けに出していない（公開ソースで確認）。完了のしるしも出席と関係ないので数えない（v0.9.65）
+    const list = all.filter((m) => m.mod !== "autoattendmod");
+    if (!list.length) { attRec[c.id] = { fail: true, at: Date.now(), why: all.length ? "auto" : "出席らしい活動なし" }; return; }
     try {
       const cs = await ws("core_completion_get_activities_completion_status", { courseid: c.id, userid: auth.userid });
       const st = {}; (cs.statuses || []).forEach((q) => { st[q.cmid] = q.state; });
@@ -1415,6 +1417,7 @@
         return;
       }
       if (!r) { rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", "まだ読んでいません。"), rb0("Moodleの記録を読む")); return; }
+      if (r.fail && r.why === "auto") { rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", "この授業の出席は「自動出欠」の仕組みで、記録をアプリから読む入口がありません。下で自分で数えてください。")); return; }
       if (r.fail) { rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", `読めませんでした（${r.why || "理由不明"}）。下で自分で数えられます。`), rb0("もう一度読む")); return; }
       const ago = Math.round((Date.now() - r.at) / 3600000);
       rec.append(el("b", "", "Moodleの出席の記録"),
