@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.96"
+  const APP_VERSION = "0.9.97"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1146,7 +1146,7 @@
       top.append(name);
       // 出席はここ1か所だけ：授業中と始まる10分前から、Moodle の出席の画面へのボタンを出す。
       // 押したら、その日の出席回数も1つ増やす（自分で記録する丸はやめた、v0.9.51）
-      const soonStart = true;   // v0.9.90 出席ボタンは常に出す（利用者の希望）
+      const soonStart = !!(att[c.id] && att[c.id].url);   // v0.9.97 出席の画面がある授業だけ出席ボタンを出す
       const x = cnt[c.id] || { dates: [], adj: 0 }, done = x.dates.includes(todayKey());
       if (soonStart) {
         const url = att[c.id] && att[c.id].url;
