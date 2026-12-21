@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.63"
+  const APP_VERSION = "0.9.64"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -377,7 +377,9 @@
       const hit = mods.find((m) => m.modname === "attendance") ||
         mods.filter((m) => ATT_WORDS.test(m.name)).pop();
       if (hit) url = hit.url;
-      att[c.id] = { url, at: Date.now() };
+      // v0.9.64 出席らしい活動をぜんぶ覚える（出席プラグインでない大学は、これの「完了」で数える）
+      const list = mods.filter((m) => m.modname === "attendance" || ATT_WORDS.test(m.name)).map((m) => ({ cm: m.id, name: m.name, mod: m.modname }));
+      att[c.id] = { url, at: Date.now(), list };
       store.set("att", att);
       return true;
     } catch (e) { attFail.add(c.id); return false; }
@@ -397,11 +399,28 @@
     return { n: num(out.sessionscompleted), all: num(out.sessionstotal), pct: out.percentagesessionscompleted || "", pts: out.pointssessionscompleted || "" };
   }
   const attCm = (id) => { const a = att[id]; return a && a.url && /\/mod\/attendance\/view\.php/.test(a.url) ? new URL(a.url).searchParams.get("id") : null; };
+  // 出席プラグインでないとき：出席らしい活動（アンケート・フィードバックなど）の「完了」の数で数える（v0.9.64）
+  async function readAttComp(c) {
+    if (!att[c.id] || !att[c.id].list) await findAtt(c);
+    const list = (att[c.id] && att[c.id].list) || [];
+    if (!list.length) { attRec[c.id] = { fail: true, at: Date.now(), why: "出席らしい活動なし" }; return; }
+    try {
+      const cs = await ws("core_completion_get_activities_completion_status", { courseid: c.id, userid: auth.userid });
+      const st = {}; (cs.statuses || []).forEach((q) => { st[q.cmid] = q.state; });
+      const tracked = list.filter((m) => m.cm in st);
+      const kinds = [...new Set(list.map((m) => m.mod))].join("・");
+      if (!tracked.length) { attRec[c.id] = { fail: true, at: Date.now(), why: `「${list[0].name}」（${kinds}）に完了のしるしが付いていない`, kinds }; return; }
+      attRec[c.id] = { comp: true, n: tracked.filter((m) => st[m.cm] >= 1).length, all: tracked.length, at: Date.now(), kinds, names: list.slice(0, 3).map((m) => m.name) };
+    } catch (e) { attRec[c.id] = { fail: true, at: Date.now(), why: "完了の記録を読めない：" + (e.code || e.message) }; }
+  }
   async function readAttRec(c, force) {
     const cm = attCm(c.id);
-    if (!cm) return false;
     const r = attRec[c.id];
     if (!force && r && Date.now() - r.at < ATTREC_TTL) return false;
+    if (!cm) {
+      if (!att[c.id] || !att[c.id].url) return false;
+      await readAttComp(c); store.set("attRec", attRec); return true;
+    }
     try {
       const j = await ws("tool_mobile_get_content", { component: "mod_attendance", method: "mobile_view_activity",
         args: [{ name: "cmid", value: cm }, { name: "courseid", value: c.id }] });
@@ -416,6 +435,7 @@
   const attRecText = (id) => {
     const r = attRec[id];
     if (!r || r.fail || r.n == null) return null;
+    if (r.comp) return `出席の活動 ${r.n}/${r.all}回 済み（Moodleの完了の記録）`;
     return (r.pct ? `出席率 ${r.pct}` : `記録 ${r.n}回`) + `（Moodleの記録済み ${r.n}回${r.all ? "・全" + r.all + "回" : ""}）`;
   };
   async function checkAttendance() {
@@ -1386,9 +1406,12 @@
       const rb0 = (label) => { const b = el("button", "plain", label); b.type = "button";
         b.addEventListener("click", async () => { b.disabled = true; b.textContent = "読んでいます…"; await readAttRec(c, true); drawRec(); renderHome(); }); return b; };
       if (DEMO) return;
-      if (!attCm(c.id)) {
-        const u = (att[c.id] || {}).url;
-        rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", u ? "この授業の出席は、Moodleの出席プラグインではないので読めません。下で自分で数えられます。" : "この授業には、Moodleの出席の活動が見つかりませんでした。"));
+      if (!(att[c.id] || {}).url) { rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", "この授業には、Moodleの出席の活動が見つかりませんでした。")); return; }
+      if (r && r.comp) {
+        const ago = Math.round((Date.now() - r.at) / 3600000);
+        rec.append(el("b", "", "Moodleの出席の記録"),
+          el("p", "", `出席の活動 ${r.n}/${r.all}回 済み`),
+          el("p", "muted small", `「${(r.names || [])[0] || "出席"}」など（${r.kinds}）の完了のしるしを数えています（${ago < 1 ? "さっき" : ago + "時間前に"}確認）。`), rb0("いま読み直す"));
         return;
       }
       if (!r) { rec.append(el("b", "", "Moodleの出席の記録"), el("p", "muted small", "まだ読んでいません。"), rb0("Moodleの記録を読む")); return; }
