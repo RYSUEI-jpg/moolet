@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.79"
+  const APP_VERSION = "0.9.80"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1558,7 +1558,7 @@
 
     if (!used.size && !past) box.append(el("p", "help", "空いているマスを押すと、そこに入れる授業を選べます。"));
 
-    const wrap = el("div", "grid-card"), t = el("table", "grid");
+    const wrap = el("div", "grid-card"), t = el("table", "grid" + (store.get("ttColor", "none") === "pastel" ? " pastel" : ""));
     const hr = el("tr");
     hr.append(el("th", "per", ""));
     for (let d = 0; d < days; d++) {
@@ -1606,11 +1606,18 @@
     wrap.append(t);
     box.append(wrap);
     // v0.9.79 土曜の列を出す／しまう（土曜に授業があるときは出しっぱなし）
+    // v0.9.80 マスの色：なし（既定）／淡いパステル
+    const opts = el("div", "tt-opts");
+    const pastel = store.get("ttColor", "none") === "pastel";
+    const col = el("button", "plain tt-sat", pastel ? "色をなしにする" : "マスに淡い色をつける"); col.type = "button";
+    col.addEventListener("click", () => { store.set("ttColor", pastel ? "none" : "pastel"); renderTT(); });
+    opts.append(col);
     if (!past && !hasSat) {
       const sat = el("button", "plain tt-sat", days === 6 ? "土曜の列をしまう" : "＋ 土曜の列を出す"); sat.type = "button";
       sat.addEventListener("click", () => { store.set("sat", days !== 6); renderTT(); });
-      box.append(sat);
+      opts.append(sat);
     }
+    box.append(opts);
     // v0.9.79 集中講義（曜日・時限の決まっていない授業）
     const shu = past ? [] : ttCourses().filter((c) => tt[c.id] === "shu");
     if (shu.length) {
@@ -1704,7 +1711,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });

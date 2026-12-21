@@ -709,8 +709,10 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 /* v0.9.62 Moodleの出席の記録 */
 
 /* v0.9.69 授業ごとの色：薄く塗って、左に濃い線 */
-.grid .cls{background:color-mix(in srgb,var(--cc,var(--card)) 14%,var(--card));border-color:color-mix(in srgb,var(--cc,var(--line)) 30%,var(--line));box-shadow:inset 3px 0 0 var(--cc,transparent)}
-.grid td.now .cls{box-shadow:inset 3px 0 0 var(--cc,transparent),0 0 0 2px var(--accent)}
+.grid.pastel .cls{background:color-mix(in srgb,var(--cc,var(--card)) 11%,var(--card));border-color:color-mix(in srgb,var(--cc,var(--line)) 18%,var(--line))}
+.tt-opts{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.tt-opts .seg{display:inline-flex}
+.grid td.now .cls{box-shadow:0 0 0 2px var(--accent)}
 
 /* v0.9.73 空の画面の相棒 */
 .empty-buddy{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:20px 16px;color:var(--muted)}
@@ -763,8 +765,8 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .xfer-card .fr-row{justify-content:flex-start}
 
 /* v0.9.79 土曜の列・集中講義 */
-.tt-sat{display:block;margin:6px auto 0;font-size:var(--fs-sm)}
+.tt-sat{font-size:var(--fs-sm)}
 .shu-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .shu-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);
-  background:color-mix(in srgb,var(--cc,var(--card)) 14%,var(--card));box-shadow:inset 3px 0 0 var(--cc,transparent);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+  background:var(--card);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
 .shu-item .c{font-size:var(--fs-xs);color:var(--accent)}
