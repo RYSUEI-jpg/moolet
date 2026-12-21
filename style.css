@@ -862,3 +862,4 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .home-attbtn:active{transform:scale(.96)}
 .home-now .home-cls{padding-right:84px}
 #tabFr .rank-lv{color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
+.place-info{margin:-4px 0 8px;font-size:var(--fs-xs);color:var(--muted)}.place-info pre{white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;background:var(--soft);padding:8px;border-radius:8px;font-size:var(--fs-xs)}

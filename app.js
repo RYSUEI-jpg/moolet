@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.99"
+  const APP_VERSION = "0.9.100"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1426,6 +1426,10 @@
       tt[c.id] = "shu"; saveTT(); close(); renderTT();
       cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
     });
+    // v0.9.100 Moodle から取れた授業の情報（曜日・時限の読み取りを直すための手がかり）
+    const info = el("details", "place-info");
+    info.append(el("summary", "", "Moodleから取れた情報を見る"), el("pre", "", [c.name, c.cat || "", (c.hint || "").replace(/\s+/g, " ").trim()].filter(Boolean).join("\n") || "（なし）"));
+    sh.append(info);
     sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
       el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
     back.append(sh); document.body.append(back); ok.focus();
