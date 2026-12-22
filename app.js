@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.116"
+  const APP_VERSION = "0.9.117"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1938,7 +1938,7 @@
 
   // v0.9.112 QRコードで友だち追加。中身は /add/#コード（# の後ろはサーバーに送られない）
   const ADD_URL = "https://moolet.pages.dev/add/#";
-  const pickCode = (t) => { const m = /^(?:https:\/\/moolet\.pages\.dev\/(?:add\/)?#(?:add=)?)?([A-Z0-9]{4})-?([A-Z0-9]{4})$/i.exec(String(t || "").trim()); return m ? (m[1] + m[2]).toUpperCase() : ""; };
+  const pickCode = (t) => { const m = /^(?:https:\/\/moolet\.pages\.dev\/(?:add\/)?(?:\?[^#]*)?#(?:add=)?)?([A-Z0-9]{4})-?([A-Z0-9]{4})$/i.exec(String(t || "").trim()); return m ? (m[1] + m[2]).toUpperCase() : ""; };
   let addGo = false, addCode = "";   // QR から開いたときのコード。フレンドの画面を出したときに申請するか聞く
   function qrImg(text) {
     const m = K.qr(text), n = m.length + 8, sv = document.createElementNS(SVGNS, "svg"), p = document.createElementNS(SVGNS, "path");
@@ -2064,7 +2064,6 @@
     }
     // 自分のコード
     const me = el("div", "card");
-    me.append(el("h2", "", "あなたのフレンドコード"));
     const code = el("div", "fr-code", fmtCode(srv.code));
     const row = el("div", "fr-row");
     const cp = el("button", "ghost", "コピー"); cp.type = "button";
@@ -2082,49 +2081,59 @@
     if (navigator.share) {
       const sh = el("button", "", "LINEなどで送る"); sh.type = "button";
       sh.addEventListener("click", () => {
-        navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nフレンドの画面で入れてね\nMooletの紹介：https://moolet.pages.dev/start/?openExternalBrowser=1` }).catch(() => {});
+        navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nここを押すと申請できます：https://moolet.pages.dev/add/?openExternalBrowser=1#${srv.code}` }).catch(() => {});
       });
       parts.unshift(sh);
     }
-    row.append(...parts, rn);
-    me.append(qrImg(ADD_URL + srv.code), code, el("p", "muted", "相手に写してもらうか、コードを教えてください。教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"), row);
+    row.append(...parts);
+    me.append(qrImg(ADD_URL + srv.code), code, row);
 
     // 友だちを足す
-    const add = el("div", "card");
-    add.append(el("h2", "", "友だちを追加"));
+    const add = el("div");
     const f = el("form", "fr-add");
-    const inp = el("input"); inp.placeholder = "XXXX-XXXX"; inp.autocapitalize = "characters"; inp.autocomplete = "off";
-    inp.setAttribute("aria-label", "友だちのフレンドコード"); inp.maxLength = 60;
-    const go = el("button", "", "追加"); go.type = "submit";
-    const msg = el("p", "msg");
+    const inp = el("input"); inp.placeholder = "コードを入れる"; inp.autocapitalize = "characters"; inp.autocomplete = "off";
+    inp.setAttribute("aria-label", "友だちのフレンドコード"); inp.maxLength = 100;
+    const go = el("button", "", "申請"); go.type = "submit";
+    const msg = el("p", "msg"); msg.setAttribute("role", "status");
     f.append(inp, go);
-    f.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    let addBack = null;   // 開いている「友だちを追加」の画面
+    const closeAdd = () => { if (addBack) { addBack.remove(); addBack = null; } };
+    const sendCode = async (c) => {
       go.disabled = true; go.textContent = "送信中…"; msg.textContent = ""; msg.className = "msg";
       try {
-        const r = await call("POST", "/friends", { code: pickCode(inp.value) || inp.value });
-        if (r.pending) {
-          if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name });
-          msg.textContent = `${r.name || "相手"}さんに申請しました。いちばん上の「申請中」に出ています。承認されると友だち一覧に入ります。`;
-        } else {
+        const r = await call("POST", "/friends", { code: c });
+        if (r.pending) { if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name }); }
+        else {
           if (!friends.some((x) => x.id === r.id)) friends.push({ id: r.id, name: r.name, tt: r.tt || [], updated: r.updated });
           reqs.in = reqs.in.filter((x) => x.id !== r.id);
-          msg.textContent = `${r.name || "相手"}さんと友だちになりました`;
         }
         store.set("friends", friends); store.set("reqs", reqs);
-        msg.className = "msg ok"; inp.value = ""; drawReqs(); drawList();
-        cheer(r.pending ? "申請したよ。上の「申請中」で待ってね" : "友だちになったよ！", "happy");
-      } catch (err) { msg.textContent = /fetch|network/i.test(err.message) ? "通信できませんでした。電波を確かめて、もう一度押してください。" : err.message; msg.className = "msg ng"; }
-      go.disabled = false; go.textContent = "追加";
-    });
+        inp.value = ""; closeAdd(); drawReqs(); drawList(); drawBell(); window.scrollTo(0, 0);
+        cheer(r.pending ? `${r.name || "相手"}さんに申請したよ。承認を待ってね` : `${r.name || "相手"}さんと友だちになったよ！`, "happy");
+      } catch (err) {
+        const t = /fetch|network|load failed/i.test(err.message) ? "通信できませんでした。電波を確かめて、もう一度押してください。" : err.message;
+        if (addBack) { msg.textContent = t; msg.className = "msg ng"; } else cheer(t, "worry");
+      }
+      go.disabled = false; go.textContent = "申請";
+    };
+    f.addEventListener("submit", (e) => { e.preventDefault(); sendCode(pickCode(inp.value) || inp.value); });
     const askAdd = (c) => {
       if (c === srv.code) { cheer("これは自分のコードだよ", "look"); return; }
       if (!confirm(`フレンドコード ${fmtCode(c)} の人に、友だち申請を送りますか？\n承認されると、お互いの時間割や昔とった授業が見えます。`)) return;
-      $("frMore").open = true; inp.value = fmtCode(c); if (f.requestSubmit) f.requestSubmit(); else go.click(); msg.scrollIntoView({ block: "center" });
+      sendCode(c);
     };
-    const sc = el("button", "ghost fr-scan", "QRコードを読み取る"); sc.type = "button";
+    const sc = el("button", "fr-scan", "相手のQRを読み取る"); sc.type = "button";
     sc.addEventListener("click", () => openScan(askAdd));
-    add.append(sc, f, msg);
+    add.append(sc, f, msg, el("p", "muted small", "承認されると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"));
+    // v0.9.117 追加は1つの画面に：自分のQRを見せる・相手のを読む・コードを入れる
+    const openAdd = () => {
+      closeAdd(); msg.textContent = "";
+      const back = addBack = el("div", "sheet-back"), sh = el("div", "sheet");
+      sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "友だちを追加");
+      back.addEventListener("click", (e) => { if (e.target === back) closeAdd(); });
+      const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", closeAdd);
+      sh.append(el("h2", "sheet-title", "友だちを追加"), me, add, cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+    };
 
     // 申請（届いた・出した）とブロック
     const rbox = el("div");
@@ -2187,12 +2196,13 @@
     const drawList = () => {
       sec.textContent = "";
       const ad = el("button", "plain", "＋ 追加"); ad.type = "button";
-      ad.addEventListener("click", () => { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => { const i = m.querySelector("input"); if (i) i.focus({ preventScroll: true }); }, 350); });
-      const qb = el("button", "plain fr-qrbtn", "QRを読み取る"); qb.type = "button";
-      qb.addEventListener("click", () => openScan(askAdd));
-      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), qb, ad);
+      ad.addEventListener("click", openAdd);
+      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), ad);
       list.textContent = "";
-      if (!friends.length) { list.append(emptyBuddy("友だちはまだいません", "下の「友だちを追加・自分のコード」で自分のQRコードを見せるか、上の「QRを読み取る」で相手のを写そう。", "wink", 72)); return; }
+      if (!friends.length) {
+        const b = el("button", "fr-first", "友だちを追加"); b.type = "button"; b.addEventListener("click", openAdd);
+        list.append(emptyBuddy("友だちはまだいません", "QRコードを見せ合うと、すぐ追加できます。", "wink", 72), b); return;
+      }
       const ul = el("div", "list");
       const mine = myCells();
       friends.forEach((fr) => {
@@ -2200,7 +2210,9 @@
         const b = el("button", "row-btn"); b.type = "button";
         b.addEventListener("click", () => openFriend(fr));
         const same = new Set(fr.tt.map((x) => x.cid)), both = [...new Set(Object.values(mine).map((x) => x.cid))].filter((c) => same.has(c)).length;
-        b.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", both ? `同じ授業 ${both}つ` : "同じ授業なし"));
+        const st = nowOf(fr);
+        b.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
+        if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         row.append(b, el("span", "chev", "›"));
         ul.append(row);
       });
@@ -2218,6 +2230,7 @@
     });
     // 今週の仲良しランキング：自分とフレンドの相棒、今週ふえた仲良し度の多い順（v0.9.95）
     const rank = el("div");
+    let rankAll = false;   // 上位3人と自分だけ。押すと全員
     const drawRank = () => {
       rank.textContent = "";
       if (rankOff()) return;
@@ -2229,6 +2242,7 @@
       s.append(el("h2", "", "今週の仲良しランキング"), el("span", "count", "相棒との仲良し度"));
       const ul = el("div", "card list rank");
       rows.forEach((x, i) => {
+        if (!rankAll && i > 2 && !x.me) return;
         const row = el("div", "item rank-row" + (x.me ? " me" : ""));
         const no = el("span", "rank-no", x.n ? String(i + 1) : "–");
         const mc = mascot(i === 0 && x.n ? "happy" : "look", 30, x.b); mc.classList.add("no-pet");
@@ -2236,6 +2250,10 @@
         row.append(no, mc, nm, el("span", "rank-n", "+" + x.n));
         ul.append(row);
       });
+      if (!rankAll && rows.filter((x, i) => i > 2 && !x.me).length) {
+        const al = el("button", "plain rank-all", `全員を見る（${rows.length}人）`); al.type = "button";
+        al.addEventListener("click", () => { rankAll = true; drawRank(); }); ul.append(al);
+      }
       rank.append(s, ul);   // v0.9.98 下の説明はやめた（使い方の「相棒」「フレンド」に書いてある）
     };
     drawRank();
@@ -2245,7 +2263,7 @@
       gsec.textContent = ""; glist.textContent = "";
       const mk = el("button", "plain", "作る"); mk.type = "button";
       mk.addEventListener("click", () => {
-        if (!friends.length) { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); cheer("グループは友だちを追加してから作れるよ"); return; }
+        if (!friends.length) { openAdd(); cheer("グループは友だちを追加してから作れるよ"); return; }
         editGroup(null, drawGroups);
       });
       gsec.append(el("h2", "", "グループ"), mk);
@@ -2285,11 +2303,10 @@
       glist.append(ul);
     };
     drawGroups();
-    // v0.9.57 表は 友だち→ランキング→グループ。追加・コード・ブロックは「友だちを追加」の中へ（友だちがいないうちは開いておく）
+    // v0.9.117 表は 申請→友だち→グループ→ランキング。めったに使わないものは一番下に畳む
     const more = el("details", "fr-more"); more.id = "frMore";
-    more.open = !friends.length;
-    more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox, stop);
-    box.append(rbox, sec, list, rank, gsec, glist, more);
+    more.append(el("summary", "", "その他（コードの作り直し・ブロック・やめる）"), rn, blBox, stop);
+    box.append(rbox, sec, list, gsec, glist, rank, more);
     if (addCode) { const c = addCode; addCode = ""; setTimeout(() => askAdd(c), 400); }
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
@@ -2297,6 +2314,19 @@
       try { setGroups(await call("GET", "/groups")); drawGroups(); }
       catch (e) { /* 前回の一覧のまま */ }
     }
+  }
+
+  // v0.9.117 友だちの「いま」。時間割から（休講や休みの期間は分からない）
+  function nowOf(fr) {
+    const now = new Date(), wd = (now.getDay() + 6) % 7, mins = now.getHours() * 60 + now.getMinutes();
+    if (!(fr.tt || []).length) return { t: "時間割なし" };
+    const ps = [...new Set(fr.tt.filter((x) => x.d === wd).map((x) => x.p))].sort((a, b) => a - b);
+    if (!ps.length) return { t: "今日は授業なし" };
+    const p = K.periodNow(periods, now);
+    if (ps.includes(p)) return { t: `授業中（${p}限）` };
+    const nx = ps.find((q) => toMin((periods[q - 1] || [])[0]) > mins);
+    if (!nx) return { t: "今日の授業は終わり" };
+    return { t: `次は${nx}限`, free: ps[0] < nx };   // 「いま空き」は授業と授業の間だけ（朝はまだ来ていないかもしれない）
   }
 
   // 自分の時間割（"曜-限" → 授業）
@@ -2742,12 +2772,13 @@
       "サーバーに送るのは締切と相棒の名前・性格だけです（出席の通知を選んだ人は授業の曜日・時刻、自分で決めた時刻を入れた人はその時刻も）。大学のID・パスワードは送りません。",
       "やめるときは、ベル →「通知をやめる」。"]],
     ["フレンド", [
-      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。始めたあとは、友だち・今週の仲良しランキング・グループが上に並び、友だちの追加と自分のコードは画面のいちばん下にあります。",
+      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。友だちの追加と自分のコードは、「友だち」の横の「＋ 追加」にあります。",
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
-      "近くにいる人とはQRコードが早いです。1人が「友だちを追加・自分のコード」でQRコードを見せ、もう1人が上の「QRを読み取る」で写すと、申請できます。",
+      "近くにいる人とはQRコードが早いです。2人とも「＋ 追加」を開き、1人がQRコードを見せ、もう1人が「相手のQRを読み取る」で写すと、申請できます。",
+      "友だちの名前の下には、時間割から分かる「いま」が出ます。授業の合間の人には「いま空き」の印が付きます（休講や休みの期間は分かりません）。",
       "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],

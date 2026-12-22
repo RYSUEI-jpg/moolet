@@ -897,3 +897,11 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
   .top{background:var(--bg)}.tabs{background:var(--card)}
   .gq-some,.gq-grid td.gq-some{background:#bfe0cc!important;color:#1d6b3c!important}
 }
+
+/* v0.9.117 フレンドの画面を短い操作で */
+#tabFr .row-btn{position:relative}
+.fr-free-now{position:absolute;right:4px;top:50%;transform:translateY(-50%);font-size:var(--fs-xs);font-weight:700;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px}
+.fr-first{width:100%;margin-top:12px}
+.rank-all{width:100%;min-height:44px}
+.sheet .fr-add{margin:0 0 10px}
+.sheet .fr-row{justify-content:center;margin:0 0 14px}
