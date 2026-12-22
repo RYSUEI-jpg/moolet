@@ -891,3 +891,9 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .fr-qr{display:block;width:min(216px,70vw);height:auto;margin:4px auto 10px;background:#fff;border-radius:12px}
 .fr-scan{width:100%;margin:0 0 10px}
 .fr-cam{display:block;width:100%;max-height:55vh;object-fit:cover;border-radius:14px;background:#000}
+
+/* v0.9.115 iOS 16.2 より前（color-mix がない）：上下のバーが透けて字が重ならないように */
+@supports not (background:color-mix(in srgb,red,blue)){
+  .top{background:var(--bg)}.tabs{background:var(--card)}
+  .gq-some,.gq-grid td.gq-some{background:#bfe0cc!important;color:#1d6b3c!important}
+}

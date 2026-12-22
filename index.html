@@ -14,9 +14,33 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-m-192.png">
 <link rel="apple-touch-icon" href="icon-m-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.114">
+<link rel="stylesheet" href="style.css?v=0.9.115">
 </head>
 <body>
+<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.115） -->
+<div id="bootNg" hidden style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2000;overflow:auto;background:#f7f2e8;color:#2a2520;padding:48px 24px;line-height:1.8">
+  <h2>Mooletを表示できませんでした</h2>
+  <p>もう一度読み込んでも直らないときは、スマホのソフトウェアを新しくしてください（iPhoneは「設定 → 一般 → ソフトウェアアップデート」）。</p>
+  <p><a href="./">もう一度読み込む</a>　<a href="contact/">作者に知らせる</a></p>
+  <p>作者に知らせるときは、この画面のスクショか次の文字を送ってください。<br><small id="bootWhy" style="word-break:break-all"></small></p>
+</div>
+<script>
+(function () {
+  var why = "";
+  function ng() {
+    if (window.__mooletOK) return;
+    var sp = document.getElementById("splash"); if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+    document.getElementById("bootNg").hidden = false;
+    document.getElementById("bootWhy").textContent = (why || "起動が終わりませんでした") + " / " + navigator.userAgent;
+  }
+  window.addEventListener("error", function (e) {
+    if (window.__mooletOK || why) return;
+    if (e.message) why = e.message + " " + String(e.filename || "").split("/").pop() + ":" + (e.lineno || "");
+    else if (e.target && e.target.tagName === "SCRIPT") why = "読み込めませんでした " + String(e.target.src).split("/").pop();
+  }, true);
+  window.addEventListener("load", function () { setTimeout(ng, 300); });
+})();
+</script>
 <!-- 起動のアニメーション：Mの谷間から目がのぞく -->
 <div id="splash" aria-hidden="true">
   <svg viewBox="-20 -760 850 800" xmlns="http://www.w3.org/2000/svg">
@@ -164,7 +188,7 @@
     <h2>不具合・要望</h2>
     <p><a href="contact/">問い合わせ</a>から送れます。</p>
   </section>
-  <p class="muted small">版：v0.9.114（2026-12-22）</p>
+  <p class="muted small">版：v0.9.115（2026-12-22）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -188,8 +212,8 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.114"></script>
-<script src="talk.js?v=0.9.114"></script>
-<script src="app.js?v=0.9.114"></script>
+<script src="lib.js?v=0.9.115"></script>
+<script src="talk.js?v=0.9.115"></script>
+<script src="app.js?v=0.9.115"></script>
 </body>
 </html>

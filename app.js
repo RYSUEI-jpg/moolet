@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.114"
+  const APP_VERSION = "0.9.115"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2088,7 +2088,7 @@
     const askAdd = (c) => {
       if (c === srv.code) { cheer("これは自分のコードだよ", "look"); return; }
       if (!confirm(`フレンドコード ${fmtCode(c)} の人に、友だち申請を送りますか？\n承認されると、お互いの時間割や昔とった授業が見えます。`)) return;
-      $("frMore").open = true; inp.value = fmtCode(c); f.requestSubmit(); msg.scrollIntoView({ block: "center" });
+      $("frMore").open = true; inp.value = fmtCode(c); if (f.requestSubmit) f.requestSubmit(); else go.click(); msg.scrollIntoView({ block: "center" });
     };
     const sc = el("button", "ghost fr-scan", "QRコードを読み取る"); sc.type = "button";
     sc.addEventListener("click", () => openScan(askAdd));
@@ -3112,4 +3112,5 @@
   else if (auth) openApp();
   else if (DEMO) enterDemo();
   else show("login");
+  window.__mooletOK = true;   // 起動できたしるし（index.html の「表示できませんでした」用）
 })();
