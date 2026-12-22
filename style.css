@@ -954,3 +954,15 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .chat-sheet .msg:empty{display:none}.chat-end{margin:10px 0 calc(14px + env(safe-area-inset-bottom))}
 .pass-tip{margin:0}
 .embed{scrollbar-width:none}.embed *{scrollbar-width:none}.embed ::-webkit-scrollbar,.embed::-webkit-scrollbar{display:none}
+/* v0.9.124 紹介サイトに、画面の一部だけを実物の大きさで出す */
+.embed-solo,.embed-solo body{background:transparent;overflow:hidden}
+.embed-solo .top,.embed-solo #tabs{display:none!important}
+.embed-solo #viewApp{padding:0;margin:0;max-width:none}
+.embed-tasks :is(.task-chips,.od-sec,.od-list,.od-note),.embed-tt #tabTT>:not(.grid-card){display:none}
+.embed-solo .grid-card{margin:0}
+.embed-group #viewApp{display:none}
+.embed-group .sheet-back{position:static;display:block;background:none;animation:none}
+.embed-group .sheet.grp-sheet{height:auto;max-height:none;max-width:none;padding:0;background:none;animation:none;overflow:visible;transform:none!important}
+.embed-group .grp-sheet>:not(.sheet-scroll){display:none}.embed-group .sheet-scroll{overflow:visible;padding:0}
+.embed-group .gq-leg{margin-top:0}
+.embed-solo .cheer{top:auto!important;bottom:64px;animation-name:cheer-in}.embed-solo .cheer::before{display:none}

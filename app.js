@@ -5,12 +5,13 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.123"
+  const APP_VERSION = "0.9.124"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
   const DEMO = new URLSearchParams(location.search).has("demo");
-  const EMBED = DEMO && window.parent !== window && new URLSearchParams(location.search).has("embed");   // 紹介サイトのスマホの中（v0.9.123）
+  // 紹介サイトの中（v0.9.123）。?demo&embed=home はスマホの画面まるごと、tasks・tt・group はその部分だけ（v0.9.124）
+  const EMBED = DEMO && window.parent !== window ? new URLSearchParams(location.search).get("embed") : null;
   const OVERDUE_S = 7 * 86400;
   const PFX = DEMO ? "kymdemo:" : "kym:";
   if (DEMO && !sessionStorage.getItem("moolet-demo")) {
@@ -174,7 +175,8 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  const store = {
+  const mem = {};   // 紹介サイトの中では保存しない（同じページに何枚も並ぶので、混ざらないように）
+  const store = EMBED ? { get: (k, d) => (k in mem ? JSON.parse(mem[k]) : d), set: (k, v) => { mem[k] = JSON.stringify(v); }, del: (k) => { delete mem[k]; } } : {
     get: (k, d) => { try { const v = localStorage.getItem(PFX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set: (k, v) => { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) {} },
     del: (k) => localStorage.removeItem(PFX + k),
@@ -194,7 +196,7 @@
       m.media = v === "auto" ? m.dataset.m : (dark === (v === "dark") ? "all" : "not all");
     });
   }
-  applyTheme(store.get("theme", "auto"));
+  applyTheme(EMBED ? "light" : store.get("theme", "auto"));
   // v0.9.105 相棒・ランキングを隠す設定。相棒を隠すとランキングも隠れる。仲良し度は裏で数え続け、戻せば続きから
   const buddyOff = () => store.get("buddyOff", false);
   const rankOff = () => buddyOff() || store.get("rankOff", false);
@@ -3180,15 +3182,17 @@
   // 通知を押して開いたとき：目当ての画面へ
   const openFromNotice = (h) => { if (h === "fr" && data) setTab("tabFr"); };
   if (EMBED) {
-    document.documentElement.classList.add("embed");
-    const TAB = { home: "tabHome", tasks: "tabTasks", tt: "tabTT", group: "tabFr" };
-    window.addEventListener("message", (e) => {
-      if (e.origin !== location.origin || !TAB[e.data]) return;
-      document.querySelectorAll(".sheet-back, .cheer").forEach((x) => x.remove());
-      setTab(TAB[e.data]);
-      if (e.data === "group" && groups[0]) { grpTab = "free"; openGroup(groups[0]); }
-    });
-    setTimeout(() => window.parent.postMessage("moolet-ready", location.origin), 0);
+    const root = document.documentElement; root.classList.add("embed");
+    if (EMBED !== "home") root.classList.add("embed-solo", "embed-" + EMBED);
+    document.addEventListener("click", (e) => { if (e.target.closest("a")) e.preventDefault(); }, true);   // 見本の課題のリンクは開かない
+    setTimeout(() => {
+      setTab({ tasks: "tabTasks", tt: "tabTT", group: "tabFr" }[EMBED] || "tabHome");
+      if (EMBED === "group" && groups[0]) { grpTab = "free"; openGroup(groups[0]); }
+      document.activeElement && document.activeElement.blur();
+      const part = EMBED === "group" ? document.querySelector(".grp-sheet") : $("viewApp");
+      const tell = () => window.parent.postMessage({ moolet: EMBED, h: Math.ceil(part.getBoundingClientRect().height) }, location.origin);
+      tell(); if (window.ResizeObserver) new ResizeObserver(tell).observe(part);
+    }, 0);
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.open) openFromNotice(e.data.open); });
 

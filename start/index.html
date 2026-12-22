@@ -26,24 +26,30 @@ p{margin:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:58px;padding:0 30px;border-radius:16px;font-size:18px;font-weight:800;text-decoration:none}
 .link{display:inline-flex;align-items:center;min-height:48px;font-weight:700;text-underline-offset:5px}
 
-/* 上から機能の紹介まで：緑の地の上で、1台のスマホがずっとついてくる */
-.stage{background:var(--green);color:var(--white);overflow:clip}
+/* 上：緑の地に、本物のアプリが動くスマホを1台。下は緑の端で切る */
+.top{background:var(--green);color:var(--white);overflow:hidden}
 .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
 .logo{height:26px;width:auto;display:block}
 .bar{padding:24px 0 0}
-.hero{padding:44px 0 34px}
+.hero{padding:44px 0 0}
 .hero h1{font-size:clamp(40px,11.5vw,72px);line-height:1.18;letter-spacing:-.02em}
 .hero p{margin:18px 0 26px;font-size:17px;max-width:24em}
 .hero .btn{background:var(--white);color:var(--green);width:100%}
-.free{margin-top:12px!important;font-size:15px!important;text-align:center;max-width:none!important}
-.phone-col{position:sticky;top:0;z-index:2;background:var(--green);padding:14px 0 10px;display:flex;justify-content:center}
-.phone{position:relative;width:var(--pw);height:var(--ph);border-radius:34px;background:#0f2f21;padding:8px;box-shadow:0 18px 40px rgba(8,32,21,.35)}
-.screen{position:relative;width:100%;height:100%;border-radius:27px;overflow:hidden;background:#f7f2e8}
-.screen iframe{position:absolute;left:0;top:0;border:0;width:390px;transform-origin:0 0;pointer-events:none}
-.step{min-height:58svh;padding:18px 0 40px}
-.step:last-child{min-height:44svh;padding-bottom:56px}
-.step h2{font-size:27px}
-.step p{margin-top:10px;max-width:26em}
+.free{margin:12px 0 0!important;font-size:15px!important;text-align:center;max-width:none!important}
+.phone{position:relative;width:min(326px,84vw);height:470px;margin:40px auto 0;border-radius:40px 40px 0 0;background:#0f2f21;padding:9px 9px 0}
+.screen{position:relative;width:100%;height:100%;border-radius:32px 32px 0 0;overflow:hidden;background:#f7f2e8}
+.screen iframe{position:absolute;left:0;top:0;border:0;width:390px;height:720px;transform-origin:0 0;pointer-events:none}
+/* 機能：見出し→短い説明→その部分だけを実物の大きさで */
+.feats{display:grid;gap:72px;padding-top:72px;padding-bottom:0}
+.feat h2{font-size:28px}
+.feat p{margin-top:10px;max-width:26em}
+.view{position:relative;margin-top:22px;background:var(--leaf);border-radius:26px;padding:16px;overflow:hidden}
+.view iframe{display:block;width:100%;height:400px;border:0;background:transparent;color-scheme:light}
+.view.crop{padding-bottom:0}.view.crop:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--leaf));pointer-events:none}
+.still iframe{pointer-events:none}
+.nt{display:grid;gap:10px}
+.nt div{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;background:var(--white);border-radius:18px;padding:14px 16px;font-size:15px;line-height:1.6}
+.nt img{border-radius:10px;display:block}.nt b{display:block;font-size:16px}.nt span span{color:var(--soft)}
 
 .sec{padding:76px 0 0}
 .sec h2{font-size:30px}
@@ -77,42 +83,48 @@ footer{background:var(--deep);color:#dcebe2;font-size:14px;line-height:1.8;paddi
 footer nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:10px}footer nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
 
 @media (min-width:860px){
-  .cols{display:grid;grid-template-columns:1fr 400px;gap:0 72px}
-  .words{grid-column:1;grid-row:1}
-  .phone-col{grid-column:2;grid-row:1;align-self:start;height:100svh;padding:0;align-items:center;background:none}
-  .hero{min-height:calc(100svh - 50px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 60px}
+  .cols{display:grid;grid-template-columns:1fr 360px;gap:0 72px;align-items:end}
+  .hero{padding:0 0 110px;align-self:center}
   .hero .btn{width:auto}.free{text-align:left}
-  .step,.step:last-child{min-height:90svh;display:flex;flex-direction:column;justify-content:center;padding:0}
-  .step h2{font-size:42px}.step p{font-size:19px}
+  .phone{height:min(620px,78svh);margin-top:36px}
+  .feats{grid-template-columns:1fr 1fr;gap:96px 56px;padding-top:110px}
+  .feat h2{font-size:32px}
   .sec{padding-top:120px}.sec h2,.end h2{font-size:42px}
   .how{grid-template-columns:repeat(3,1fr);gap:40px}
 }
-@media (max-width:859px){.cols{display:flex;flex-direction:column}.words{display:contents}.hero{order:0}.phone-col{order:1}.step{order:2}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.big .e,.qa summary:after{transition:none}}
 </style>
 </head>
 <body>
 <div class="inapp" id="inapp"><a href="?openExternalBrowser=1">ChromeかSafariで開き直す</a></div>
-<div class="stage"><div class="wrap">
+<div class="top"><div class="wrap">
   <div class="bar"><svg class="logo" role="img" aria-label="Moolet" xmlns="http://www.w3.org/2000/svg" viewBox="28 -730 3162 750"><title>Moolet</title><path fill="currentColor" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8ZM1089 18Q1043 18 996.0 -0.5Q949 -19 909.5 -53.5Q870 -88 846.5 -136.5Q823 -185 823 -245Q823 -300 844.0 -348.0Q865 -396 901.5 -432.5Q938 -469 985.5 -490.0Q1033 -511 1087 -511Q1161 -511 1221.0 -475.5Q1281 -440 1317.0 -380.0Q1353 -320 1353 -246Q1353 -183 1329.0 -134.0Q1305 -85 1266.0 -51.0Q1227 -17 1180.5 0.5Q1134 18 1089 18ZM1087 -165Q1102 -165 1121.5 -172.5Q1141 -180 1155.5 -198.0Q1170 -216 1170 -247Q1170 -272 1159.5 -290.0Q1149 -308 1130.0 -318.0Q1111 -328 1086 -328Q1064 -328 1046.0 -317.5Q1028 -307 1017.0 -288.5Q1006 -270 1006 -246Q1006 -216 1020.0 -198.0Q1034 -180 1053.0 -172.5Q1072 -165 1087 -165ZM1647 18Q1601 18 1554.0 -0.5Q1507 -19 1467.5 -53.5Q1428 -88 1404.5 -136.5Q1381 -185 1381 -245Q1381 -300 1402.0 -348.0Q1423 -396 1459.5 -432.5Q1496 -469 1543.5 -490.0Q1591 -511 1645 -511Q1719 -511 1779.0 -475.5Q1839 -440 1875.0 -380.0Q1911 -320 1911 -246Q1911 -183 1887.0 -134.0Q1863 -85 1824.0 -51.0Q1785 -17 1738.5 0.5Q1692 18 1647 18ZM1645 -165Q1660 -165 1679.5 -172.5Q1699 -180 1713.5 -198.0Q1728 -216 1728 -247Q1728 -272 1717.5 -290.0Q1707 -308 1688.0 -318.0Q1669 -328 1644 -328Q1622 -328 1604.0 -317.5Q1586 -307 1575.0 -288.5Q1564 -270 1564 -246Q1564 -216 1578.0 -198.0Q1592 -180 1611.0 -172.5Q1630 -165 1645 -165ZM2167 9Q2121 9 2086.5 5.0Q2052 1 2028.0 -11.0Q2004 -23 1989.0 -45.5Q1974 -68 1967.0 -104.5Q1960 -141 1960 -196V-639Q1960 -662 1964.0 -682.5Q1968 -703 1987.0 -716.5Q2006 -730 2051 -730Q2096 -730 2114.5 -716.5Q2133 -703 2137.0 -682.0Q2141 -661 2141 -638V-207Q2141 -192 2141.5 -183.5Q2142 -175 2144.5 -171.0Q2147 -167 2152.5 -166.5Q2158 -166 2168 -166Q2181 -166 2195.5 -162.5Q2210 -159 2220.5 -141.5Q2231 -124 2231 -81Q2231 -36 2220.5 -17.0Q2210 2 2195.0 5.5Q2180 9 2167 9ZM2524 20Q2449 20 2397.0 -4.5Q2345 -29 2313.0 -68.5Q2281 -108 2266.0 -154.0Q2251 -200 2251 -243Q2251 -322 2286.0 -382.0Q2321 -442 2383.0 -476.0Q2445 -510 2525 -510Q2587 -510 2631.0 -490.0Q2675 -470 2702.5 -439.0Q2730 -408 2743.0 -373.0Q2756 -338 2756 -308Q2756 -251 2728.0 -221.0Q2700 -191 2656 -191H2443Q2447 -175 2459.5 -163.5Q2472 -152 2491.0 -145.5Q2510 -139 2532 -139Q2554 -139 2571.0 -141.5Q2588 -144 2600.5 -148.0Q2613 -152 2623.5 -156.0Q2634 -160 2642.5 -162.5Q2651 -165 2659 -165Q2677 -165 2692.0 -153.0Q2707 -141 2719 -117Q2726 -104 2729.0 -92.5Q2732 -81 2732 -71Q2732 -41 2707.5 -21.0Q2683 -1 2637.0 9.5Q2591 20 2524 20ZM2443 -285H2555Q2569 -285 2575.5 -291.0Q2582 -297 2582 -309Q2582 -322 2574.5 -331.0Q2567 -340 2554.0 -344.5Q2541 -349 2523 -349Q2499 -349 2481.0 -339.5Q2463 -330 2453.5 -315.5Q2444 -301 2443 -285ZM3073 9Q3020 9 2981.0 -3.0Q2942 -15 2916.5 -40.0Q2891 -65 2878.5 -103.0Q2866 -141 2866 -192V-580Q2866 -603 2870.0 -622.5Q2874 -642 2893.0 -654.5Q2912 -667 2957 -667Q3001 -667 3020.0 -653.5Q3039 -640 3043.0 -619.0Q3047 -598 3047 -576V-201Q3047 -190 3048.5 -182.5Q3050 -175 3053.0 -171.0Q3056 -167 3061.0 -165.0Q3066 -163 3074 -163Q3100 -163 3120.5 -159.0Q3141 -155 3152.5 -138.0Q3164 -121 3164 -81Q3164 -36 3150.0 -17.0Q3136 2 3115.0 5.5Q3094 9 3073 9ZM2845 -493H2962L3100 -498Q3122 -498 3142.5 -494.0Q3163 -490 3176.5 -471.0Q3190 -452 3190 -406Q3190 -364 3176.5 -345.0Q3163 -326 3142.5 -321.0Q3122 -316 3099 -316L2972 -319H2841Q2807 -321 2794.0 -341.0Q2781 -361 2781 -407Q2781 -450 2797.0 -471.5Q2813 -493 2845 -493Z"/></svg></div>
   <div class="cols">
-    <div class="words">
-      <header class="hero" data-tab="home">
-        <h1>次の締切まで、あと何時間？</h1>
-        <p>Mooletは、大学のMoodleの締切と時間割が、開いてすぐ見えるスマホアプリです。</p>
-        <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
-        <p class="free">無料。ストアからのダウンロードはいりません。</p>
-      </header>
-      <section class="step" data-tab="home"><h2>開いたら、もう見えてる</h2><p>次の授業と、近い締切が最初の画面に並びます。出席の画面にも、ここから1回で行けます。</p></section>
-      <section class="step" data-tab="tasks"><h2>出したら「済」で消す</h2><p>締切の近い順に並びます。消していけば、残りだけが見えます。締切の前には通知も届きます。</p></section>
-      <section class="step" data-tab="tt"><h2>授業を押すと、課題が出る</h2><p>時間割の授業を押すと、その授業の課題だけが見えます。自分だけの時間割に、色も付けられます。</p></section>
-      <section class="step" data-tab="group"><h2>みんな空いてるのは、いつ？</h2><p>友だちとグループを作ると、全員が空いているコマが分かります。</p></section>
-    </div>
-    <div class="phone-col" aria-hidden="true"><div class="phone"><div class="screen"><iframe id="app" src="../?demo&amp;embed" title="Mooletの画面" tabindex="-1" inert></iframe></div></div></div>
+    <header class="hero">
+      <h1>次の締切まで、あと何時間？</h1>
+      <p>Mooletは、大学のMoodleの締切と時間割が、開いてすぐ見えるスマホアプリです。</p>
+      <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
+      <p class="free">無料。ストアからのダウンロードはいりません。</p>
+    </header>
+    <div class="phone" aria-hidden="true"><div class="screen"><iframe id="app" src="../?demo&amp;embed=home" title="Mooletのホーム画面" tabindex="-1" inert></iframe></div></div>
   </div>
 </div></div>
 
 <main>
+<div class="wrap feats">
+  <section class="feat"><h2>出したら「済」で消す</h2><p>締切の近い順に並びます。下の「済」を押してみてください。</p>
+    <div class="view crop"><iframe data-part="tasks" data-max="400" src="../?demo&amp;embed=tasks" title="課題の画面の見本" loading="lazy"></iframe></div></section>
+  <section class="feat"><h2>締切の前に、知らせる</h2><p>前の日の夜や3時間前など、いつ知らせるかを選べます。</p>
+    <div class="view nt" role="img" aria-label="通知の見本">
+      <div><img src="../icon-m-192.png" alt="" width="40" height="40"><span><b>明日締切：小テスト 第9回</b><span>統計学Ⅱ</span></span></div>
+      <div><img src="../icon-m-192.png" alt="" width="40" height="40"><span><b>あと3時間で締切：第10回 課題レポート</b><span>データサイエンス演習</span></span></div>
+    </div></section>
+  <section class="feat"><h2>みんな空いてるのは、いつ？</h2><p>友だちとグループを作ると、全員が空いているコマが分かります。</p>
+    <div class="view"><iframe data-part="group" src="../?demo&amp;embed=group" title="みんなの空きコマの見本" loading="lazy"></iframe></div></section>
+  <section class="feat"><h2>時間割に、課題が付く</h2><p>どの授業に課題が残っているかが、時間割の上で分かります。</p>
+    <div class="view still"><iframe data-part="tt" src="../?demo&amp;embed=tt" title="時間割の見本" loading="lazy" tabindex="-1" inert></iframe></div></section>
+</div>
+
 <section class="sec"><div class="wrap">
   <h2>パスワードは、どこに行くの？</h2>
   <p>大学のMoodleだけです。スマホから直接送り、Mooletは保存しません。</p>
@@ -156,26 +168,16 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:10px}footer na
 <script>
 (function () {
   if (/\bLine\/|Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|musical_ly|BytedanceWebview|KAKAOTALK/i.test(navigator.userAgent)) document.getElementById("inapp").classList.add("on");
-  var f = document.getElementById("app"), root = document.documentElement, cur = "home", ready = false;
-  // スマホの大きさ：狭い画面では上に張りつくので、下に文が読める高さを残す
-  function fit() {
-    var wide = innerWidth >= 860, h = wide ? Math.min(innerHeight * .84, 760) : Math.min(innerHeight * .6, 560), w = Math.min(h * .5, wide ? 380 : innerWidth - 48);
-    root.style.setProperty("--ph", Math.round(h) + "px"); root.style.setProperty("--pw", Math.round(w) + "px");
-    var k = (w - 16) / 390; f.style.transform = "scale(" + k + ")"; f.style.height = Math.ceil((h - 16) / k) + "px";
-  }
-  var lastW = 0; function onSize() { if (innerWidth !== lastW || innerWidth >= 860) { lastW = innerWidth; fit(); } }   // 縦だけの変化（アドレスバー）では動かさない
-  onSize(); addEventListener("resize", onSize);
-  function send() { if (ready) f.contentWindow.postMessage(cur, location.origin); }
-  addEventListener("message", function (e) { if (e.origin === location.origin && e.data === "moolet-ready") { ready = true; send(); } });
-  // 読んでいる段落に合わせて、スマホの中の画面を変える
-  var steps = [].slice.call(document.querySelectorAll("[data-tab]")), busy = false;
-  function pick() {
-    busy = false;
-    var line = innerHeight * (innerWidth >= 860 ? .5 : .86), t = "home";
-    steps.forEach(function (s) { if (s.getBoundingClientRect().top < line) t = s.dataset.tab; });
-    if (t !== cur) { cur = t; send(); }
-  }
-  addEventListener("scroll", function () { if (!busy) { busy = true; requestAnimationFrame(pick); } }, { passive: true });
+  // 上のスマホ：390px の画面を、枠の幅に縮める
+  var f = document.getElementById("app");
+  function fit() { var b = f.parentNode, k = b.clientWidth / 390; f.style.transform = "scale(" + k + ")"; f.style.height = Math.max(720, Math.ceil(b.clientHeight / k) + 90) + "px"; }   // 下のタブは枠の外へ
+  fit(); addEventListener("resize", fit);
+  // 切り取った画面：中身の高さに合わせる（data-max はそこで切る）
+  addEventListener("message", function (e) {
+    if (e.origin !== location.origin || !e.data || !e.data.h) return;
+    var p = document.querySelector('[data-part="' + e.data.moolet + '"]'); if (!p) return;
+    p.style.height = Math.min(e.data.h, +p.dataset.max || 9999) + "px";
+  });
   // 最後の M：指やマウスの方を見る
   var eyes = document.getElementById("eyes"), big = eyes.ownerSVGElement;
   addEventListener("pointermove", function (e) {
