@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.124"
+  const APP_VERSION = "0.9.125"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -331,11 +331,18 @@
     });
     return out;
   }
+  // v0.9.125 電波が弱いときに待ち続けない。つながらない・Moodleの返事が読めないときは net のしるしを付けて投げる
+  const netErr = (t) => Object.assign(new Error(t), { net: true });
+  async function getJSON(url, opt = {}, ms = 25000) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms);
+    try { return await (await fetch(url, Object.assign({ signal: ac.signal }, opt))).json(); }
+    catch (e) { throw netErr("Moodleにつながりませんでした。電波を確かめて、もう一度押してください。"); }
+    finally { clearTimeout(tm); }
+  }
   async function ws(fn, args = {}) {
     if (DEMO) throw new Error("デモなのでMoodleにはつなぎません");
     const body = flat(args, "", new URLSearchParams({ wstoken: auth.token, wsfunction: fn, moodlewsrestformat: "json" }));
-    const res = await fetch(auth.site + "/webservice/rest/server.php", { method: "POST", body });
-    const j = await res.json();
+    const j = await getJSON(auth.site + "/webservice/rest/server.php", { method: "POST", body });
     if (j && j.exception) {
       const err = new Error(j.message || j.errorcode);
       err.code = j.errorcode;
@@ -348,22 +355,22 @@
     // 大学の設定をログイン前に確かめる（ログイン不要の公開 API）
     let cfg = null;
     try {
-      const r = await fetch(site + "/lib/ajax/service-nologin.php?info=tool_mobile_get_public_config", {
+      const r = await getJSON(site + "/lib/ajax/service-nologin.php?info=tool_mobile_get_public_config", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify([{ index: 0, methodname: "tool_mobile_get_public_config", args: {} }]),
-      });
-      cfg = (await r.json())[0].data;
+      }, 10000);
+      cfg = r[0].data;
     } catch (e) { /* 古い Moodle などで取れなくても、ログインは試す */ }
     if (cfg && !cfg.enablemobilewebservice) throw new Error("この大学のMoodleは、スマホアプリ用の機能が止められているため使えません。");
     if (cfg && cfg.typeoflogin && cfg.typeoflogin !== 1) {
       throw new Error("この大学は大学独自のログイン画面（SSO）を使っているため、今は対応していません。");
     }
     const body = new URLSearchParams({ username: user, password: pass, service: "moodle_mobile_app" });
-    const res = await fetch(site + "/login/token.php", { method: "POST", body });
-    const j = await res.json();
-    if (!j.token) throw new Error(j.error || "ログインできませんでした。");
+    const j = await getJSON(site + "/login/token.php", { method: "POST", body });
+    if (!j.token) throw Object.assign(new Error(j.error || "ログインできませんでした。"), { idpw: true });
     auth = { site, token: j.token };
-    const info = await ws("core_webservice_get_site_info");
+    let info;
+    try { info = await ws("core_webservice_get_site_info"); } catch (e) { auth = null; throw e; }   // 途中で切れたら、ログインしていない状態に戻す
     auth.userid = info.userid;
     auth.sitename = info.sitename;
     store.set("auth", auth);
@@ -415,6 +422,11 @@
         hint: [c.shortname, c.idnumber, (c.summary || "").replace(/<[^>]*>/g, " ")].join(" ") };
       (cats.has(c.coursecategory) ? courses : others).push(x);
     });
+    // v0.9.125 授業の一覧だけ取れなかったときは、前の一覧のまま（時間割が空になり、友だちにも空で送られていた）
+    if (all.status !== "fulfilled") {
+      if (!data) throw all.reason;
+      courses.push(...data.courses); others.push(...(data.others || []));
+    }
     others.sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
     data = { events, courses, others, fetchedAt: Date.now() };
     store.set("data", data);
@@ -1135,19 +1147,21 @@
     {
       const h = now.getHours(), e0 = new Date(now); e0.setHours(23, 59, 59, 999);
       const endT = e0.getTime() / 1000, nowT = now.getTime() / 1000;
-      const todayAll = data.events.filter((e) => e.due > nowT - 86400 && e.due <= endT && new Date(e.due * 1000).toDateString() === now.toDateString());
+      // v0.9.125 締切を過ぎた未提出は下の赤い「期限切れ」で出すので、ここでは数えない
+      const isToday = (e) => e.due > nowT - 86400 && e.due <= endT && new Date(e.due * 1000).toDateString() === now.toDateString();
+      const todayAll = data.events.filter((e) => isToday(e) && (e.due > nowT || done[e.id])), late = overdue().some(isToday);
       const tDone = todayAll.filter((e) => done[e.id]).length, leftC = rows.filter(([p]) => { const pt = periods[p - 1] || []; return !(pt[1] && toMin(pt[1]) <= mins); }).length;
       const hi = h < 5 ? "夜ふかしだね" : h < 11 ? "おはよう" : h < 18 ? "こんにちは" : "こんばんは";
       const g = el("div", "home-greet");
       const parts = [];
       parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");
-      parts.push(todayAll.length ? `今日の締切 ${todayAll.length}件` : "今日の締切なし");
+      parts.push(todayAll.length ? `今日の締切 ${todayAll.length}件` : late ? "今日の残りの締切なし" : "今日の締切なし");
       g.append(el("b", "", hi), el("span", "", parts.join("・")));
       if (todayAll.length) {
         const bar = el("div", "home-prog"), fill = el("i");
         fill.style.width = Math.round(tDone / todayAll.length * 100) + "%";
         bar.append(fill);
-        g.append(bar, el("span", "home-prog-t", tDone === todayAll.length ? `${tDone}/${todayAll.length} 済・ぜんぶ終わった！` : `${tDone}/${todayAll.length} 済`));
+        g.append(bar, el("span", "home-prog-t", tDone === todayAll.length && !late ? `${tDone}/${todayAll.length} 済・ぜんぶ終わった！` : `${tDone}/${todayAll.length} 済`));
       }
       box.append(g);
     }
@@ -1184,10 +1198,9 @@
         const r = dayClasses(d.getDay() - 1);
         if (r.length) { nd = d; nrows = r; break; }
       }
-      top.append(el("div", "lab", rows.length ? "今日の授業は終わりました" : "今日は授業がありません"));
-      if (nd) {
+            if (nd) {
         const when = (k === 1 ? "明日" : k === 2 ? "あさって" : "") + `${k <= 2 ? "・" : ""}${nd.getMonth() + 1}/${nd.getDate()}（${DOW[nd.getDay()]}）`;
-        top.append(el("div", "home-cls static", "次の授業日 " + when));
+        top.append(el("div", "home-cls static", "次は" + when));
         const ul = el("div", "home-day");
         nrows.forEach(([p, c]) => {
           const pt = periods[p - 1] || [];
@@ -1277,7 +1290,7 @@
     }
   }
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
-  setInterval(() => { if (data && !$("tabHome").hidden && !document.hidden) renderHome(); }, 60 * 1000);
+  setInterval(() => { if (!data || document.hidden || curView !== "app") return; drawDate(); if (!DEMO && !$("btnReload").disabled && !$("status").classList.contains("ng")) setStatus(fetchedText()); if (!$("tabHome").hidden) renderHome(); }, 60 * 1000);
 
   function place(c) { const s = tt[c.id]; if (s === "none" || s === "shu") return null; return s || K.detectSlot(c); }
   // 時間割の候補（v0.9.53）：その授業の締切・開始の時刻が、授業の時間（始まる15分前〜終わって60分後）に
@@ -1800,10 +1813,11 @@
 
   async function call(method, path, body) {
     if (DEMO) return demoCall(method, path, body);   // v0.9.71 デモはサーバーに送らない（見本の友だちで動く）
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
     const r = await fetch(API + path, {
-      method, headers: Object.assign({ "Content-Type": "application/json" }, srv ? { Authorization: `Bearer ${srv.id}.${srv.secret}` } : {}),
+      signal: ac.signal, method, headers: Object.assign({ "Content-Type": "application/json" }, srv ? { Authorization: `Bearer ${srv.id}.${srv.secret}` } : {}),
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }).catch(() => { throw netErr("通信できませんでした。電波を確かめて、もう一度押してください。"); }).finally(() => clearTimeout(tm));
     const j = await r.json().catch(() => ({}));
     if (r.status === 401 && srv) { srv = null; store.del("srv"); }   // サーバー側で消えている
     if (!r.ok) throw new Error(j.error || "サーバーにつながりませんでした");
@@ -2430,7 +2444,7 @@
         if (k !== sig || first) { sig = k; msgs = r.msgs; draw(first || low); }
         if (msgs.length) { const s = store.get("chatSeen", {}); s[c.id] = msgs[msgs.length - 1].id; store.set("chatSeen", s); }
         if (note.dataset.net) { note.textContent = ""; delete note.dataset.net; }
-      } catch (e) { if (back.isConnected) { note.textContent = /fetch|network|load failed/i.test(e.message) ? "読み込めませんでした。電波を確かめてください" : e.message; note.dataset.net = "1"; } }
+      } catch (e) { if (back.isConnected) { note.textContent = e.net ? "読み込めませんでした。電波を確かめてください" : e.message; note.dataset.net = "1"; } }
     };
     const act = async (m, p, done) => { try { await call(m, p); await load(); if (done) cheer(done); } catch (e) { oops(e); } };
     const tick = () => { clearTimeout(timer); timer = setTimeout(async () => { if (!back.isConnected) return stop(); if (!document.hidden) await load(); tick(); }, 6000); };
@@ -2443,7 +2457,7 @@
       e.preventDefault(); const t = ta.value.trim(); if (!t || go.disabled) return;
       go.disabled = true; note.textContent = ""; delete note.dataset.net;
       try { await call("POST", "/chat", { site: chatSite(), cid: c.id, nick: store.get("chatNick", ""), body: t }); ta.value = ""; grow(); await load(); box.scrollTop = box.scrollHeight; }
-      catch (x) { note.textContent = /fetch|network|load failed/i.test(x.message) ? "送れませんでした。電波を確かめて、もう一度押してください" : x.message; }
+      catch (x) { note.textContent = x.net ? "送れませんでした。電波を確かめて、もう一度押してください" : x.message; }
       grow();
     });
     const hd = el("div", "grp-head"), mo = el("button", "plain grp-x", "⋯"), x = el("button", "plain grp-x", "×"), end = el("p", "note chat-end", "期間が終わりました。発言はまもなく消えます。"); mo.type = x.type = "button"; end.hidden = true;
@@ -3107,7 +3121,7 @@
         $("loginMsg").textContent = "ログインの期限が切れました。もう一度ログインしてください。";
         $("loginMsg").className = "msg ng";
       } else {
-        setStatus(data ? `更新できず・${fetchedText()}のまま` : "更新できませんでした", true);
+        setStatus(data ? `更新できず・${fetchedText().replace("いま更新しました", "さっき").replace("に更新", "")}のまま` : "更新できませんでした", true);
         const denied = navigator.onLine !== false && (await lnaState()) === "denied";
         cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : denied ? LNA_DENIED : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
         if (data) { renderTasks(live(), Date.now() / 1000); renderHome(); }
@@ -3137,7 +3151,7 @@
       show("app"); setTab("tabHome");
       await refresh();
     } catch (err) {
-      msg.textContent = err.message === "Failed to fetch" ? "Moodleにつながりませんでした。URLと通信を確かめてください。" : err.message + "（入れるのは、ふだん大学のMoodleに入るときのユーザー名とパスワードです）";
+      msg.textContent = err.message + (err.idpw ? "（入れるのは、ふだん大学のMoodleに入るときのユーザー名とパスワードです）" : "");
       msg.className = "msg ng";
     }
     $("btnLogin").disabled = false;
@@ -3321,5 +3335,38 @@
   else if (auth) openApp();
   else if (DEMO) enterDemo();
   else show("login");
+  /* v0.9.125 スマホの「戻る」：開いている画面を1つ閉じる → 設定などから元のタブ → ホーム → ホームで押したらアプリを出る
+     開いている段の数だけ履歴を積む。「閉じる」などで閉じた分は、あとから履歴も戻してそろえる */
+  if (!EMBED) {
+    history.scrollRestoration = "manual";   // 戻ったときに画面の位置が飛ばないように
+    const TOP = ["tabHome", "tabTasks", "tabTT", "tabFr"];
+    const sheets = () => [...document.querySelectorAll(".sheet-back:not([data-closing])")];
+    const shown = () => [...document.querySelectorAll("#viewApp > section")].find((s) => !s.hidden);
+    const want = () => { const t = curView === "app" && shown(); return sheets().length + (t ? (TOP.includes(t.id) ? 0 : 1) + ((TOP.includes(t.id) ? t.id : lastTab) !== "tabHome" ? 1 : 0) : 0); };
+    let at = (history.state && history.state.d) || 0, moving = false, tm = 0;
+    const sync = () => {
+      if (moving || location.hash) return;
+      const w = want();
+      while (at < w) history.pushState({ d: ++at }, "");
+      if (at > w) { moving = true; history.go(w - at); setTimeout(() => { moving = false; }, 600); }
+    };
+    const later = () => { clearTimeout(tm); tm = setTimeout(sync, 60); };
+    window.addEventListener("popstate", () => {
+      if (location.hash) return;   // 説明のページへの移動
+      const own = moving; moving = false;
+      at = (history.state && history.state.d) || 0;
+      if (!own && want() > at) {
+        const s = sheets(), t = shown();
+        if (s.length) closeSheet(s[s.length - 1]);
+        else if (t && !TOP.includes(t.id)) { const b = t.querySelector(".set-head .plain"); b ? b.click() : setTab(lastTab); }
+        else setTab("tabHome");
+      }
+      later();
+    });
+    const mo = new MutationObserver(later);
+    mo.observe(document.body, { childList: true });
+    document.querySelectorAll("#viewApp, #viewApp > section").forEach((s) => mo.observe(s, { attributes: true, attributeFilter: ["hidden"] }));
+    later();
+  }
   window.__mooletOK = true;   // 起動できたしるし（index.html の「表示できませんでした」用）
 })();

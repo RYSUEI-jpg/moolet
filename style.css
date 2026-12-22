@@ -266,7 +266,7 @@ main{padding:4px 20px 24px}
 .top-in{align-items:center}
 .meta{display:flex;align-items:baseline;gap:8px;min-height:1.4em;white-space:nowrap}
 .meta .status{min-height:0;font-size:var(--fs-xs)}
-.meta .status:not(:empty)::before{content:"・";color:var(--faint)}
+.meta .status::before{content:none}
 .meta .status.ng::before{content:none}
 .status.ng{margin-top:0;padding:1px 8px}
 h1{margin:2px 0 0}
@@ -486,8 +486,8 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 /* ===== v0.9.36 ゆるい相棒：クリームの地に深い緑、目のキャラが主役 ===== */
 :root{
   --bg:#f7f2e8;--card:#fffdf7;--fg:#2a2520;--muted:#675e54;--faint:#776d62;--line:#e6ddcc;--soft:#efe7d8;
-  --accent:#2b7a57;--accent-soft:#e1eee5;--on-accent:#fff;
-  --ur:#c2412b;--ur-soft:#fbe9e3;--calm:#2b7a57;--calm-soft:#e1eee5}
+  --accent:#277350;--accent-soft:#e1eee5;--on-accent:#fff;
+  --ur:#b93a25;--ur-soft:#fbe9e3;--calm:#277350;--calm-soft:#e1eee5}
 @media (prefers-color-scheme:dark){:root{
   --bg:#191714;--card:#221f1b;--fg:#f2ece2;--muted:#b3a99b;--faint:#a39a8d;--line:#37322b;--soft:#2b2722;
   --accent:#82cfa6;--accent-soft:#1f3329;--on-accent:#10261b;
@@ -665,7 +665,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .od-bar span{font-size:var(--fs-cap);font-weight:600}
 .u-over{--u:var(--ur);--us:var(--ur-soft)}
 .u-over .when small{color:var(--ur);font-weight:800}
-.od-note{margin:6px 4px 0}
+.od-note{margin:6px 4px 16px}
 .check-lab{font-size:var(--fs-xs);font-weight:700;color:var(--muted);line-height:1}
 .check svg{display:none}
 .check.pop svg{display:block}.check.pop .check-lab{display:none}
@@ -848,7 +848,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .home-attbtn{position:absolute;top:16px;right:16px;display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:var(--fs-body);text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .home-attbtn.sub{background:var(--card);color:var(--accent);border:2px solid var(--accent);box-shadow:none}
 .home-attbtn:active{transform:scale(.96)}
-.home-now .home-cls{padding-right:84px}
+.home-now .home-cls:not(.static){padding-right:84px}
 #tabFr .rank-lv{color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
 .place-info{margin:-4px 0 8px;font-size:var(--fs-xs);color:var(--muted)}.place-info pre{white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;background:var(--soft);padding:8px;border-radius:8px;font-size:var(--fs-xs)}
 /* v0.9.102 友だちの昔とった授業 */
