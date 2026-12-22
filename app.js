@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.112"
+  const APP_VERSION = "0.9.113"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1946,12 +1946,28 @@
     p.setAttribute("d", m.map((r, y) => r.map((v, x) => (v ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("")).join("")); p.setAttribute("fill", "#000");
     sv.append(p); return sv;
   }
-  // カメラで読み取る。読める端末（Android の Chrome など）だけ。映像は保存も送信もしない
-  async function canScan() {
-    try { return "BarcodeDetector" in window && !!navigator.mediaDevices && (await BarcodeDetector.getSupportedFormats()).includes("qr_code"); } catch (e) { return false; }
+  // カメラで読み取る。映像は保存も送信もしない。読む機能がない端末（iPhone など）でだけ jsQR を読み込む（v0.9.113）
+  async function qrReader() {
+    try {
+      if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) {
+        const det = new BarcodeDetector({ formats: ["qr_code"] });
+        return async (v) => (await det.detect(v)).map((r) => r.rawValue);
+      }
+    } catch (e) { /* 下の方法で */ }
+    if (!window.jsQR) await new Promise((ok, bad) => {
+      const sc = el("script"); sc.src = "vendor/jsQR-1.4.0.js"; sc.onload = ok; sc.onerror = () => { sc.remove(); bad(new Error("jsQR")); }; document.head.append(sc);
+    });
+    const cv = el("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+    return async (v) => {
+      const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)), w = cv.width = Math.round(v.videoWidth * k), h = cv.height = Math.round(v.videoHeight * k);
+      if (!w || !h) return [];
+      cx.drawImage(v, 0, 0, w, h);
+      const r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+      return r && r.data ? [r.data] : [];
+    };
   }
   async function openScan(found) {
-    if (!await canScan()) { cheer("スマホのカメラアプリで、相手のQRコードを写してね", "look"); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cheer("スマホのカメラアプリで、相手のQRコードを写してね", "look"); return; }
     let st;
     try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
     catch (e) { cheer(e.name === "NotAllowedError" ? "カメラが許可されていないみたい。スマホのカメラアプリでも読み取れるよ" : "カメラを使えなかったよ。スマホのカメラアプリでも読み取れるよ", "worry"); return; }
@@ -1965,11 +1981,13 @@
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, cl); back.append(sh); document.body.append(back); cl.focus();
-    const det = new BarcodeDetector({ formats: ["qr_code"] });
     v.play().catch(() => {});
+    let read;
+    try { read = await qrReader(); }
+    catch (e) { if (on) { close(); cheer("読み取りの準備ができなかったよ。電波を確かめて、もう一度押してね", "worry"); } return; }
     while (on) {
       try {
-        const rs = v.readyState >= 2 ? await det.detect(v) : [], code = rs.map((r) => pickCode(r.rawValue)).find(Boolean);
+        const rs = v.readyState >= 2 ? await read(v) : [], code = rs.map(pickCode).find(Boolean);
         if (!on) return;
         if (code) { close(); found(code); return; }
         if (rs.length) msg.textContent = "Mooletの友だち追加のQRコードではないみたいです。";
