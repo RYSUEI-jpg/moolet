@@ -80,6 +80,7 @@ const BUDDIES = ["m", "neko", "me", "tuno", "yoru"];
 const cleanPet = (p) => {
   p = p && typeof p === "object" ? p : {};
   return {
+    ...(p.h ? { h: 1 } : {}),   // v0.9.105 ランキングに出ない人
     b: BUDDIES.includes(p.b) ? p.b : "m",
     m: /^\d{4}-\d{2}$/.test(p.m) ? p.m : "",
     n: Math.max(0, Math.min(1e6, Math.floor(Number(p.n) || 0))),

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.104"
+  const APP_VERSION = "0.9.105"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -124,7 +124,7 @@
     document.querySelectorAll(".pet-count").forEach((x) => { x.textContent = petText(); });
     srvSync();
     const lv = bondLv(b.t);
-    if (lv > before) setTimeout(() => cheer(`${store.get("buddyName", "") || "相棒"}との仲良し度が Lv.${lv} になった！`, "wink"), 1600);
+    if (lv > before && !buddyOff()) setTimeout(() => cheer(`${store.get("buddyName", "") || "相棒"}との仲良し度が Lv.${lv} になった！`, "wink"), 1600);
   }
   function attBond(cid) {
     const b = bond(); b.ad = b.ad || {};
@@ -194,6 +194,11 @@
     });
   }
   applyTheme(store.get("theme", "auto"));
+  // v0.9.105 相棒・ランキングを隠す設定。相棒を隠すとランキングも隠れる。仲良し度は裏で数え続け、戻せば続きから
+  const buddyOff = () => store.get("buddyOff", false);
+  const rankOff = () => buddyOff() || store.get("rankOff", false);
+  const applyBuddy = () => document.documentElement.classList.toggle("no-buddy", buddyOff());
+  applyBuddy();
   let auth = store.get("auth", null);         // { site, token, userid, sitename }
   let data = store.get("data", null);         // { events, courses, others, fetchedAt }
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
@@ -737,7 +742,7 @@
     const name = nick[c.id] || K.shortName(c.name);
     cheer(`${name}、出席できた？`, "look", () => {
       x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); attBond(c.id);
-      renderHome(); renderTT(); setTimeout(() => cheer(pickLine(persona().done), "happy"), 200);
+      renderHome(); renderTT(); setTimeout(() => cheer(buddyOff() ? "出席を1回記録しました" : pickLine(persona().done), "happy"), 200);
     }, "できた");
     const box = document.querySelector(".cheer");
     if (!box) return;
@@ -785,7 +790,9 @@
     PERSONA[k] = { name: PNAME[k], done: L.done, talk: TALK[k],
       get all() { return pickLine(L.all); }, get att() { return pickLine(L.att); }, allList: L.all, attList: L.att };
   });
-  const persona = () => PERSONA[store.get("persona", "tomo")] || PERSONA.tomo;
+  // 相棒を隠している人には、口調のないふつうの文
+  const PLAIN = { name: "ふつう", done: ["済にしました"], talk: {}, all: "すべて済にしました", att: "出席を送ったら、Mooletに戻ってください", allList: [], attList: [] };
+  const persona = () => buddyOff() ? PLAIN : PERSONA[store.get("persona", "tomo")] || PERSONA.tomo;
   const pickLine = (a) => a[Math.floor(Math.random() * a.length)];
   function checkBtn(e) {
     const b = el("button", "check");
@@ -1069,7 +1076,7 @@
     drawInfo();
     const toB = el("button", "plain buddy-link", "相棒の設定（名前・性格・種類） ›"); toB.type = "button";
     toB.addEventListener("click", () => setTab("tabBuddy"));
-    box.firstChild.after(toB);   // 見出しのすぐ下に（v0.9.52）
+    if (!buddyOff()) box.firstChild.after(toB);   // 見出しのすぐ下に（v0.9.52）
     box.append(nc, yc, el("p", "muted small", "名前は、フレンドを使っているときだけサーバーに送ります。入学と卒業見込みは、このスマホの中だけに保存します。"));
   }
 
@@ -1089,7 +1096,7 @@
   const buddyName = () => store.get("buddyName", "") || "相棒";
   function drawTopBuddy() {
     const tb = $("topBuddy");
-    tb.hidden = !(curView === "app" && store.get("buddyHome", true));
+    tb.hidden = !(curView === "app" && store.get("buddyHome", true) && !buddyOff());
     $("btnReload").hidden = !(curView === "app" && (tb.hidden || !matchMedia("(pointer: coarse)").matches));
     if (tb.hidden || tb.classList.contains("pulling")) return;
     const now = new Date(), ev = data ? live() : [], first = ev.length ? Math.min(...ev.map((e) => e.due)) : 0;
@@ -1800,7 +1807,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "frPast"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1858,7 +1865,7 @@
       const body = { tt: ttOut, dl };
       // v0.9.103 昔とった授業：フレンドを使う人はいつも送る（同意画面・使い方に明記）
       if (srv.fr) body.past = pastCourses().map((c) => ({ tm: termKeys(c)[0], name: c.name, cid: c.id }));   // v0.9.103 いつも見せる（利用者の判断）
-      if (srv.fr) { const bb = bond(); body.pet = { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }
+      if (srv.fr) { const bb = bond(); body.pet = rankOff() ? { b: myBuddy(), m: "", n: 0, l: 1, h: 1 } : { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }   // h＝ランキングに出ない
       // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
       if (srv.nt) {
         body.bud = { bn: store.get("buddyName", ""), ps: store.get("persona", "tomo") };
@@ -1871,6 +1878,16 @@
       if (key === lastSync) return;
       try { await call("PUT", "/me", body); lastSync = key; } catch (e) { /* 次の機会に */ }
     }, 800);
+  }
+
+  // 相棒を隠したら、通知も相棒の口調をやめる。戻したときは、隠したせいで切った人だけ元に戻す
+  async function buddyVoice(on) {
+    if (!srv || !srv.nt) return;
+    const was = srv.prefs || {};
+    if (on ? !store.get("voiceCut", false) : was.voice === false) return;
+    srv.prefs = Object.assign({}, was, { voice: on }); saveSrv();
+    try { await call("PUT", "/me", { prefs: srv.prefs }); if (on) store.del("voiceCut"); else store.set("voiceCut", true); }
+    catch (e) { srv.prefs = was; saveSrv(); cheer("通知の口調を変えられませんでした。電波のよい所で、もう一度切り替えてください", "worry"); }
   }
 
   // サーバーに自分の枠を作る（まだなければ）。名前は空のまま
@@ -2102,9 +2119,10 @@
     const rank = el("div");
     const drawRank = () => {
       rank.textContent = "";
+      if (rankOff()) return;
       const wk = weekKey(), me = bond();
       const rows = [{ name: (srv.name || "自分"), b: myBuddy(), n: me.wn, l: bondLv(me.t), me: true }]
-        .concat(friends.map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === wk ? f.pet.n : 0, l: (f.pet && f.pet.l) || 1 })))
+        .concat(friends.filter((f) => !(f.pet && f.pet.h)).map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === wk ? f.pet.n : 0, l: (f.pet && f.pet.l) || 1 })))
         .sort((a, b) => b.n - a.n || b.l - a.l);
       const s = el("div", "sec");
       s.append(el("h2", "", "今週の仲良しランキング"), el("span", "count", "相棒との仲良し度"));
@@ -2474,8 +2492,8 @@
         try { await call("PUT", "/me", { prefs: srv.prefs }); }
         catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
       });
-      vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`); list.append(vl);
-      list.append(el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
+      vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`);
+      if (!buddyOff()) list.append(vl, el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
       // 自分で決めた時刻（v0.9.55）：決めた時刻に、7日以内の締切を1通。自分で決めて知っている通知なら頼りすぎになりにくい（Nobbe 2024）
       {
         const box2 = el("div", "my-times"), save = async (arr, undo) => {
@@ -2571,7 +2589,8 @@
     ["相棒", [
       "上の真ん中にいるのが相棒です。タップするとなでられて、ひとこと返してくれます。",
       "長押しすると相棒の画面が開き、見た目・名前・性格（8種類）を選べます。性格を変えると、ひとことや通知の口調も変わります。",
-      "出席できた・課題を済にした・なでた分だけ、相棒との仲良し度が上がります（下がりません）。フレンドの「今週の仲良しランキング」に出ます。"]],
+      "出席できた・課題を済にした・なでた分だけ、相棒との仲良し度が上がります（下がりません）。フレンドの「今週の仲良しランキング」に出ます。",
+      "相棒やランキングが要らないときは、設定の「相棒とランキング」で隠せます。"]],
     ["課題", [
       "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
       "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧のいちばん下の「済にした課題」から1件ずつ戻せます。",
@@ -2734,6 +2753,17 @@
       });
       th.append(seg);
       box.insertBefore(th, xc);
+      // v0.9.105 相棒とランキングの表示
+      const bc = el("div", "card buddy-card");
+      bc.append(el("h2", "", "相棒とランキング"));
+      const sw = (lab, on, fn) => { const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = on; i.addEventListener("change", () => fn(i.checked)); l.append(i, " " + lab); bc.append(l); return i; };
+      sw("相棒を表示する", !buddyOff(), (on) => { store.set("buddyOff", !on); applyBuddy(); drawTopBuddy(); syncRank(); srvSync(); buddyVoice(on);
+        cheer(on ? "ただいま！またよろしくね" : "相棒を隠しました"); });
+      const ri = sw("仲良しランキングに参加する", !rankOff(), (on) => { store.set("rankOff", !on); srvSync(); });
+      const syncRank = () => { ri.disabled = buddyOff(); ri.checked = !rankOff(); };
+      syncRank();
+      bc.append(el("p", "muted small", "相棒を隠すと、セリフと仲良し度、ランキングも出なくなります。ランキングをやめると、友だちの画面のランキングにも自分は出ません。いつでも戻せます。"));
+      box.insertBefore(bc, xc);
     }
 
     // アカウント
