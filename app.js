@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.125"
+  const APP_VERSION = "0.9.126"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -627,7 +627,7 @@
   function drawBadge() {
     if (!("setAppBadge" in navigator)) return;
     const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
-    const n = store.get("badge", true) && data ? live().filter((e) => e.due < end / 1000).length + overdue().length : 0;
+    const n = store.get("badge", true) && data ? live().filter((e) => e.due <= end / 1000).length + overdue().length : 0;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
   function render() {
@@ -670,7 +670,7 @@
       { q: "#topBuddy", pre: "tabHome", t: "相棒をなでてみよう", b: "光っている相棒をタップしてください。長押しすると、名前や性格を変えられます。", pet: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", pre: "tabTasks", t: "課題", b: "締切の近い順に並びます。提出したら「済」を押すと、一覧から外れます。" + (bell ? "締切の通知は、右上のベルから始められます。" : "") },
       { q: "#tabTT .grid-card", pre: "tabTT", t: "時間割", b: "曜日と時限が分かる授業は自動で入ります。空いているマスを押すと、授業を入れられます。" },
-      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", pre: "tabFr", t: "フレンド", b: "友だちと時間割を見せ合うと、同じ授業や空きコマが分かります。くわしい説明は、設定の「使い方を見る」にあります。", last: true },
+      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", pre: "tabFr", t: "フレンド", b: "友だちと時間割を見せ合うと、同じ授業や空きコマが分かります。くわしい説明は、設定の「使い方」にあります。", last: true },
     ];
     const curTab = () => ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].find((t) => !$(t).hidden);
     const ov = el("div", "tour"), hole = el("div", "tour-hole"), tip = el("div", "tour-tip");
@@ -846,7 +846,7 @@
   }
   // 締切の日のまとまり：今日・明日・今週・それ以降
   function groupOf(due) {
-    const d = new Date(due * 1000), t = new Date();
+    const d = K.dueAt(due).day, t = new Date();
     const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((day(d) - day(t)) / 86400000);
     if (diff <= 0) return "今日";
@@ -885,11 +885,11 @@
       sec.append(el("h2", "", "期限切れ（未提出のまま）"), el("span", "count", od.length + "件"));
       const ul = el("div", "list od-list");
       od.forEach((e) => {
-        const row = el("div", "item u-over"), a = el("a"), d = new Date(e.due * 1000);
+        const row = el("div", "item u-over"), a = el("a");
         a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const when = el("span", "when");
-        when.append(el("b", "", `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`), el("small", "", K.agoText(now - e.due)));
+        when.append(el("b", "", K.dueAt(e.due).md), el("small", "", K.agoText(now - e.due)));
         row.append(a, when, checkBtn(e));
         ul.append(row);
       });
@@ -922,7 +922,7 @@
         sec.append(el("h2", "", g), el("span", "count", list.length + "件"));
         const ul = el("div", "list");
         list.forEach((e) => {
-          const left = e.due - now, d = new Date(e.due * 1000);
+          const left = e.due - now, at = K.dueAt(e.due);
           const row = el("div", "item u-" + K.urgency(left));
           if (e.course) row.style.setProperty("--cc", K.courseColor(e.course.id));
           const a = el("a");
@@ -933,7 +933,7 @@
           a.append(t, courseLine(e, "c"));
           const when = el("span", "when");
           // 今日：時刻＋残り時間、明日：時刻だけ（見出しが「明日」）、それ以降：日付＋残り日数
-          when.append(el("b", "", g === "今日" || g === "明日" ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`));
+          when.append(el("b", "", g === "今日" || g === "明日" ? at.hm : at.md));
           if (g !== "明日") when.append(el("small", "", K.leftText(left).replace("あと", "")));
           row.append(a, when, checkBtn(e));
           ul.append(row);
@@ -1148,7 +1148,7 @@
       const h = now.getHours(), e0 = new Date(now); e0.setHours(23, 59, 59, 999);
       const endT = e0.getTime() / 1000, nowT = now.getTime() / 1000;
       // v0.9.125 締切を過ぎた未提出は下の赤い「期限切れ」で出すので、ここでは数えない
-      const isToday = (e) => e.due > nowT - 86400 && e.due <= endT && new Date(e.due * 1000).toDateString() === now.toDateString();
+      const isToday = (e) => e.due > nowT - 86400 && e.due <= endT + 1 && K.dueAt(e.due).day.toDateString() === now.toDateString();
       const todayAll = data.events.filter((e) => isToday(e) && (e.due > nowT || done[e.id])), late = overdue().some(isToday);
       const tDone = todayAll.filter((e) => done[e.id]).length, leftC = rows.filter(([p]) => { const pt = periods[p - 1] || []; return !(pt[1] && toMin(pt[1]) <= mins); }).length;
       const hi = h < 5 ? "夜ふかしだね" : h < 11 ? "おはよう" : h < 18 ? "こんにちは" : "こんばんは";
@@ -1219,7 +1219,7 @@
     // 今日・明日の締切
     const ev = live(), nowS = Date.now() / 1000;
     const end = new Date(); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
-    const nSoon = ev.filter((e) => e.due < end.getTime() / 1000).length;
+    const nSoon = ev.filter((e) => e.due <= end.getTime() / 1000).length;
     const soon = ev.slice(0, Math.min(Math.max(nSoon, 3), 5));
     const od = overdue();
     if (od.length) {
@@ -1242,12 +1242,12 @@
         return diff === 0 ? "今日" : diff === 1 ? "明日" : `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）`;
       };
       soon.forEach((e) => {
-        const left = e.due - nowS, d = new Date(e.due * 1000);
+        const left = e.due - nowS, at = K.dueAt(e.due);
         const row = el("div", "item u-" + K.urgency(left));
         const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const when = el("span", "when");
-        when.append(el("b", "", `${dayLabel(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`), el("small", "", K.leftText(left).replace("あと", "")));
+        when.append(el("b", "", `${dayLabel(at.day)} ${at.hm}`), el("small", "", K.leftText(left).replace("あと", "")));
         row.append(a, when, checkBtn(e));
         ul.append(row);
       });
@@ -1280,7 +1280,7 @@
         let note = "";
         if (isNow) note = pt[1] ? `いま・あと${Math.max(1, en - mins)}分` : "いま";
         else if (isNext && pt[0] && st - mins <= 180) note = st - mins <= 0 ? "まもなく" : `あと${st - mins}分`;
-        else if (past) note = "済";
+        else if (past) note = "終わり";
         if (tasksBy[c.id]) note = (note ? note + "・" : "") + `課題${tasksBy[c.id]}`;
         row.append(el("span", "n", note));
         list.append(row);
@@ -2975,9 +2975,11 @@
     head.append(bk, el("h2", "", "設定"));
     box.append(head);
     const hc = el("div", "card help-card");
-    const hb = el("button", "ghost", "使い方を見る"); hb.type = "button";
+    hc.classList.add("fold");
+    const hb = el("button", "fold-head"); hb.type = "button";
+    hb.append(el("span", "", "使い方"), el("span", "fold-mark", "›"));
     hb.addEventListener("click", () => setTab("tabHelp"));
-    hc.append(el("h2", "", "はじめての人へ"), hb);
+    const hh = el("h2"); hh.append(hb); hc.append(hh);
     box.append(hc);
     // 時限
     const per = el("div", "card");
@@ -2988,7 +2990,11 @@
       const mk = (j) => {
         const inp = el("input"); inp.type = "time"; inp.value = p[j];
         inp.setAttribute("aria-label", `${i + 1}限の${j ? "終わり" : "始まり"}`);
-        inp.addEventListener("change", () => { periods[i][j] = inp.value; store.set("periods", periods); });
+        inp.addEventListener("change", () => {
+          const o = periods[i][1 - j];
+          if (!inp.value || (o && (j ? inp.value <= o : inp.value >= o))) { inp.value = p[j]; cheer(inp.value ? "始まりは、終わりより前の時刻にしてね" : "時刻を入れてね", "worry"); return; }   // 消した・逆の時刻は元に戻す
+          periods[i][j] = inp.value; store.set("periods", periods); srvSync();
+        });
         const td = el("td"); td.append(inp); return td;
       };
       tr.append(el("td", "", `${i + 1}限`), mk(0), el("td", "", "〜"), mk(1));
@@ -3077,7 +3083,7 @@
   function foldCards(box) {
     box.querySelectorAll(":scope > .card").forEach((card) => {
       const h = card.querySelector(":scope > h2");
-      if (!h) return;
+      if (!h || h.querySelector("button")) return;   // 押すとすぐ開く行（使い方）はそのまま
       const body = el("div", "fold-body");
       [...card.children].filter((c) => c !== h).forEach((c) => body.append(c));
       const bt = el("button", "fold-head"); bt.type = "button";

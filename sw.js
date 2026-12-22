@@ -1,6 +1,6 @@
 // 画面の部品だけを保存して、電波が弱くても開けるようにする。Moodle とのやりとりは保存しない。
-const CACHE = "kym-app-v0.9.125";
-const FILES = ["./", "index.html", "style.css?v=0.9.125", "lib.js?v=0.9.125", "talk.js?v=0.9.125", "app.js?v=0.9.125", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
+const CACHE = "kym-app-v0.9.126";
+const FILES = ["./", "index.html", "style.css?v=0.9.126", "lib.js?v=0.9.126", "talk.js?v=0.9.126", "app.js?v=0.9.126", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
 // 新しい版は、古い版が閉じるのを待たずにすぐ入れ替わる（通知を受け取る部分を古いまま残さない）
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(
@@ -10,7 +10,7 @@ self.addEventListener("message", (e) => { if (e.data === "ver" && e.ports[0]) e.
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (u.origin !== location.origin || e.request.method !== "GET") return;
-  // 電波が弱くて3秒待っても来ないときは、保存してある部品で先に開く。失敗の返事は保存しない（v0.9.125）
+  // 電波が弱くて3秒待っても来ないときは、保存してある部品で先に開く。失敗の返事は保存しない（v0.9.126）
   const net = fetch(e.request).then((r) => {
     if (r.ok && !r.redirected) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return r;

@@ -553,7 +553,8 @@ async function api(req, env) {
 const jst = (ms) => { const d = new Date(ms + 9 * H); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), dow: d.getUTCDay() }; };
 const jstMidnight = (ms) => { const j = jst(ms); return Date.UTC(j.y, j.m - 1, j.d) - 9 * H; };
 const DOW = ["日", "月", "火", "水", "木", "金", "土"];
-const fmt = (sec) => { const j = jst(sec * 1000); return `${j.m}/${j.d}（${DOW[j.dow]}）${String(j.h).padStart(2, "0")}:${String(j.mi).padStart(2, "0")}`; };
+// 0:00 締切は前の日の夜のこと。前の日の「24:00」と書く（アプリの K.dueAt と同じ）
+const fmt = (sec) => { const j = jst(sec * 1000), mid = !j.h && !j.mi, x = mid ? jst(sec * 1000 - 1) : j; return `${x.m}/${x.d}（${DOW[x.dow]}）${mid ? "24:00" : String(j.h).padStart(2, "0") + ":" + String(j.mi).padStart(2, "0")}`; };
 
 // 相棒の口調（通知のひとこと）。d＝締切、m＝毎朝、a＝出席
 // 自分で決めた時刻のひとこと（v0.9.55）
@@ -591,7 +592,7 @@ export function plan(user, now, sentKeys) {
     const rules = [
       ["h1", p.h1, due - 1 * H],
       ["h3", p.h3, due - 3 * H],
-      ["d1", p.day1, jstMidnight(due) - 3 * H], // 前日の21時
+      ["d1", p.day1, jstMidnight(due - 1) - 3 * H], // 前日の21時（0:00 締切は、その前の晩が締切の日）
     ];
     let hit = false;
     for (const [k, on, at] of rules) {
@@ -606,7 +607,7 @@ export function plan(user, now, sentKeys) {
   if (p.morning && j.h >= 8 && j.h < 11 && !sentKeys.has(mKey)) {
     keys.push(mKey);
     const end = jstMidnight(now) + 48 * H; // 明日いっぱい
-    morning = dl.filter((e) => e.due * 1000 < end);
+    morning = dl.filter((e) => e.due * 1000 <= end);
   }
   let msg = null;
   if (hits.length) {

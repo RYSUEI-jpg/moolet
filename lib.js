@@ -210,10 +210,13 @@
     return Math.floor(h / 24) + "日前";
   }
   const urgency = (sec) => (sec < 48 * 3600 ? "urgent" : sec < 7 * 86400 ? "soon" : "calm");
-  function fmtDue(sec) {
-    const d = new Date(sec * 1000);
-    return `${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // 締切の日と時刻。0:00 締切は前の日の夜のことなので、前の日の「24:00」とする（v0.9.126）
+  function dueAt(sec) {
+    const d = new Date(sec * 1000), mid = d.getHours() === 0 && d.getMinutes() === 0;
+    const day = mid ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1) : d;
+    return { day, md: `${day.getMonth() + 1}/${day.getDate()}（${DOW[day.getDay()]}）`, hm: mid ? "24:00" : `${pad(d.getHours())}:${pad(d.getMinutes())}` };
   }
+  const fmtDue = (sec) => { const x = dueAt(sec); return x.md + x.hm; };
   // 今が何限か（1から）。授業時間外は0
   function periodNow(periods, date) {
     const mins = date.getHours() * 60 + date.getMinutes();
@@ -354,6 +357,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName, cellLines, chunksOf, qr,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr,
   };
 })(globalThis);

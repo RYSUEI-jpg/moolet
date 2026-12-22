@@ -94,3 +94,13 @@ test("自分で決めた時刻：相棒の口調", () => {
   assert.equal(r.mine.title, "みどり");
   assert.match(r.mine.body, /^自分で決めた時間やで/);
 });
+
+test("0:00 締切は前の日の夜：前日の21時は27時間前、表示は24:00", () => {
+  const mid = Date.UTC(2026, 11, 22, 0 - 9, 0) / 1000;   // 12/22 0:00 ＝ 12/21 の夜
+  const u = { prefs: JSON.stringify({ voice: false, day1: true, morning: true }), dl: JSON.stringify([{ id: 8, title: "小テスト", due: mid, course: "" }]) };
+  assert.ok(!plan(u, at(2026, 12, 20, 20, 59), new Set()).keys.some((k) => k.startsWith("d1")));
+  const r = plan(u, at(2026, 12, 20, 21, 0), new Set());
+  assert.match(r.msg.title, /^明日締切/);
+  assert.match(r.msg.body, /12\/21（月）24:00 まで/);
+  assert.match(plan(u, at(2026, 12, 20, 8, 0), new Set()).msg.title, /今日・明日の締切 1件/);
+});
