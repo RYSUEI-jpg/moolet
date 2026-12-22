@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.106"
+  const APP_VERSION = "0.9.107"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2754,64 +2754,7 @@
     ab.href = "#about";
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
-    // 提出の確認（ためし）：Moodle から「本当に出したか」を読めるかを、この人のMoodleで確かめる。
-    // 読むだけ。結果はこの画面に出すだけで、保存もサーバーへの送信もしない
-    const sub = el("div", "card");
-    sub.append(el("h2", "", "提出の確認（ためし）"),
-      el("p", "muted", "Moodleから「課題を本当に提出したか」を読めるか試します。読むだけで、どこにも保存・送信しません。"));
-    const sbtn = el("button", "ghost", "Moodleで確かめる"); sbtn.type = "button";
-    const sout = el("div", "sub-out");
-    sbtn.addEventListener("click", async () => {
-      sbtn.disabled = true; sout.textContent = "確かめています…";
-      const lines = [];
-      try {
-        const info = await ws("core_webservice_get_site_info");
-        const fns = new Set((info.functions || []).map((f) => f.name));
-        const has = (n) => (fns.size ? (fns.has(n) ? "○" : "×") : "？");
-        lines.push(`使える機能：課題 ${has("mod_assign_get_submission_status")}・小テスト ${has("mod_quiz_get_user_attempts")}・完了 ${has("core_completion_get_activities_completion_status")}`);
-        const now = Math.floor(Date.now() / 1000);
-        const up = await ws("core_calendar_get_calendar_upcoming_view", { courseid: 1, categoryid: 0 });
-        const evs = (up.events || []).filter((e) => (e.modulename === "assign" || e.modulename === "quiz") && e.instance).slice(0, 12);
-        if (!evs.length) lines.push("これからの課題・小テストがカレンダーにありませんでした。");
-        // カレンダーの番号は課題の番号と食い違うことがある。課題の一覧から、画面の番号（cmid）で本当の課題の番号を引く（v0.9.51）
-        const cids = [...new Set(evs.map((e) => e.course && e.course.id).filter(Boolean))];
-        const byCm = {}, byName = {};
-        try {
-          const ag = await ws("mod_assign_get_assignments", { courseids: cids });
-          (ag.courses || []).forEach((c) => (c.assignments || []).forEach((a) => { byCm[a.cmid] = a.id; byName[c.id + ":" + a.name] = a.id; }));
-        } catch (err) { lines.push("課題の一覧が読めない（" + (err.code || err.message) + "）"); }
-        const cmOf = (e) => { const m = /[?&]id=(\d+)/.exec(e.url || ""); return m ? +m[1] : 0; };
-        for (const e of evs) {
-          const name = (e.activityname || e.name) + (e.course ? `（${e.course.fullname}）` : "");
-          let st;
-          try {
-            if (e.modulename === "assign") {
-              const aid = byCm[cmOf(e)] || byName[(e.course && e.course.id) + ":" + (e.activityname || e.name)] || e.instance;
-              const r = await ws("mod_assign_get_submission_status", { assignid: aid });
-              const la = r.lastattempt || {}, s2 = (la.submission || la.teamsubmission || {}).status;
-              st = s2 === "submitted" ? "提出済み" : s2 === "draft" ? "下書き（未提出）" : s2 === "new" ? "未提出" : s2 ? s2 : "読めたが状態なし";
-            } else {
-              const r = await ws("mod_quiz_get_user_attempts", { quizid: e.instance, status: "finished" });
-              st = (r.attempts || []).length ? `受験済み（${r.attempts.length}回）` : "未受験";
-            }
-          } catch (err) { st = "読めない（" + (err.code || err.message) + "）"; }
-          // 完了のしるし（提出で完了になる設定の授業なら、ここにも出る）
-          try {
-            const cm = cmOf(e);
-            if (cm && e.course) {
-              const cs = await ws("core_completion_get_activities_completion_status", { courseid: e.course.id, userid: auth.userid });
-              const x = (cs.statuses || []).find((q) => q.cmid === cm);
-              st += x ? `／完了のしるし：${x.state ? "あり" : "なし"}` : "／完了の設定なし";
-            }
-          } catch (err) { st += "／完了：読めない（" + (err.code || err.message) + "）"; }
-          lines.push(`${e.modulename === "assign" ? "課題" : "小テスト"}：${name} → ${st}`);
-        }
-      } catch (err) { lines.push("確かめられませんでした：" + err.message); }
-      sout.textContent = ""; lines.forEach((t) => sout.append(el("p", "small", t)));
-      sbtn.disabled = false;
-    });
-    sub.append(sbtn, sout);
-    box.append(per, acc, sub, ver);
+    box.append(per, acc, ver);
     foldCards(box);
   }
 
