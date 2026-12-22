@@ -63,8 +63,16 @@ function cleanNTT(a) {
     name: str(x.name, 80), url: typeof x.url === "string" && /^https:\/\//.test(x.url) ? x.url.slice(0, 500) : "",
   })).filter((x) => x.name && x.url);
 }
+// 通知の宛先は、ブラウザの会社の通知サーバーだけ（このサーバーから好きな所へ送らせない。v0.9.128）
+export function pushHost(u) {
+  let x; try { x = new URL(u); } catch (e) { return false; }
+  if (x.protocol !== "https:" || x.port || x.username || x.password) return false;
+  const h = x.hostname;
+  return h === "fcm.googleapis.com" || (h.endsWith(".google.com") && x.pathname.startsWith("/fcm/")) || h.endsWith(".push.apple.com")
+    || h.endsWith(".push.services.mozilla.com") || h.endsWith(".notify.windows.com");
+}
 function cleanPush(s) {
-  if (!s || typeof s.endpoint !== "string" || !/^https:\/\//.test(s.endpoint) || !s.keys) return null;
+  if (!s || typeof s.endpoint !== "string" || !pushHost(s.endpoint) || !s.keys) return null;
   return { endpoint: s.endpoint.slice(0, 1000), keys: { p256dh: str(s.keys.p256dh, 200), auth: str(s.keys.auth, 100) } };
 }
 
@@ -99,10 +107,15 @@ async function newCode(env) {
 }
 
 /* ---------- 申請が届いたことを知らせる ---------- */
-async function notifyRequest(env, to, fromName) {
+async function notifyRequest(env, to, from, fromName) {
   try {
     const u = await env.DB.prepare("SELECT push, prefs FROM users WHERE id = ?").bind(to).first();
     if (!u || !u.push || JSON.parse(u.prefs || "{}").freq === false) return;
+    // 同じ人からは1日1回、全部で1日10回まで（申請と取り消しのくり返しで鳴らし続けられないように。v0.9.128）
+    const now = Date.now(), n = await env.DB.prepare("SELECT COUNT(*) AS n FROM sent WHERE user = ? AND key LIKE 'fr:%' AND at > ?").bind(to, now - 24 * H).first();
+    if (n.n >= 10) return;
+    const r = await env.DB.prepare("INSERT INTO sent (user, key, at) VALUES (?1, ?2, ?3) ON CONFLICT (user, key) DO UPDATE SET at = excluded.at WHERE sent.at <= ?4").bind(to, "fr:" + from, now, now - 24 * H).run();
+    if (!r.meta.changes) return;
     await sendPush(JSON.parse(u.push), { title: "友だち申請が届きました", body: `${fromName}さんから友だち申請が届いています。開いて承認するか選んでください。`, url: "./#fr", tag: "moolet-freq" }, env);
   } catch (e) { console.log("freq push", e.message); }
 }
@@ -135,7 +148,7 @@ async function requestTo(req, env, me, f, now) {
     if (n.n >= MAX_REQ) return ng(`申請中は${MAX_REQ}人までです`, 400, req, env);
     const r = await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
     // 新しい申請なら、相手に通知する（通知を使っていて、「フレンド申請」を切っていない人だけ）
-    if (r.meta && r.meta.changes) await notifyRequest(env, f.id, me.name);
+    if (r.meta && r.meta.changes) await notifyRequest(env, f.id, me.id, me.name);
   }
   return json({ ...pub, pending: true }, 200, req, env);
 }
@@ -199,7 +212,7 @@ async function wipeUser(env, id) {
     env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(id),
     env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(id, id),
     env.DB.prepare("DELETE FROM blocks WHERE a = ? OR b = ?").bind(id, id),
-    env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(id),
+    env.DB.prepare("DELETE FROM sent WHERE user = ? OR key = ?").bind(id, "fr:" + id),
     env.DB.prepare("DELETE FROM inbox WHERE uid = ?").bind(id),
     env.DB.prepare("DELETE FROM msgs WHERE uid = ?").bind(id),
     env.DB.prepare("DELETE FROM reports WHERE uid = ?").bind(id),
@@ -274,8 +287,28 @@ async function chat(req, env, me, url, body, now) {
 }
 
 /* ---------- 問い合わせと、アプリを消したあとの削除の依頼（v0.9.109） ---------- */
-const DAY = 24 * H, WAIT_DEL = 30 * DAY, KEEP_ASK = 180 * DAY, KEEP_USER = 365 * DAY, MAX_INBOX_DAY = 100;
+const DAY = 24 * H, WAIT_DEL = 30 * DAY, KEEP_ASK = 180 * DAY, KEEP_USER = 365 * DAY, MAX_INBOX_DAY = 300;
+// 同じ接続元からの1日の回数（大学のWi-Fiは大勢が同じ接続元に見えるので、登録は多めに許す。v0.9.128）
+const MAX_IP = { reg: 100, ask: 10 };
+// 接続元の住所そのものは置かない。日ごとに変わる、元に戻せない符号だけを置き、2日で消す
+async function tooMany(req, env, kind, now) {
+  const ip = req.headers.get("CF-Connecting-IP") || "";
+  if (!ip) return false;
+  const net = ip.includes(":") ? net64(ip) : ip, day = Math.floor((now + 9 * H) / DAY);
+  try {
+    const k = kind + ":" + (await sha(["rl", env.VAPID_PRIVATE, day, kind, net].join("|"))).slice(0, 32);
+    const r = await env.DB.prepare("INSERT INTO hits (k, n, at) VALUES (?, 1, ?) ON CONFLICT (k) DO UPDATE SET n = n + 1 RETURNING n").bind(k, now).first();
+    return r.n > MAX_IP[kind];
+  } catch (e) { console.log("hits", e.message); return false; }   // 数えられないときは、利用者を止めない
+}
+// IPv6 は1人が大量の住所を持てるので、前半（/64）でまとめる
+export function net64(ip) {
+  const [a, b] = ip.toLowerCase().split("::"), l = a ? a.split(":") : [], r = b ? b.split(":") : [];
+  const all = b === undefined ? l : [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill("0"), ...r];
+  return all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":");
+}
 async function contact(req, env, body, now) {
+  if (await tooMany(req, env, "ask", now)) return ng("今日はもう送れません。明日もう一度送ってください", 429, req, env);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE created > ?").bind(now - DAY).first();
   if (n.n >= MAX_INBOX_DAY) return ng("いま受付が混み合っています。明日もう一度送ってください", 429, req, env);
   if (body.kind === "del") {
@@ -309,6 +342,7 @@ export async function sweep(env, now) {
   const old = (await env.DB.prepare("SELECT id FROM users WHERE updated < ? LIMIT 20").bind(now - KEEP_USER).all()).results;
   for (const r of old) await wipeUser(env, r.id);
   await env.DB.prepare("DELETE FROM inbox WHERE kind = 'ask' AND created < ?").bind(now - KEEP_ASK).run();
+  try { await env.DB.prepare("DELETE FROM hits WHERE at < ?").bind(now - 24 * H).run(); } catch (e) { console.log("hits", e.message); }
   // チャット：期間が終わって7日たったら全部消す
   const t = chatTime(env, now);
   if (t.to && now >= t.to + CHAT_KEEP) await env.DB.prepare("DELETE FROM msgs WHERE at < ?").bind(t.to).run();
@@ -324,6 +358,9 @@ async function api(req, env) {
     return new Response(null, { headers: { ...cors(req, env), "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE",
       "Access-Control-Allow-Headers": "Authorization,Content-Type", "Access-Control-Max-Age": "86400" } });
   }
+  // 緊急停止（漏れたときの手順.md）。STOP=1 で公開すると、読み書きも通知も全部止まる。データは消えない
+  if (env.STOP === "1") return ng("安全のため、通知・フレンド・チャットを一時的に止めています。課題と時間割は使えます", 503, req, env);
+
   let body = {};
   if (req.method === "POST" || req.method === "PUT") {
     const t = await req.text();
@@ -335,6 +372,7 @@ async function api(req, env) {
 
   // はじめて使う：端末ごとの鍵を作る（大学のIDとは無関係）
   if (path === "/api/register" && req.method === "POST") {
+    if (await tooMany(req, env, "reg", now)) return ng("いま登録が混み合っています。明日もう一度試すか、大学のWi-Fiを切って試してください", 429, req, env);
     const id = rand(16, "abcdefghijklmnopqrstuvwxyz0123456789");
     const secret = rand(32, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789");
     const code = await newCode(env);
@@ -367,7 +405,11 @@ async function api(req, env) {
       }
       if ("ntt" in body) { set.push("ntt = ?"); val.push(JSON.stringify(cleanNTT(body.ntt))); }
       if ("pet" in body) { set.push("pet = ?"); val.push(JSON.stringify(cleanPet(body.pet))); }
-      if ("push" in body) { set.push("push = ?"); const p = cleanPush(body.push); val.push(p ? JSON.stringify(p) : null); }
+      if ("push" in body) {
+        const p = cleanPush(body.push);
+        if (body.push && !p) return ng("このブラウザの通知には対応していません", 400, req, env);
+        set.push("push = ?"); val.push(p ? JSON.stringify(p) : null);
+      }
       if (set.length) {
         set.push("updated = ?"); val.push(now);
         await env.DB.prepare(`UPDATE users SET ${set.join(", ")} WHERE id = ?`).bind(...val, me.id).run();
@@ -663,6 +705,7 @@ export function plan(user, now, sentKeys) {
 }
 
 async function tick(env) {
+  if (env.STOP === "1") return;
   const now = Date.now();
   const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push FROM users WHERE push IS NOT NULL").all()).results;
   for (const u of users) {

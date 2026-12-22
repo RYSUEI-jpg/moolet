@@ -95,3 +95,10 @@ CREATE TABLE IF NOT EXISTS reports (
   at INTEGER NOT NULL,
   PRIMARY KEY (msg, uid)
 );
+
+-- 大量送信を防ぐための回数（v0.9.128）。k＝接続元から作った、日ごとに変わる元に戻せない符号。住所そのものは置かない。2日以内に消す
+CREATE TABLE IF NOT EXISTS hits (
+  k TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  at INTEGER NOT NULL
+);
