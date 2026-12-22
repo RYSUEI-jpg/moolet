@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.115"
+  const APP_VERSION = "0.9.116"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1958,13 +1958,28 @@
       const sc = el("script"); sc.src = "vendor/jsQR-1.4.0.js"; sc.onload = ok; sc.onerror = () => { sc.remove(); bad(new Error("jsQR")); }; document.head.append(sc);
     });
     const cv = el("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
-    return async (v) => {
-      const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight)), w = cv.width = Math.round(v.videoWidth * k), h = cv.height = Math.round(v.videoHeight * k);
+    return async (v, max = 640) => {
+      const vw = v.videoWidth || v.naturalWidth || 0, vh = v.videoHeight || v.naturalHeight || 0;
+      const k = Math.min(1, max / Math.max(vw, vh, 1)), w = cv.width = Math.round(vw * k), h = cv.height = Math.round(vh * k);
       if (!w || !h) return [];
       cx.drawImage(v, 0, 0, w, h);
       const r = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
       return r && r.data ? [r.data] : [];
     };
+  }
+  // 撮った写真から読み取る（v0.9.116）。大きさを変えて何度か試す。写真は保存も送信もしない
+  async function readPhoto(file) {
+    const read = await qrReader(), url = URL.createObjectURL(file), im = new Image();
+    try {
+      await new Promise((ok, bad) => { im.onload = ok; im.onerror = () => bad(new Error("photo")); im.src = url; });
+      let any = false;
+      for (const max of [1000, 640, 1600, 400, 2400]) {
+        const rs = await read(im, max), code = rs.map(pickCode).find(Boolean);
+        if (code) return { code };
+        any = any || rs.length > 0;
+      }
+      return { any };
+    } finally { URL.revokeObjectURL(url); }
   }
   // v0.9.114 画面を先に出し、カメラが使えないときの理由と直し方もその中に出す（吹き出しはすぐ消えるため）
   async function openScan(found) {
@@ -1974,15 +1989,31 @@
     let on = true, st = null;
     const stop = () => { if (st) st.getTracks().forEach((t) => t.stop()); };
     const close = () => { on = false; stop(); back.remove(); document.removeEventListener("visibilitychange", hide); };
-    const hide = () => { if (document.hidden && st) close(); };   // 裏に回ったらカメラを切る（許可を聞いている間は閉じない）
+    const hide = () => { if (document.hidden && st && !shot) close(); };   // 裏に回ったらカメラを切る（許可を聞いている間は閉じない）
     document.addEventListener("visibilitychange", hide);
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     const again = el("button", "sheet-close", "もう一度試す"); again.type = "button"; again.hidden = true;
     again.addEventListener("click", () => { close(); openScan(found); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, cl); back.append(sh); document.body.append(back); cl.focus();
-    const fail = (t) => { if (!on) return; stop(); v.hidden = true; again.hidden = false; msg.className = "msg ng"; msg.textContent = t; };
-    const other = "スマホのカメラアプリで相手のQRコードを写しても、追加できます。";
+    // iPhone などで映像が出ないとき用：スマホの標準のカメラで撮る（ウェブのカメラの許可が要らない）
+    const ph = el("button", "ghost sheet-close", "映らないときは、写真を撮って読み取る"), fi = el("input"); ph.type = "button";
+    fi.type = "file"; fi.accept = "image/*"; fi.setAttribute("capture", "environment"); fi.hidden = true;
+    let shot = false;   // 写真を撮っている間は裏に回っても閉じない
+    ph.addEventListener("click", () => { shot = true; fi.click(); });
+    fi.addEventListener("change", async () => {
+      const file = fi.files && fi.files[0]; fi.value = ""; if (!file) return;
+      ph.disabled = true; msg.className = "muted"; msg.textContent = "写真を調べています…";
+      try {
+        const r = await readPhoto(file);
+        if (!on) return;
+        if (r.code) { close(); found(r.code); return; }
+        msg.className = "msg ng"; msg.textContent = r.any ? "Mooletの友だち追加のQRコードではないみたいです。" : "QRコードを見つけられませんでした。QRコードが大きく、まっすぐ写るように撮り直してください。";
+      } catch (e) { msg.className = "msg ng"; msg.textContent = "写真を読めませんでした。もう一度撮ってください。"; }
+      ph.disabled = false;
+    });
+    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, ph, fi, cl); back.append(sh); document.body.append(back); cl.focus();
+    const fail = (t) => { if (!on) return; stop(); v.hidden = true; again.hidden = false; ph.textContent = "写真を撮って読み取る"; msg.className = "msg ng"; msg.textContent = t; };
+    const other = "下の「写真を撮って読み取る」なら、許可がなくても使えます。";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail("この開き方ではカメラを使えません。" + other);
     try {
       const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
@@ -2001,6 +2032,7 @@
     let read;
     try { read = await qrReader(); }
     catch (e) { return fail("読み取りの準備ができませんでした。電波を確かめて、もう一度試してください。"); }
+    setTimeout(() => { if (on && !v.videoWidth) fail("カメラの映像が出ませんでした。下の「写真を撮って読み取る」を試してください。"); }, 5000);
     while (on) {
       try {
         const rs = v.readyState >= 2 ? await read(v) : [], code = rs.map(pickCode).find(Boolean);
