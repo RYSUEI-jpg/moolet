@@ -458,8 +458,6 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .att-tip{margin:8px 4px 0;font-size:var(--fs-cap);color:var(--muted);line-height:1.6}
 /* v0.9.33 iPhone のホーム画面に追加する手順 */
 #a2hs{padding-bottom:0}
-.a2hs{border-left:3px solid var(--accent)}
-.a2hs h2{margin-top:0}
 .a2-steps{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
 .a2-steps li{display:flex;gap:10px;align-items:flex-start;line-height:1.55}
 .a2-steps small{display:block;color:var(--muted);font-size:var(--fs-sm)}
@@ -542,7 +540,6 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes pet-heart{to{opacity:0;transform:translate(calc(-50% + var(--dx)),-60px) scale(1.3)}}
 .buddy{display:flex;flex-direction:column;align-items:center;padding:18px 16px 12px}
 .buddy .mascot{transform-origin:50% 100%}
-.buddy-hint{margin:8px 0 0;font-size:var(--fs-cap);color:var(--muted)}
 .buddy .pet-count{margin:2px 0 0}
 @media (prefers-reduced-motion:reduce){svg.mascot.petted{animation:none}.pet-heart{animation:none;opacity:0}}
 /* v0.9.38 相棒の種類・ランキング */
@@ -637,7 +634,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .set-head h2,.card h2{font-size:var(--fs-body);font-weight:700}
 /* 押せる部品は44px以上 */
 .persona-pick .chip,.cheer-undo,.demo-bar button{min-height:44px}
-.buddy-left{margin:4px 0 0;text-align:center}
 .nt-sub{margin:-2px 0 6px 28px}
 /* 上の相棒：ボタンにした・影なし・バーの中に収める */
 .top-in{min-height:76px}
@@ -664,7 +660,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .hero-buddy{flex:none;width:64px;height:64px}
 .hero-h{font-size:var(--fs-h3);margin:0 0 4px;line-height:1.35}
 .hero-p{margin:0;color:var(--muted);font-size:var(--fs-cap)}
-.hero-list{margin:12px 0 0;padding-left:1.2em;display:grid;gap:4px;font-size:var(--fs-cap)}
 .hero-demo{margin:14px 0 0}
 .hero-demo[hidden]{display:none}
 .dest.ng{color:var(--ur);background:var(--ur-soft)}
@@ -928,3 +923,19 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .sheet.grp-sheet{height:85vh;height:85dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .grp-sheet>*{flex:none}
 .grp-sheet>.sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+
+/* v0.9.121 ホーム画面に入れる案内 */
+.a2-top{display:flex;align-items:center;gap:14px;margin:0 0 16px}.a2-top img{border-radius:15px;flex:none}.a2-top h2{margin:0;font-size:var(--fs-h2);line-height:1.35}
+#a2Go{width:100%;min-height:56px;font-size:var(--fs-h3);font-weight:800;margin:0}
+.a2-done{font-weight:700;color:var(--accent);margin:0 0 8px}
+.a2-steps li>div{flex:1;min-width:0}.a2-steps b{font-weight:700}
+.a2-mock{margin:8px 0 2px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--muted);user-select:none}
+.a2-bar{display:flex;align-items:center;justify-content:space-around;height:48px}.a2-bar i{font-style:normal;font-size:19px;opacity:.55}
+.a2-mock svg{width:22px;height:22px;display:block}
+.a2-bar .hit{display:grid;place-items:center;width:40px;height:38px;border-radius:10px}
+.a2-menu>span{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:0 14px;font-size:var(--fs-sm)}
+.a2-mock .hit{color:var(--accent);background:var(--card);outline:2.5px solid var(--accent);outline-offset:-2px;font-weight:700}
+.a2-menu .hit{border-radius:0 0 12px 12px}
+.a2-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0;font-size:var(--fs-cap)}
+.a2-foot a{min-height:44px;display:inline-flex;align-items:center}.a2-foot [hidden]{display:none}
+.nt-check{margin-top:14px}.nt-check summary{min-height:44px;display:flex;align-items:center;color:var(--muted);cursor:pointer}

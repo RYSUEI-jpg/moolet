@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.120"
+  const APP_VERSION = "0.9.121"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -499,8 +499,9 @@
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
-    drawInApp(view === "terms" || view === "login");
-    drawA2HS(view);
+    // 入れ方の案内を出している間は、確認やログインを隠す（v0.9.121。並んでいると、そのままブラウザで始めて人が重複する）
+    const pre = view === "terms" || view === "login", guide = drawInApp(pre && !auth) || drawA2HS(view);
+    if (pre && !auth && guide) { $("viewTerms").hidden = true; $("viewLogin").hidden = true; }
   }
 
   /* LINEなどアプリの中のブラウザで開いたとき：ホーム画面のアプリにデータが引き継がれないので、ブラウザで開き直すよう案内する */
@@ -510,26 +511,42 @@
     const hit = list.find(([re]) => re.test(ua));
     return hit ? hit[1] : null;
   })();
-  // iPhone の Safari で開いているとき（ホーム画面のアプリでも、LINE などの中でもない）：ホーム画面に追加する手順を出す
-  // 同意・ログインの前に出すのが一番（あとで追加すると、Safariで入れた内容は引き継がれない）。ログイン後はホームの上に、「あとで」で3日休む
-  const IOS_SAFARI = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+  // ホーム画面に入れる案内（v0.9.121）。スマホのブラウザで開いた人に、始める前に出す。ログイン後はホームの上に、「あとで」で3日休む
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), IOS_SAFARI = IOS && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent), ANDROID = /Android/.test(navigator.userAgent);
+  const STANDALONE = !!navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  let askInstall = null, installed = false;   // Android：ボタン1つで入れるための合図
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); askInstall = e; if (curView === "app") drawA2HS("app"); });
+  window.addEventListener("appinstalled", () => { askInstall = null; installed = true; drawA2HS(curView); });
   function drawA2HS(view) {
-    const box = $("a2hs");
-    const pre = view === "terms" || view === "login";
+    const box = $("a2hs"), pre = (view === "terms" || view === "login") && !auth;
     const rest = Date.now() < store.get("a2Skip", 0);
-    const on = IOS_SAFARI && !INAPP && !rest && (pre || (view === "app" && !$("tabHome").hidden));
+    const on = !DEMO && !STANDALONE && !INAPP && (IOS || ANDROID) && !rest
+      && (pre || (view === "app" && !$("tabHome").hidden && (IOS || askInstall || installed)));
     box.hidden = !on;
-    if (!on) return;
-    $("a2Skip").textContent = pre ? "Safariのまま使う（おすすめしません）" : "あとで";
-    $("a2Lose").hidden = !pre;
-    $("a2Note").textContent = pre ? "ここで同意・ログインせず、ホーム画面のMooletで始めるのがおすすめです" : "Safariで入れた内容は引き継がれないので、そこでもう一度ログインしてください";
+    if (!on) return false;
+    $("a2Done").hidden = !installed;
+    $("a2Go").hidden = !ANDROID || installed;
+    if (IOS || installed) $("a2And").hidden = true;
+    $("a2Ios").hidden = !IOS || installed;
+    $("a2Bar").hidden = !IOS_SAFARI;
+    $("a2Share").textContent = IOS_SAFARI ? "画面の下の「共有」を押す" : "アドレスの横の「共有」を押す";
+    $("a2Note").textContent = pre ? "そこでログインします" : "もう一度ログインします。今の記録は、設定の「データの引き継ぎ」で移せます";
+    $("a2Demo").hidden = !pre;
+    $("a2Skip").textContent = pre ? "ブラウザのまま使う" : "あとで";
     if (view === "app") $("viewApp").before(box); else $("viewTerms").before(box);
+    return true;
   }
-  $("a2Skip").addEventListener("click", () => { store.set("a2Skip", Date.now() + 3 * 864e5); $("a2hs").hidden = true; });
+  $("a2Go").addEventListener("click", async () => {
+    if (!askInstall) { $("a2And").hidden = false; return; }   // ボタンで入れられないブラウザは手順を出す
+    const p = askInstall; askInstall = null; p.prompt();
+    const r = await p.userChoice.catch(() => null);
+    if (!r || r.outcome !== "accepted") $("a2And").hidden = false;
+  });
+  $("a2Skip").addEventListener("click", () => { store.set("a2Skip", Date.now() + 3 * 864e5); $("a2hs").hidden = true; if (curView !== "app") show(curView); });
   let inappSkip = false;
   function drawInApp(on) {
     const box = $("inapp");
-    if (!INAPP || inappSkip || !on) { box.hidden = true; return; }
+    if (!INAPP || inappSkip || !on) { box.hidden = true; return false; }
     const ios = /iPhone|iPad/.test(navigator.userAgent);
     const browser = ios ? "Safari" : "Chrome";
     $("inappName").textContent = INAPP;
@@ -538,19 +555,20 @@
     const open = $("inappOpen");
     if (INAPP === "LINE") {
       open.hidden = false; open.href = url + "?openExternalBrowser=1"; open.textContent = browser + "で開く";
-      $("inappHow").textContent = "下のボタンで" + browser + "が開きます。開いたら、ホーム画面に追加してから使ってください。";
+      $("inappHow").textContent = "";
     } else {
       open.hidden = true;
-      $("inappHow").textContent = "下の「アドレスをコピー」を押して、" + browser + "のアドレス欄に貼り付けてください（右上や右下の「…」から「ブラウザで開く」を選んでもOK）。開いたら、ホーム画面に追加してから使ってください。";
+      $("inappHow").textContent = "右上や右下の「…」→「ブラウザで開く」。なければ、アドレスをコピーして" + browser + "に貼り付けてください。";
     }
     box.hidden = false;
+    return true;
   }
   $("inappCopy").addEventListener("click", async (e) => {
     const url = location.origin + location.pathname;
     try { await navigator.clipboard.writeText(url); e.target.textContent = "コピーしました"; }
     catch { prompt("このアドレスをコピーしてください", url); }
   });
-  $("inappSkip").addEventListener("click", () => { inappSkip = true; $("inapp").hidden = true; });
+  $("inappSkip").addEventListener("click", () => { inappSkip = true; $("inapp").hidden = true; show(curView); });
   let lastTab = "tabHome";                    // 設定を閉じたときに戻る先
   function setTab(id) {
     if (!["tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].includes(id)) lastTab = id;
@@ -570,7 +588,7 @@
     if (id === "tabHelp") renderHelp();
     if (id === "tabProf") renderProfile();
     if (id === "tabBuddy") renderBuddy();
-    if (IOS_SAFARI) drawA2HS("app");
+    drawA2HS("app");
   }
 
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
@@ -955,7 +973,7 @@
     box.append(head);
     // 相棒：いつでもここにいる。なでられる
     const buddy = el("div", "card buddy");
-    buddy.append(mascot("look", 110), el("p", "buddy-hint", "タップでなでる・横にこするとよろこぶ"), el("p", "muted small pet-count", petText()));
+    buddy.append(mascot("look", 110), el("p", "muted small pet-count", petText()));
     const pick = el("div", "buddy-pick");
     Object.keys(BUDDY).forEach((k) => {
       const bt = el("button", "bp" + (k === myBuddy() ? " on" : "")); bt.type = "button";
@@ -969,12 +987,11 @@
     const nr = el("div", "buddy-name-row"), ni2 = el("input"); ni2.type = "text"; ni2.maxLength = 10;
     ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
     const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
-    const nleft = el("p", "muted small buddy-left");
-    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "名前を付けない"; nleft.textContent = `あと${10 - [...ni2.value].length}文字・通知を使っているときは通知の題名にもなります`; };
+    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "名前を付けない"; };
     ni2.addEventListener("input", upd); upd();
     ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
     nr.append(ni2, ns);
-    buddy.append(nr, nleft, pick);
+    buddy.append(nr, pick);
     // 性格：押すとその性格でひとこと
     const pr = el("div", "persona-pick");
     pr.append(el("span", "persona-lab", "性格"));
@@ -1003,7 +1020,7 @@
 
     // 名前
     const nc = el("div", "card");
-    nc.append(el("h2", "", "名前"), el("p", "muted", srv && srv.fr ? "フレンドに見える名前です。" : "フレンドを始めたときに、友だちに見える名前になります。"));
+    nc.append(el("h2", "", "名前"), el("p", "muted", "友だちに見える名前です。"));
     const nf = el("form", "fr-add");
     const ni = el("input"); ni.maxLength = 20; ni.value = (srv && srv.fr && srv.name) || prof.name || ""; ni.placeholder = "例：たろう";
     ni.autocomplete = "nickname"; ni.setAttribute("aria-label", "名前");
@@ -1026,7 +1043,7 @@
 
     // 入学と卒業見込み
     const yc = el("div", "card");
-    yc.append(el("h2", "", "入学と卒業見込み"), el("p", "muted", "時間割の学期を、入学した学期から並べます。"));
+    yc.append(el("h2", "", "入学と卒業見込み"));
     const nowY = new Date().getFullYear();
     const sel = (label, opts, val, on) => {
       const l = el("label", "", label), s = el("select");
@@ -1061,7 +1078,7 @@
     const toB = el("button", "plain buddy-link", "相棒の設定（名前・性格・種類） ›"); toB.type = "button";
     toB.addEventListener("click", () => setTab("tabBuddy"));
     if (!buddyOff()) box.firstChild.after(toB);   // 見出しのすぐ下に（v0.9.52）
-    box.append(nc, yc, el("p", "muted small", "名前は、フレンドを使っているときだけサーバーに送ります。入学と卒業見込みは、このスマホの中だけに保存します。"));
+    box.append(nc, yc, el("p", "muted small", "入学と卒業見込みは、このスマホの中だけに保存します。"));
   }
 
   /* ---------- ホーム：今の授業・今日明日の締切・今日の時間割 ---------- */
@@ -1357,7 +1374,7 @@
         b.addEventListener("click", () => { store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy"); });
         seg.append(b);
       });
-      sh.append(seg, el("p", "muted", "授業ごとの色（選ぶと、上の設定より優先）"));
+      sh.append(seg, el("p", "muted", "授業ごとの色"));
       const list = el("div", "cust-list");
       ttCourses().filter((c) => tt[c.id] !== "none").forEach((c) => {
         const row = el("div", "cust-row");
@@ -1497,7 +1514,7 @@
       if (now.length || old.length) {
         const fb = el("div", "sheet-fr");
         if (now.length) fb.append(el("p", "", "👥 いっしょに取っている友だち：" + now.join("、")));
-        if (old.length) fb.append(el("p", "", "🎓 昔とっていた友だち：" + old.join("、") + "（聞いてみよう）"));
+        if (old.length) fb.append(el("p", "", "🎓 昔とっていた友だち：" + old.join("、")));
         sh.append(fb);
       }
     }
@@ -1627,7 +1644,7 @@
       sel.addEventListener("change", () => { viewTerm = sel.value; renderTT(); });
       bar.append(sel);
       box.append(bar);
-      if (past) box.append(el("p", "help", "前の学期の時間割です。空いているマスや下の授業を押すと、置き直せます。"));
+      if (past) box.append(el("p", "help", "前の学期の時間割です。"));
     }
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
@@ -1747,7 +1764,6 @@
         box.append(all);
       }
       box.append(list);
-      if (!guesses.length && unplaced.length) box.append(el("p", "muted small", "授業名に曜日・時限がない授業は、締切の時刻がたまると候補が出ます。"));
     }
     if (past) {
       const rest = ttCourses(viewTerm).filter((c) => !used.has(c.id));
@@ -1897,8 +1913,8 @@
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     sh.append(el("div", "grip"), el("h2", "sheet-title", NT ? "締切の通知を始める" : "フレンドを始める"),
-      el("p", "muted", NT ? "アプリを開いていなくても、締切が近づくとスマホに通知が届きます。そのために、作者のサーバー（Cloudflare）を使います。"
-        : "友だちと時間割を見せ合います。そのために、作者のサーバー（Cloudflare）を使います。"));
+      el("p", "muted", NT ? "作者のサーバー（Cloudflare）を使います。"
+        : "作者のサーバー（Cloudflare）を使います。"));
     const ol = el("ol", "terms");
     (NT ? [["送るもの：", "締切（課題名・授業名・日時）と、相棒の名前・性格（通知の口調に使う）。出席の通知を選んだときだけ、出席の画面がある授業の曜日・時刻・授業名・出席の画面のアドレスも送ります。"],
            ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
@@ -2055,7 +2071,7 @@
     if (!srv || !srv.fr) {
       const c = el("div", "card");
       c.append(el("h2", "", "友だちと時間割を見せ合う"),
-        el("p", "muted", "同じ授業を取っているか、空きコマが重なるかが分かります。コードで申請し、承認した人とだけつながります。"));
+        el("p", "muted", "同じ授業や、重なる空きコマが分かります。"));
       const b = el("button", "", "はじめる"); b.type = "button";
       b.addEventListener("click", () => openJoin("fr", () => renderFriends(true)));
       if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
@@ -2125,7 +2141,7 @@
     };
     const sc = el("button", "fr-scan", "相手のQRを読み取る"); sc.type = "button";
     sc.addEventListener("click", () => openScan(askAdd));
-    add.append(sc, f, msg, el("p", "muted small", "承認されると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"));
+    add.append(sc, f, msg, el("p", "muted small", "承認されると、お互いの時間割・昔とった授業・仲良し度が見えます。"));
     // v0.9.117 追加は1つの画面に：自分のQRを見せる・相手のを読む・コードを入れる
     const openAdd = () => {
       closeAdd(); msg.textContent = "";
@@ -2148,7 +2164,7 @@
       reqs.in.forEach((q) => {
         const c = el("div", "card grp-inv");
         c.append(el("p", "", `${q.name || "（名前なし）"}さんから友だち申請が届いています。`),
-          el("p", "muted small", "承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"));
+          el("p", "muted small", "承認すると、お互いの時間割・昔とった授業・仲良し度が見えます。"));
         const row = el("div", "fr-row");
         const yes = el("button", "", "承認する"); yes.type = "button";
         const no = el("button", "ghost", "断る"); no.type = "button";
@@ -2386,8 +2402,7 @@
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(el("h2", "sheet-title", ttl));
     if (!g || mode === "name") sh.append(el("label", "", "グループの名前"), ni);
-    if (mode !== "name") sh.append(el("p", "muted grp-lab", g ? "招待する友だち" : "招待する友だち（自分は必ず入ります）"), picks,
-      el("p", "muted small", "招待された人が「参加する」を押すまで、その人の時間割は見えません。"));
+    if (mode !== "name") sh.append(el("p", "muted grp-lab", "招待する友だち"), picks);
     sh.append(msg, ok, cl);
     back.append(sh); document.body.append(back); if (!g || mode === "name") ni.focus();
   }
@@ -2617,7 +2632,7 @@
     if (!API) { c.append(el("p", "muted", "通知は準備中です。")); return; }
     if (!srv || !srv.nt) {
       c.append(el("h2", "", "締切が近づいたら知らせる"),
-        el("p", "muted", "アプリを開いていなくても、「明日締切」「あと3時間」などをスマホに通知します。いつ知らせるかは自分で選べます。"));
+        el("p", "muted", "「明日締切」「あと3時間」などを知らせます。"));
       const b = el("button", "", "通知を始める"); b.type = "button";
       b.addEventListener("click", () => openJoin("nt", renderNotify));
       c.append(b);
@@ -2626,8 +2641,8 @@
     const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
     const p = srv.prefs || {};
-    const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時に、今日と明日の締切をまとめて"],
-      ["att", "授業が始まるころに出席の通知（Moodleに出席の画面がある授業だけ。押すと出席の画面が開きます）"]];
+    const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時にまとめて"],
+      ["att", "授業が始まるころに出席"]];
     const msg = el("p", "msg");
     if (!can && ios && !standalone) {
       c.append(el("h2", "", "あと1歩"),
@@ -2653,7 +2668,7 @@
       });
       c.append(b);
     } else {
-      c.append(el("h2", "", "いつ知らせるか"), el("p", "muted", "いくつでも選べます。少なめがおすすめです（決まった通知に頼りすぎると、通知のない日に手が止まりやすくなるという研究があります）。"));
+      c.append(el("h2", "", "いつ知らせるか"));
       const list = el("div", "nt-opts");
       opts.forEach(([k, label]) => {
         const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
@@ -2670,7 +2685,7 @@
           const DN = "日月火水木金土", tg = ttCourses().map((c) => [c, place(c)]).filter(([c, q]) => q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url);
           list.append(el("p", "muted small nt-sub", tg.length
             ? `対象：${tg.length}件（${tg.map(([, q]) => DN[(q.d + 1) % 7] + q.p).join("・")}）`
-            : "いまは対象の授業が0件なので届きません（授業を開いて出席の画面が見つかると対象になります）"));
+            : "対象の授業がまだありません"));
         }
       });
       const t = el("button", "ghost", "試しに1通送る"); t.type = "button";
@@ -2706,7 +2721,7 @@
         catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
       });
       vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`);
-      if (!buddyOff()) list.append(vl, el("p", "muted small nt-sub", `題名が「${buddyName()}」になり、本文の1行目に${persona().name}の口調のひとこと、2行目から課題名と締切。切ると題名が課題名になります。`));
+      if (!buddyOff()) list.append(vl);
       // 自分で決めた時刻（v0.9.55）：決めた時刻に、7日以内の締切を1通。自分で決めて知っている通知なら頼りすぎになりにくい（Nobbe 2024）
       {
         const box2 = el("div", "my-times"), save = async (arr, undo) => {
@@ -2716,7 +2731,7 @@
         };
         const cur = (p.my || []).slice(), hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
         box2.append(el("b", "my-h", "自分で決めた時刻にも知らせる"),
-          el("p", "muted small", "課題をやると決めた時刻を入れると、その時刻に7日以内の締切を1通だけ送ります（締切が無い日は送りません）。3つまで。"));
+          el("p", "muted small", "決めた時刻に、7日以内の締切を知らせます。3つまで。"));
         const row = el("div", "chips");
         cur.forEach((m) => {
           const c = el("button", "chip my-chip", hm(m) + " ×"); c.type = "button"; c.setAttribute("aria-label", hm(m) + "をやめる");
@@ -2734,9 +2749,10 @@
       if ("setAppBadge" in navigator) {
         const bl = el("label", "agree"), bi = el("input"); bi.type = "checkbox"; bi.checked = store.get("badge", true);
         bi.addEventListener("change", () => { store.set("badge", bi.checked); drawBadge(); });
-        bl.append(bi, " アプリのアイコンに、今日・明日の締切と期限切れの数を出す（このスマホの中だけ）"); list.append(bl);
+        bl.append(bi, " アプリのアイコンに締切の数を出す"); list.append(bl);
       }
-      c.append(list, btns, diag);
+      const chk = el("details", "nt-check"); chk.append(el("summary", "", "通知が届かないとき"), btns, diag);
+      c.append(list, chk);
       checkPush(diag);
     }
     c.append(msg);
@@ -2787,65 +2803,28 @@
   }
 
   // 使い方講座：項目ごとに開いて読む
+  // v0.9.121 見れば分かることは書かない。残すのは、気づきにくい操作と、困ったときのこと
   const HELP = [
     ["ホーム画面に入れる", [
-      "アプリのように、ホーム画面から1回で開けるようになります。",
-      "iPhone：Safari で開き、下の共有ボタン（□に↑）を押す（見当たらないときは「…」→「共有」）→ 下へずらして「ホーム画面に追加」→ 右上の「追加」。",
-      "Android：Chrome で開き、右上の︙ →「ホーム画面に追加」または「アプリをインストール」。",
-      "iPhone で通知を受け取るには、ホーム画面に入れてから、そこから開く必要があります。"]],
-    ["ホーム", [
-      "開くと最初に出る画面です。いまの授業（授業がない時間は、今日の次の授業）が一番上に出ます。",
-      "授業が始まる10分前から終わるまで、いちばん上のカードに「Moodleで出席する」ボタンが出ます。押すとMoodleの出席の画面が開きます。出席を送ってアプリに戻ると、相棒が「出席できた？」と聞くので、「できた」を押すと出席回数が1つ増えます。Moodleに出席の画面がない授業では「Moodleで授業を開く」になります。",
-      "大学の自動出欠の記録はアプリから読めないので、出席回数は「できた」と答えた回数です。数がずれたら、授業の画面の −・＋ で直せます。",
-      "その下に今日・明日の締切と、今日の時間割が並びます。授業の名前を押すと、その授業の課題や出席の記録が見られます。",
-      "ホームのいちばん上で画面を下に引っぱって離すと、Moodleから最新の課題を読み直します。開くたびにも自動で読み直します。"]],
-    ["相棒", [
-      "上の真ん中にいるのが相棒です。タップするとなでられて、ひとこと返してくれます。",
-      "長押しすると相棒の画面が開き、見た目・名前・性格（8種類）を選べます。性格を変えると、ひとことや通知の口調も変わります。",
-      "出席できた・課題を済にした・なでた分だけ、相棒との仲良し度が上がります（下がりません）。フレンドの「今週の仲良しランキング」に出ます。",
-      "相棒やランキングが要らないときは、設定の「相棒とランキング」で隠せます。"]],
-    ["課題", [
-      "Moodle の課題が、締切の近い順に並びます。いちばん上の大きなカードが次の締切です。",
-      "提出し終わったら、右の「済」を押すと一覧から外れます。まちがえたら、すぐ出る吹き出しの「もどす」か、一覧のいちばん下の「済にした課題」から1件ずつ戻せます。",
-      "締切を過ぎてまだ「済」にしていない課題は、ホームの赤い帯と課題の画面にまとめて出ます（7日間）。"]],
-    ["時間割", [
-      "空いているマスを押すと、そこに入れる授業を選べます。",
-      "授業のマスを押すと、その授業の課題、出席の記録、Moodle の授業ページへのリンクが出ます。",
-      "出席は「今日 出席した」を押すと1回ふえます。数がずれたら −・＋ で直せます。出席の記録はこのスマホの中だけで、大学には送りません。",
-      "曜日・時限が分からなかった授業は「時間割に入っていない授業」に出ます。候補があれば「置く」で入ります。",
-      "土曜に授業がある人は、表の下の「＋ 土曜の列を出す」で土曜の列が出ます。",
-      "集中講義など曜日・時限が決まっていない授業は、「時間割に入っていない授業」から押して「集中講義にする」を選ぶと、表の下の「集中講義・曜日なし」に入ります。",
-      "時限の時刻は、設定の「時限の時刻」で変えられます。"]],
-    ["締切の通知（ベル）", [
-      "上のベルから始めます。「明日締切」「あと3時間」などを、アプリを開いていなくても知らせます。",
-      "前日の21時・3時間前・1時間前・毎朝のまとめ・授業の出席・自分で決めた時刻から選べます。アイコンに数を出すこともできます。",
-      "サーバーに送るのは締切と相棒の名前・性格だけです（出席の通知を選んだ人は授業の曜日・時刻、自分で決めた時刻を入れた人はその時刻も）。大学のID・パスワードは送りません。",
-      "やめるときは、ベル →「通知をやめる」。"]],
-    ["フレンド", [
-      "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。友だちの追加と自分のコードは、「友だち」の横の「＋ 追加」にあります。",
-      "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
-      "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
-      "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
-      "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
-      "近くにいる人とはQRコードが早いです。2人とも「＋ 追加」を開き、1人がQRコードを見せ、もう1人が「相手のQRを読み取る」で写すと、申請できます。",
-      "友だちの名前の下には、時間割から分かる「いま」が出ます。授業の合間の人には「いま空き」の印が付きます（休講や休みの期間は分かりません）。",
-      "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
-      "グループのリーダー：作った人がリーダーです。グループを開いてメンバーの名前を押すと、「グループから外す」「リーダーにする」が出ます（リーダーだけ）。リーダーが抜けると、次に長くいる人が引き継ぎます。",
-      "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「抜ける」。",
-      "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
-    ["プロフィール", [
-      "右上の人の形のボタンから開きます。",
-      "名前：フレンドに見える名前を変えられます。",
-      "入学した年度と卒業見込みを入れると、時間割の学期が入学した学期から並び、いま何年生か・卒業まであと何学期かが出ます。"]],
+      "iPhone：Safariの「共有」→「ホーム画面に追加」→「追加」。",
+      "Android：Chromeの右上の︙ →「ホーム画面に追加」。",
+      "iPhoneの通知は、ホーム画面のMooletにだけ届きます。"]],
+    ["知っておくと便利", [
+      "画面のいちばん上で下に引っぱると、Moodleから読み直します。",
+      "相棒を長押しすると、名前や性格を変えられます。",
+      "「済」をまちがえたら、課題の画面のいちばん下「済にした課題」から戻せます。",
+      "出席の回数は、アプリで「できた」と答えた数です。大学の記録ではありません。授業の画面の −・＋ で直せます。",
+      "曜日が決まっていない授業は「集中講義にする」、土曜の授業は時間割の下の「＋ 土曜の列を出す」。"]],
+    ["フレンドとグループ", [
+      "課題・締切・出席は、友だちにもグループの人にも見えません。",
+      "「いま空き」は時間割から出しています。休講や休みの期間は分かりません。",
+      "グループを作った人がリーダーです。メンバーの名前を押すと、外したり、リーダーを増やしたりできます。"]],
     ["困ったとき", [
-      "通知が来ない：アプリを完全に閉じて開き直し、設定のいちばん下の版が新しくなっているか見てください。そのあと、ベル →「このスマホで表示を試す」で、スマホが通知を出せるか確かめられます。",
-      "「更新できず・前回の内容です」と出る：電波が弱いか、Moodle が混んでいます。少し待って、画面を下に引っぱって読み直してください。",
-      "「ローカルネットワーク上の他のデバイスへのアクセス」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるため、Chromeが聞いてきます。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしてしまったら、アドレスバー左のアイコン →「権限」で許可に戻してください。",
-      "機種変更・ブラウザを変える：古いスマホで 設定 →「データの引き継ぎ」→「書き出す」。できたファイルを新しいスマホに送り、Moodleにログインしてから同じ所の「読み込む」で選びます。",
-      "ログインし直したい・やめたい：設定 →「ログアウトしてデータを消す」。このスマホとサーバーのデータが消えます。"]],
-    ["安全のために", [
-      "大学のパスワードは保存しません。ログインしたあとは、Moodle が出す合鍵だけをこのスマホの中に置きます。",
-      "Moolet は大学公式のアプリではありません。学生が個人で作ったものです。"]],
+      "通知が来ない：アプリを閉じて開き直し、ベル →「通知が届かないとき」で試してください。",
+      "「更新できず」と出る：少し待って、画面を下に引っぱってください。",
+      "「ローカルネットワーク」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるためです。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしたら、アドレスの左のアイコン →「権限」で戻せます。",
+      "機種変更：設定 →「データの引き継ぎ」。",
+      "やめたい：設定 → アカウント →「ログアウトしてデータを消す」。サーバーのデータも消えます。"]],
   ];
   function renderHelp() {
     const box = $("tabHelp");
@@ -2880,11 +2859,11 @@
     const hc = el("div", "card help-card");
     const hb = el("button", "ghost", "使い方を見る"); hb.type = "button";
     hb.addEventListener("click", () => setTab("tabHelp"));
-    hc.append(el("h2", "", "はじめての人へ"), el("p", "muted", "ホーム画面への入れ方や、それぞれの画面でできることを説明します。"), hb);
+    hc.append(el("h2", "", "はじめての人へ"), hb);
     box.append(hc);
     // 時限
     const per = el("div", "card");
-    per.append(el("h2", "", "時限の時刻"), el("p", "muted", "時間割で「いま」の授業を目立たせるのに使います。"));
+    per.append(el("h2", "", "時限の時刻"));
     const tbl = el("table", "per-tbl");
     periods.forEach((p, i) => {
       const tr = el("tr");
@@ -2903,7 +2882,7 @@
     {
       const xc = el("div", "card xfer-card");
       xc.append(el("h2", "", "データの引き継ぎ"),
-        el("p", "muted", "機種変更やブラウザを変えるときに。時間割・授業の名前・出席の回数・済にした課題・相棒・プロフィールを1つのファイルにまとめます。"));
+        el("p", "muted", "時間割や出席の回数、相棒などを、新しいスマホに移せます。"));
       const withFr = el("label", "chk-line");
       const cb = el("input"); cb.type = "checkbox"; cb.checked = !!(srv && srv.id);
       withFr.append(cb, el("span", "", "フレンド・通知のつながりも入れる（ファイルは人に渡さないでください）"));
@@ -2926,11 +2905,11 @@
         try { importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
       });
       row.append(save, load, fi);
-      xc.append(row, el("p", "muted small", "新しいスマホでは、先に大学のMoodleにログインしてから「読み込む」を押します。ファイルはパスワードやMoodleの合鍵を含みません。"));
+      xc.append(row, el("p", "muted small", "新しいスマホでは、ログインしてから「読み込む」を押します。パスワードは含みません。"));
       box.append(xc);
       // v0.9.86 外観（ライト・ダーク）
       const th = el("div", "card theme-card");
-      th.append(el("h2", "", "画面の明るさ"), el("p", "muted", "ダークモードにすると、夜でもまぶしくありません。"));
+      th.append(el("h2", "", "画面の明るさ"));
       const seg = el("div", "seg"), cur = store.get("theme", "auto");
       [["auto", "スマホに合わせる"], ["light", "ライト"], ["dark", "ダーク"]].forEach(([v, lab]) => {
         const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(cur === v));
@@ -2948,14 +2927,14 @@
       const ri = sw("仲良しランキングに参加する", !rankOff(), (on) => { store.set("rankOff", !on); srvSync(); });
       const syncRank = () => { ri.disabled = buddyOff(); ri.checked = !rankOff(); };
       syncRank();
-      bc.append(el("p", "muted small", "相棒を隠すと、セリフと仲良し度、ランキングも出なくなります。ランキングをやめると、友だちの画面のランキングにも自分は出ません。いつでも戻せます。"));
+      bc.append(el("p", "muted small", "ランキングに参加しないと、友だちの画面にも自分は出ません。"));
       box.insertBefore(bc, xc);
     }
 
     // アカウント
     const acc = el("div", "card");
     acc.append(el("h2", "", "アカウント"),
-      el("p", "muted", `${auth.sitename || auth.site} にログイン中。データはこのスマホの中に保存します（通知・フレンドを使う場合は、その分だけサーバーへ）。`));
+      el("p", "muted", `${auth.sitename || auth.site} にログイン中`));
     const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
     out2.type = "button";
     out2.addEventListener("click", async () => {

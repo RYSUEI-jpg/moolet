@@ -51,11 +51,6 @@ h2{font-size:22px;margin:44px 0 12px;line-height:1.3}
 .safe li:first-child{border-top:0;padding-top:0}
 .safe b{display:block;font-size:16px}
 .safe span{color:var(--muted);font-size:15px}
-.tabs{display:flex;gap:6px;margin:0 0 10px}
-.tabs button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit;font-weight:700;cursor:pointer}
-.tabs button[aria-selected=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
-ol.steps{margin:0;padding-left:1.4em}
-ol.steps li{margin:0 0 8px}
 details{border-top:1px solid var(--line);padding:4px 0}
 details:first-of-type{border-top:0}
 summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
@@ -85,7 +80,7 @@ footer{margin:40px 0 0;font-size:13px;color:var(--muted);text-align:center}
       <div class="r"><b>リアクションペーパー</b><span class="pill p-ok">済</span></div>
     </div>
     <h3>近い締切を、残り時間つきで</h3>
-    <p>Moodleを開かなくても、次に出す課題が分かります。期限切れも見落としません。</p>
+    <p>Moodleを開かなくても、次に出す課題が分かります。</p>
   </div>
   <div class="card feat">
     <div class="mock grid" aria-hidden="true">
@@ -102,46 +97,23 @@ footer{margin:40px 0 0;font-size:13px;color:var(--muted);text-align:center}
       <div class="r"><b>フレンド</b><span>空きコマを見せ合う</span></div>
     </div>
     <h3>通知とフレンド（使いたい人だけ）</h3>
-    <p>締切の前にスマホへ通知。友だちと時間割を見せ合って、みんなの空きコマも分かります。</p>
+    <p>締切の前に通知。友だちとの空きコマも分かります。</p>
   </div>
   <div class="card feat">
     <div class="mock bubble" aria-hidden="true"><img src="../icon-m-192.png" alt=""><span>ひとつ片づいたね、えらい</span></div>
     <h3>相棒がひとこと</h3>
-    <p>課題を済ませると、相棒が声をかけてくれます。性格は8種類から選べます。</p>
+    <p>課題を済ませると、相棒が声をかけてくれます。</p>
   </div>
 
   <h2>あやしくない？と思った人へ</h2>
   <div class="card">
     <ul class="safe">
-      <li><b>パスワードは、大学のMoodleにしか送りません</b><span>ログインはスマホから大学のMoodleへ直接。スマホにも作者にも、パスワードは残りません。ログインの画面に送り先のアドレスを表示します。</span></li>
-      <li><b>作者のサーバーを使うのは、通知とフレンドだけ</b><span>どちらも自分で始めたときだけ。締切・時間割などの表示は、すべてスマホの中で行います。</span></li>
+      <li><b>パスワードは、大学のMoodleにしか送りません</b><span>スマホにも作者にも残りません。</span></li>
+      <li><b>作者のサーバーを使うのは、通知とフレンドだけ</b><span>自分で始めたときだけです。</span></li>
       <li><b>中身はすべて公開しています</b><span>プログラムは <a href="https://github.com/RYSUEI-jpg/moolet">GitHub</a> で誰でも読めます。</span></li>
-      <li><b>大学・Moodle社の公式アプリではありません</b><span>学生が個人で作りました。大事な締切は、最後にMoodleでも確かめてください。</span></li>
-      <li><b>いつでもやめられます</b><span>アプリの設定からログアウトすると、スマホのデータは消えます。サーバーのデータも設定から消せます。</span></li>
+      <li><b>大学・Moodle社の公式アプリではありません</b><span>学生が個人で作りました。</span></li>
+      <li><b>いつでもやめられます</b><span>設定から、スマホとサーバーのデータを消せます。<a href="../privacy/">プライバシーポリシー</a></span></li>
     </ul>
-  </div>
-
-  <h2>ホーム画面に入れる</h2>
-  <p class="sub" style="margin:0 0 12px">ストアは使いません。ブラウザから「ホーム画面に追加」するとアプリのように使えます。</p>
-  <div class="card">
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" id="tA" aria-selected="true" aria-controls="pA">Android</button>
-      <button type="button" role="tab" id="tI" aria-selected="false" aria-controls="pI">iPhone</button>
-    </div>
-    <div role="tabpanel" id="pA" aria-labelledby="tA">
-      <ol class="steps">
-        <li>Chromeで「Mooletをはじめる」を押す</li>
-        <li>右上の「︙」→「ホーム画面に追加」（または「アプリをインストール」）</li>
-        <li>ホーム画面のMooletから、大学のMoodleのIDでログイン</li>
-      </ol>
-    </div>
-    <div role="tabpanel" id="pI" aria-labelledby="tI" hidden>
-      <ol class="steps">
-        <li>Safariで「Mooletをはじめる」を押す</li>
-        <li>下の共有ボタン（□に↑）を押す（見当たらないときは「…」→「共有」）→ 下へずらして「ホーム画面に追加」→ 右上の「追加」</li>
-        <li>ホーム画面のMooletから、大学のMoodleのIDでログイン（通知もホーム画面のMooletからだけ届きます）</li>
-      </ol>
-    </div>
   </div>
 
   <h2>よくある質問</h2>
@@ -164,16 +136,6 @@ footer{margin:40px 0 0;font-size:13px;color:var(--muted);text-align:center}
   var ua = navigator.userAgent;
   var inApp = /\bLine\/|Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|musical_ly|BytedanceWebview|KAKAOTALK/i.test(ua);
   if (inApp) document.getElementById("inapp").classList.add("on");
-  // 最初に開くタブを端末に合わせる
-  var tabs = [["tA", "pA"], ["tI", "pI"]];
-  function pick(i) {
-    tabs.forEach(function (t, j) {
-      document.getElementById(t[0]).setAttribute("aria-selected", i === j ? "true" : "false");
-      document.getElementById(t[1]).hidden = i !== j;
-    });
-  }
-  tabs.forEach(function (t, i) { document.getElementById(t[0]).addEventListener("click", function () { pick(i); }); });
-  if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) pick(1);
 })();
 </script>
 </body>

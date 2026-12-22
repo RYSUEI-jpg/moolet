@@ -14,10 +14,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-m-192.png">
 <link rel="apple-touch-icon" href="icon-m-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.120">
+<link rel="stylesheet" href="style.css?v=0.9.121">
 </head>
 <body>
-<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.120） -->
+<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.121） -->
 <div id="bootNg" hidden style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2000;overflow:auto;background:#f7f2e8;color:#2a2520;padding:48px 24px;line-height:1.8">
   <h2>Mooletを表示できませんでした</h2>
   <p>もう一度読み込んでも直らないときは、スマホのソフトウェアを新しくしてください（iPhoneは「設定 → 一般 → ソフトウェアアップデート」）。</p>
@@ -76,27 +76,35 @@
 <!-- LINEなどアプリの中のブラウザで開いたときの案内 -->
 <main id="inapp" hidden><section class="card inapp" style="margin-top:8px">
   <h2 id="inappTitle">ブラウザで開き直してください</h2>
-  <p>いまは<b id="inappName">アプリ</b>の中で開いています。ここで使うと、あとでホーム画面に追加したときに、課題の「済」や出席の記録が引き継がれません。</p>
+  <p>いまは<b id="inappName">アプリ</b>の中で開いています。</p>
   <p id="inappHow" class="muted"></p>
   <div class="row">
     <a id="inappOpen" class="btn" hidden>ブラウザで開く</a>
     <button type="button" id="inappCopy" class="quiet">アドレスをコピー</button>
   </div>
-  <p class="small"><button type="button" id="inappSkip" class="link">このまま続ける（あとで記録が引き継がれません）</button></p>
+  <p class="small"><button type="button" id="inappSkip" class="link">このまま続ける</button></p>
 </section></main>
 
-<!-- iPhone の Safari で開いたとき：ホーム画面に追加する手順 -->
+<!-- スマホのブラウザで開いたとき：ホーム画面に入れる（v0.9.121） -->
 <main id="a2hs" hidden><section class="card a2hs">
-  <h2>ホーム画面に追加して使ってください</h2>
-  <p id="a2Why" class="muted">アプリのように開けて、締切の通知も届くようになります。Safariのままだと通知は届きません。</p>
-  <ol class="a2-steps">
-    <li><span class="a2-n">1</span><span>画面の下の <svg class="a2-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg><b>共有</b>を押す<small>見当たらないときは「…」を押してから「共有」</small></span></li>
-    <li><span class="a2-n">2</span><span>下へずらして <svg class="a2-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><b>ホーム画面に追加</b>を押す</span></li>
-    <li><span class="a2-n">3</span><span>右上の<b>追加</b>を押す</span></li>
-    <li><span class="a2-n">4</span><span>ホーム画面にできた<b>Moolet</b>から開く<small id="a2Note">Safariで入れた内容は引き継がれないので、そこでログインしてください</small></span></li>
+  <div class="a2-top"><img src="icon-m-192.png" alt="" width="60" height="60"><h2>ホーム画面に入れて使おう</h2></div>
+  <p id="a2Done" class="a2-done" role="status" hidden>入りました。ホーム画面のMooletを開いてください。</p>
+  <button type="button" id="a2Go" hidden>ホーム画面に入れる</button>
+  <ol id="a2And" class="a2-steps" hidden>
+    <li><span class="a2-n">1</span><span>ブラウザの右上（または右下）の<b>メニュー</b>を押す</span></li>
+    <li><span class="a2-n">2</span><span><b>ホーム画面に追加</b>（アプリをインストール）を押す</span></li>
+    <li><span class="a2-n">3</span><span>ホーム画面の<b>Moolet</b>を開く</span></li>
   </ol>
-  <p class="small muted" id="a2Lose">Safariのまま使った「済」や出席の記録は、あとでホーム画面のMooletに引き継がれません。</p>
-  <p class="small"><button type="button" id="a2Skip" class="link">Safariのまま使う（おすすめしません）</button></p>
+  <ol id="a2Ios" class="a2-steps" hidden>
+    <li><span class="a2-n">1</span><div><b id="a2Share">画面の下の「共有」を押す</b>
+      <div id="a2Bar" class="a2-mock a2-bar" aria-hidden="true"><i>‹</i><i>›</i><span class="hit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span><i>▢</i><i>⧉</i></div>
+      <small>見当たらないときは「…」→「共有」</small></div></li>
+    <li><span class="a2-n">2</span><div><b>下へずらして「ホーム画面に追加」</b>
+      <div class="a2-mock a2-menu" aria-hidden="true"><span>ブックマークに追加</span><span class="hit">ホーム画面に追加<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span></div></div></li>
+    <li><span class="a2-n">3</span><div><b>右上の「追加」</b></div></li>
+    <li><span class="a2-n">4</span><div><b>ホーム画面のMooletを開く</b><small id="a2Note">そこでログインします</small></div></li>
+  </ol>
+  <p class="a2-foot"><a id="a2Demo" href="?demo">先にデモを見る</a><button type="button" id="a2Skip" class="link">ブラウザのまま使う</button></p>
 </section></main>
 
 <!-- はじめに（利用の前の確認） -->
@@ -106,12 +114,6 @@
     <div class="hero-row"><span id="heroBuddy" class="hero-buddy"></span>
       <div><h2 class="hero-h">Moodleの締切と時間割を、ひと目で。</h2>
       <p class="hero-p">開いた瞬間に「今日やること」が分かる、Moodleの非公式アプリです。</p></div></div>
-    <ul class="hero-list">
-      <li><b>近い締切</b>と残り時間を、ホームに3件</li>
-      <li><b>時間割</b>と、授業の時間に<b>出席のボタン</b></li>
-      <li>締切の<b>通知</b>、友だちと<b>空きコマ</b>を見せ合う</li>
-      <li>上にいる<b>相棒</b>が、ひとことで返事をします</li>
-    </ul>
     <a class="sub-btn hero-demo" id="heroDemo" href="?demo">ログインせずにデモで見てみる ›</a>
   </section>
   <section class="card">
@@ -188,7 +190,7 @@
     <h2>不具合・要望</h2>
     <p><a href="contact/">問い合わせ</a>から送れます。</p>
   </section>
-  <p class="muted small">版：v0.9.120（2026-12-22）</p>
+  <p class="muted small">版：v0.9.121（2026-12-22）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -212,8 +214,8 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.120"></script>
-<script src="talk.js?v=0.9.120"></script>
-<script src="app.js?v=0.9.120"></script>
+<script src="lib.js?v=0.9.121"></script>
+<script src="talk.js?v=0.9.121"></script>
+<script src="app.js?v=0.9.121"></script>
 </body>
 </html>
