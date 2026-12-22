@@ -939,3 +939,22 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .a2-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0;font-size:var(--fs-cap)}
 .a2-foot a{min-height:44px;display:inline-flex;align-items:center}.a2-foot [hidden]{display:none}
 .nt-check{margin-top:14px}.nt-check summary{min-height:44px;display:flex;align-items:center;color:var(--muted);cursor:pointer}
+
+/* v0.9.122 授業チャット */
+.chat-last{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--ur)}
+.sheet .nick+button{margin-top:12px}
+.sheet-chat{width:100%;margin:10px 0 0}
+.chat-sheet .grp-head{margin-bottom:4px;gap:8px}
+.chat-sheet .chat-box{padding:8px 0 12px;border-top:1px solid var(--line)}
+.chat-row{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0}.chat-row.cont{margin-top:4px}.chat-row.me{justify-content:flex-end}
+.chat-row .av{width:34px;height:34px;font-size:15px}.av-gap{flex:none;width:34px}
+.chat-col{min-width:0;max-width:82%;display:flex;flex-direction:column}.chat-nick{font-size:var(--fs-xs);color:var(--muted);margin:0 0 3px 4px}
+.chat-line{display:flex;align-items:flex-end;gap:6px}.chat-row.me .chat-line{flex-direction:row-reverse}
+.chat-line time{flex:none;font-size:var(--fs-xs);color:var(--muted)}
+.chat-b{min-height:0;min-width:0;width:auto;margin:0;padding:9px 13px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:var(--fg);font-size:var(--fs-body);font-weight:400;line-height:1.5;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.chat-row.me .chat-b{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chat-form{display:flex;align-items:flex-end;gap:8px;padding:10px 0 calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}.chat-form[hidden]{display:none}
+.chat-form textarea{flex:1;min-width:0;min-height:46px;max-height:120px;margin:0;padding:11px 14px;font:inherit;font-size:var(--fs-input);line-height:1.4;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:22px;resize:none;scrollbar-width:none}.chat-form textarea::-webkit-scrollbar{display:none}
+.chat-form button{flex:none;width:auto;min-height:46px;margin:0;padding:0 18px;border-radius:22px}
+.chat-sheet .msg:empty{display:none}.chat-end{margin:10px 0 calc(14px + env(safe-area-inset-bottom))}

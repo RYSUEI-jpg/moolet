@@ -14,10 +14,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-m-192.png">
 <link rel="apple-touch-icon" href="icon-m-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.121">
+<link rel="stylesheet" href="style.css?v=0.9.122">
 </head>
 <body>
-<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.121） -->
+<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.122） -->
 <div id="bootNg" hidden style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2000;overflow:auto;background:#f7f2e8;color:#2a2520;padding:48px 24px;line-height:1.8">
   <h2>Mooletを表示できませんでした</h2>
   <p>もう一度読み込んでも直らないときは、スマホのソフトウェアを新しくしてください（iPhoneは「設定 → 一般 → ソフトウェアアップデート」）。</p>
@@ -85,7 +85,7 @@
   <p class="small"><button type="button" id="inappSkip" class="link">このまま続ける</button></p>
 </section></main>
 
-<!-- スマホのブラウザで開いたとき：ホーム画面に入れる（v0.9.121） -->
+<!-- スマホのブラウザで開いたとき：ホーム画面に入れる（v0.9.122） -->
 <main id="a2hs" hidden><section class="card a2hs">
   <div class="a2-top"><img src="icon-m-192.png" alt="" width="60" height="60"><h2>ホーム画面に入れて使おう</h2></div>
   <p id="a2Done" class="a2-done" role="status" hidden>入りました。ホーム画面のMooletを開いてください。</p>
@@ -138,7 +138,7 @@
       <ol class="terms" start="4">
       <li><b>パスワードの行き先。</b>このスマホから大学のMoodleへ直接送り、スマホにも作者にも残しません。ログインの画面に、送り先のアドレスを表示します。大学の公式な連絡は、Moodleや大学のサイトで確認してください。</li>
       <li><b>ふだんは、このスマホの中にだけ保存します。</b>Moodleが発行するログイン用の合鍵と、課題・時間割・設定です。利用の記録や広告はありません。</li>
-      <li><b>通知とフレンドは、使う人だけ作者のサーバーを使います。</b>どちらも別々に始められ、始めるときに送るものをもう一度説明します（通知は締切と相棒の名前・性格、出席の通知を選んだ人は授業の曜日・時刻も、自分で決めた時刻を入れた人はその時刻も。フレンドは名前・時間割・昔とった授業の名前と学期・相棒と仲良し度）。大学のID・パスワードとMoodleの合鍵は、サーバーに送りません。</li>
+      <li><b>通知・フレンド・授業チャットは、使う人だけ作者のサーバーを使います。</b>別々に始められ、始めるときに送るものをもう一度説明します（通知は締切と相棒の名前・性格、出席の通知を選んだ人は授業の曜日・時刻も、自分で決めた時刻を入れた人はその時刻も。フレンドは名前・時間割・昔とった授業の名前と学期・相棒と仲良し度）。大学のID・パスワードとMoodleの合鍵は、サーバーに送りません。</li>
       <li><b>大学の注意喚起について。</b>大学のID・パスワードを大学以外のアプリに入れることに、注意を呼びかけている大学があります。不安な人は使わないか、パスワードを入力しないパソコン版（Chrome拡張機能）を使ってください。</li>
       <li><b>やめるときは</b>「設定 → ログアウトしてデータを消す」で、このスマホのデータが消えます。Moodleの「プロフィール → セキュリティキー」から合鍵を無効にすることもできます。</li>
       </ol>
@@ -177,7 +177,7 @@
   </section>
   <section class="card">
     <h2>データの扱い</h2>
-    <p>パスワードは大学のMoodleへ直接送るだけで、保存しません。通知とフレンドを使う人だけ、必要なものを作者のサーバーに送ります。</p>
+    <p>パスワードは大学のMoodleへ直接送るだけで、保存しません。通知・フレンド・授業チャットを使う人だけ、必要なものを作者のサーバーに送ります。</p>
     <p><a href="privacy/">プライバシーポリシー</a>・<a href="delete/">データの削除</a></p>
   </section>
   <section class="card">
@@ -190,7 +190,7 @@
     <h2>不具合・要望</h2>
     <p><a href="contact/">問い合わせ</a>から送れます。</p>
   </section>
-  <p class="muted small">版：v0.9.121（2026-12-22）</p>
+  <p class="muted small">版：v0.9.122（2026-12-22）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -214,8 +214,8 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.121"></script>
-<script src="talk.js?v=0.9.121"></script>
-<script src="app.js?v=0.9.121"></script>
+<script src="lib.js?v=0.9.122"></script>
+<script src="talk.js?v=0.9.122"></script>
+<script src="app.js?v=0.9.122"></script>
 </body>
 </html>

@@ -11,6 +11,9 @@ database_id = "b1359407-cd2b-489b-890c-88ad1d8c6b5f"
 crons = ["*/10 * * * *"]   # 10分ごとに通知を確かめる
 
 [vars]
+# 授業チャットを開ける期間（日本時間、両端を含む）。空にすると閉じる
+CHAT_FROM = "2026-12-22"
+CHAT_TO = "2027-02-28"
 ALLOW_ORIGINS = "https://moolet.pages.dev,http://localhost:8765,http://localhost:8766,http://127.0.0.1:8765"
 VAPID_SUBJECT = "https://moolet.pages.dev/"
 # VAPID_PUBLIC / VAPID_PRIVATE は .dev.vars（手元）と wrangler secret（本番）に置く

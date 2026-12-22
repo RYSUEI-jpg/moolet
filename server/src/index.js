@@ -199,9 +199,75 @@ async function wipeUser(env, id) {
     env.DB.prepare("DELETE FROM blocks WHERE a = ? OR b = ?").bind(id, id),
     env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(id),
     env.DB.prepare("DELETE FROM inbox WHERE uid = ?").bind(id),
+    env.DB.prepare("DELETE FROM msgs WHERE uid = ?").bind(id),
+    env.DB.prepare("DELETE FROM reports WHERE uid = ?").bind(id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
   await dropEmptyGroups(env);
+}
+
+/* ---------- 授業チャット（v0.9.122） ----------
+   部屋＝Moodle のアドレス＋授業の番号。期間（CHAT_FROM〜CHAT_TO、日本時間）の間だけ書ける。
+   その授業を取っているかはサーバーでは確かめられない（Moodle の合鍵を受け取らないため） */
+const MAX_MSG = 300, MSG_PER_MIN = 8, HIDE_AT = 3, CHAT_KEEP = 7 * 24 * H;
+function chatTime(env, now) {
+  const day = (v, plus) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? Date.parse(v + "T00:00:00Z") - 9 * H + plus : 0);
+  const from = day(env.CHAT_FROM, 0), to = day(env.CHAT_TO, 24 * H);
+  return { from, to, open: !!from && !!to && now >= from && now < to, show: !!from && !!to && now >= from && now < to + CHAT_KEEP };
+}
+const cleanRoom = (site, cid) => { const t = String(site || "").toLowerCase(); return /^[a-z0-9.-]{3,100}$/.test(t) && Number.isInteger(cid) && cid > 0 ? t + ":" + cid : ""; };
+// 部屋の中だけの目印。友だちが id から「この発言はあの人」と突き止められないよう、本人の鍵のハッシュを混ぜる
+const whoIn = async (room, uid, hash) => (await sha(room + "|" + uid + "|" + hash)).slice(0, 12);
+async function chat(req, env, me, url, body, now) {
+  const path = url.pathname, t = chatTime(env, now);
+  // 部屋の一覧：それぞれの最後の発言
+  if (path === "/api/chat/rooms" && req.method === "POST") {
+    const ids = [...new Set((Array.isArray(body.cids) ? body.cids : []).slice(0, 40))].map((c) => cleanRoom(body.site, c)).filter(Boolean);
+    if (!ids.length || !t.show) return json([], 200, req, env);
+    const rs = await env.DB.prepare(`SELECT m.id, m.room, m.nick, m.body, m.at, m.uid, u.secret_hash AS h FROM msgs m JOIN users u ON u.id = m.uid WHERE m.id IN (SELECT MAX(id) FROM msgs WHERE hidden = 0 AND room IN (${ids.map(() => "?").join(",")}) GROUP BY room)`).bind(...ids).all();
+    return json(await Promise.all(rs.results.map(async (r) => ({ cid: +r.room.split(":").pop(), id: r.id, who: await whoIn(r.room, r.uid, r.h), nick: r.nick, body: r.body.slice(0, 60), at: r.at, me: r.uid === me.id }))), 200, req, env);
+  }
+  // やめる：自分の発言を全部消す
+  if (path === "/api/chat/me" && req.method === "DELETE") {
+    await env.DB.batch([env.DB.prepare("DELETE FROM msgs WHERE uid = ?").bind(me.id), env.DB.prepare("DELETE FROM reports WHERE uid = ?").bind(me.id)]);
+    return json({ ok: true }, 200, req, env);
+  }
+  const mm = /^\/api\/chat\/msg\/(\d{1,12})(\/report)?$/.exec(path);
+  if (mm) {
+    const id = +mm[1];
+    if (!mm[2] && req.method === "DELETE") {
+      const r = await env.DB.prepare("DELETE FROM msgs WHERE id = ? AND uid = ?").bind(id, me.id).run();
+      return r.meta.changes ? json({ ok: true }, 200, req, env) : ng("その発言は消せません", 404, req, env);
+    }
+    if (mm[2] && req.method === "POST") {
+      const m = await env.DB.prepare("SELECT uid FROM msgs WHERE id = ?").bind(id).first();
+      if (!m || m.uid === me.id) return ng("その発言は通報できません", 404, req, env);
+      await env.DB.prepare("INSERT OR IGNORE INTO reports (msg, uid, at) VALUES (?, ?, ?)").bind(id, me.id, now).run();
+      await env.DB.prepare("UPDATE msgs SET hidden = 1 WHERE id = ?1 AND (SELECT COUNT(*) FROM reports WHERE msg = ?1) >= ?2").bind(id, HIDE_AT).run();
+      return json({ ok: true }, 200, req, env);
+    }
+  }
+  if (path === "/api/chat" && req.method === "GET") {
+    const room = cleanRoom(url.searchParams.get("site"), +url.searchParams.get("cid"));
+    if (!room) return ng("授業が分かりません", 400, req, env);
+    if (!t.show) return json({ ...t, msgs: [] }, 200, req, env);
+    const rs = await env.DB.prepare("SELECT m.id, m.uid, m.nick, m.body, m.at, u.secret_hash AS h FROM msgs m JOIN users u ON u.id = m.uid WHERE m.room = ? AND m.hidden = 0 ORDER BY m.id DESC LIMIT 100").bind(room).all();
+    const who = new Map();
+    for (const r of rs.results) if (!who.has(r.uid)) who.set(r.uid, await whoIn(room, r.uid, r.h));
+    return json({ ...t, msgs: rs.results.reverse().map((r) => ({ id: r.id, who: who.get(r.uid), nick: r.nick, body: r.body, at: r.at, me: r.uid === me.id })) }, 200, req, env);
+  }
+  if (path === "/api/chat" && req.method === "POST") {
+    if (!t.open) return ng("いまはチャットの期間ではありません", 403, req, env);
+    const room = cleanRoom(body.site, body.cid), nick = str(body.nick, 20).trim(), text = str(body.body, MAX_MSG).trim();
+    if (!room) return ng("授業が分かりません", 400, req, env);
+    if (!nick || !text) return ng("名前と内容を入れてください", 400, req, env);
+    // 連投の制限と書き込みを1つの文で（同時に送られてもすり抜けない）
+    const r = await env.DB.prepare("INSERT INTO msgs (room, uid, nick, body, at) SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM msgs WHERE uid = ?2 AND at > ?6) < ?7")
+      .bind(room, me.id, nick, text, now, now - 60000, MSG_PER_MIN).run();
+    if (!r.meta.changes) return ng("続けて送りすぎです。1分ほど待ってください", 429, req, env);
+    return json({ id: r.meta.last_row_id }, 200, req, env);
+  }
+  return ng("見つかりません", 404, req, env);
 }
 
 /* ---------- 問い合わせと、アプリを消したあとの削除の依頼（v0.9.109） ---------- */
@@ -234,6 +300,10 @@ export async function sweep(env, now) {
   const old = (await env.DB.prepare("SELECT id FROM users WHERE updated < ? LIMIT 20").bind(now - KEEP_USER).all()).results;
   for (const r of old) await wipeUser(env, r.id);
   await env.DB.prepare("DELETE FROM inbox WHERE kind = 'ask' AND created < ?").bind(now - KEEP_ASK).run();
+  // チャット：期間が終わって7日たったら全部消す
+  const t = chatTime(env, now);
+  if (t.to && now >= t.to + CHAT_KEEP) await env.DB.prepare("DELETE FROM msgs WHERE at < ?").bind(t.to).run();
+  await env.DB.prepare("DELETE FROM reports WHERE msg NOT IN (SELECT id FROM msgs)").run();
 }
 
 /* ---------- 窓口 ---------- */
@@ -265,9 +335,12 @@ async function api(req, env) {
   }
 
   if (path === "/api/contact" && req.method === "POST") return contact(req, env, body, now);
+  if (path === "/api/chat/info" && req.method === "GET") return json(chatTime(env, now), 200, req, env);
 
   const me = await auth(req, env);
   if (!me) return ng("鍵が違います", 401, req, env);
+
+  if (path === "/api/chat" || path.startsWith("/api/chat/")) return chat(req, env, me, url, body, now);
 
   if (path === "/api/me") {
     if (req.method === "GET") return json(pubMe(me), 200, req, env);

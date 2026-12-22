@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.121"
+  const APP_VERSION = "0.9.122"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1519,6 +1519,8 @@
       }
     }
 
+    if (chatInfo && chatInfo.show && ttCourses(curTerm()).some((x) => x.id === c.id)) { const cb = el("button", "ghost sheet-chat", "授業チャット"); cb.type = "button"; cb.addEventListener("click", () => openChat(c)); sh.append(cb); }
+
     // 時間割に出す名前（略称）
     const nk = el("label", "nick");
     nk.append("時間割に出す名前");
@@ -1795,7 +1797,7 @@
   let reqs = store.get("reqs", { in: [], out: [], blocked: [] });   // 友だち申請（名前だけ）     // [{ id, name, tt, updated }]
 
   async function call(method, path, body) {
-    if (DEMO) return demoCall(method, path);   // v0.9.71 デモはサーバーに送らない（見本の友だちで動く）
+    if (DEMO) return demoCall(method, path, body);   // v0.9.71 デモはサーバーに送らない（見本の友だちで動く）
     const r = await fetch(API + path, {
       method, headers: Object.assign({ "Content-Type": "application/json" }, srv ? { Authorization: `Bearer ${srv.id}.${srv.secret}` } : {}),
       body: body ? JSON.stringify(body) : undefined,
@@ -1845,7 +1847,16 @@
     groups = [{ id: "g1", name: "ゼミの3人", state: "in", byName: "さくら",
       members: [{ id: "demo", name: "あなた", state: "in", lead: true }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
   }
-  async function demoCall(method, path) {
+  let demoMsgs = null;
+  async function demoCall(method, path, body) {
+    if (path.startsWith("/chat")) {
+      const c0 = ttCourses(curTerm())[0], now = Date.now();
+      if (!demoMsgs) demoMsgs = [{ id: 1, who: "a", nick: "レモン", body: "テスト範囲って第7回からで合ってる？", at: now - 42 * 6e4 }, { id: 2, who: "b", nick: "たろう", body: "合ってる。先週そう言ってた", at: now - 40 * 6e4 }, { id: 3, who: "a", nick: "レモン", body: "ありがとう！", at: now - 39 * 6e4 }].map((m) => Object.assign(m, { cid: c0 && c0.id }));
+      if (path === "/chat/rooms") return [...new Set(demoMsgs.map((m) => m.cid))].map((c) => demoMsgs.filter((m) => m.cid === c).pop());
+      if (method === "GET") { const c = +new URLSearchParams(path.split("?")[1]).get("cid"); return { open: true, show: true, msgs: demoMsgs.filter((m) => m.cid === c) }; }
+      if (path === "/chat") { demoMsgs.push({ id: now, cid: body.cid, who: "me", me: true, nick: body.nick, body: body.body, at: now }); return { id: now }; }
+      const dm = /msg\/(\d+)$/.exec(path); if (method === "DELETE" && dm) { demoMsgs = demoMsgs.filter((m) => m.id !== +dm[1]); return { ok: true }; }
+    }
     if (method === "GET" && path === "/friends") return friends;
     if (method === "GET" && path === "/friends/requests") return reqs;
     if (method === "GET" && path === "/groups") return groups;
@@ -1900,7 +1911,7 @@
   }
   // 通知もフレンドも使わなくなったら、サーバーの枠ごと消す
   async function dropSrvIfUnused() {
-    if (!srv || srv.fr || srv.nt) return;
+    if (!srv || srv.fr || srv.nt || srv.ch) return;
     try { await call("DELETE", "/me"); } catch (e) { /* 消えていれば 401 */ }
     srv = null; store.del("srv");
   }
@@ -2077,6 +2088,7 @@
       if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
       c.append(b);
       box.append(c);
+      chatSection(box);
       return;
     }
     // 自分のコード
@@ -2327,7 +2339,9 @@
     // v0.9.117 表は 申請→友だち→グループ→ランキング。めったに使わないものは一番下に畳む
     const more = el("details", "fr-more"); more.id = "frMore";
     more.append(el("summary", "", "その他（コードの作り直し・ブロック・やめる）"), rn, blBox, stop);
-    box.append(rbox, sec, list, gsec, glist, rank, more);
+    box.append(rbox, sec, list, gsec, glist);
+    chatSection(box);
+    box.append(rank, more);
     if (addCode) { const c = addCode; addCode = ""; setTimeout(() => askAdd(c), 400); }
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
@@ -2355,6 +2369,126 @@
     const m = {};
     ttCourses().forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) m[p.d + "-" + p.p] = { cid: c.id, name: nick[c.id] || K.shortName(c.name) }; });
     return m;
+  }
+
+  /* ---------- 授業チャット（v0.9.122） ----------
+     同じ授業の人なら、友だちでなくても話せる。開いている期間はサーバーが決める */
+  let chatInfo = DEMO ? { open: true, show: true } : store.get("chatInfo", null);
+  const chatSite = () => { try { return new URL(auth.site).hostname; } catch (e) { return "demo"; } };
+  const chatIn = () => DEMO || !!(srv && srv.ch);
+  async function loadChatInfo() {
+    if (DEMO || !API) return;
+    try { chatInfo = await call("GET", "/chat/info"); store.set("chatInfo", chatInfo); } catch (e) { /* 前回のまま */ }
+  }
+  function chatSection(box) {
+    const wrap = el("div"); box.append(wrap);
+    let last = [], all = false;
+    const draw = () => {
+      wrap.textContent = "";
+      const cs = data ? ttCourses(curTerm()) : [];
+      if (!chatInfo || !chatInfo.show || !cs.length) return;
+      const by = new Map(last.map((x) => [x.cid, x])), seen = store.get("chatSeen", {});
+      const rows = [...cs].sort((a, b) => ((by.get(b.id) || {}).at || 0) - ((by.get(a.id) || {}).at || 0));
+      const s = el("div", "sec"); s.append(el("h2", "", "授業チャット")); wrap.append(s);
+      const ul = el("div", "list");
+      rows.slice(0, all ? 99 : 3).forEach((c) => {
+        const l0 = by.get(c.id), l = l0 && !store.get("chatMute", []).includes(l0.who) ? l0 : null, nm = nick[c.id] || K.shortName(c.name), row = el("div", "item"), b = el("button", "row-btn has-av"), tx = el("span", "grp-tx"); b.type = "button";
+        tx.append(el("span", "t", nm), el("span", "c chat-last", l ? `${l.me ? "自分" : l.nick}：${l.body}` : l0 ? "" : "まだ発言はありません")); b.append(avatar(nm, true), tx);
+        if (l && !l.me && l.id > (seen[c.id] || 0)) { const d = el("span", "chat-dot"); d.setAttribute("role", "img"); d.setAttribute("aria-label", "新しい発言"); b.append(d); }
+        b.addEventListener("click", () => openChat(c, load)); row.append(b, el("span", "chev", "›")); ul.append(row);
+      });
+      if (!all && rows.length > 3) { const m = el("button", "plain rank-all", `ほかの授業（${rows.length - 3}）`); m.type = "button"; m.addEventListener("click", () => { all = true; draw(); }); ul.append(m); }
+      wrap.append(ul);
+    };
+    const load = async () => {
+      if (chatInfo && chatInfo.show && chatIn() && data) try { last = await call("POST", "/chat/rooms", { site: chatSite(), cids: ttCourses(curTerm()).map((c) => c.id).slice(0, 40) }); } catch (e) { /* 一覧だけ出す */ }
+      if (wrap.isConnected) draw();
+    };
+    draw(); loadChatInfo().then(load);
+  }
+  // 参加する前の確認。サーバーに自分の枠がなければ作る
+  function joinChat(after) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "授業チャットに参加");
+    const close = () => back.remove(); back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const ol = el("ul", "terms");
+    [["だれでも見られます。", "同じ授業の人のほかにも、見られる可能性があります。本名や連絡先は書かないでください。"],
+      ["書かないでください。", "悪口、テスト中の答えのやりとり。3人に通報された発言は消えます。"],
+      ["残りません。", "期間が終わって7日たつと、全部消えます。書いた内容と名前は、作者のサーバー（Cloudflare）に置きます。"]].forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
+    const nl = el("label", "nick"), ni = el("input"); nl.append("チャットで使う名前"); ni.maxLength = 20; ni.placeholder = "例：レモン"; ni.autocomplete = "off"; ni.value = store.get("chatNick", ""); nl.append(ni);
+    const go = el("button", "", "参加する"), msg = el("p", "msg"), cl = el("button", "ghost sheet-close", "やめておく"); go.type = cl.type = "button"; go.style.width = "100%"; go.disabled = !ni.value.trim();
+    ni.addEventListener("input", () => { go.disabled = !ni.value.trim(); }); cl.addEventListener("click", close);
+    go.addEventListener("click", async () => {
+      go.disabled = true;
+      try { if (!DEMO) { await ensureSrv(); srv.ch = true; saveSrv(); } store.set("chatNick", ni.value.trim()); close(); after(); }
+      catch (e) { msg.textContent = e.message; msg.className = "msg ng"; go.disabled = false; }
+    });
+    sh.append(el("h2", "sheet-title", "授業チャットに参加"), ol, nl, go, msg, cl); back.append(sh); document.body.append(back);
+  }
+  function openChat(c, after) {
+    if (!chatIn() || !store.get("chatNick", "")) return joinChat(() => openChat(c, after));
+    const back = el("div", "sheet-back"), sh = el("div", "sheet grp-sheet chat-sheet"), nm = nick[c.id] || K.shortName(c.name);
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", nm + "のチャット");
+    const vv = window.visualViewport;
+    // キーボードが出たら、見えている所に収める
+    const fit = () => { if (!vv) return; back.style.top = vv.offsetTop + "px"; back.style.bottom = "auto"; back.style.height = vv.height + "px"; const k = window.innerHeight - vv.height > 120; sh.style.height = k ? vv.height - 8 + "px" : ""; sh.style.maxHeight = k ? "none" : ""; };
+    let timer = 0, msgs = [], sig = "", st = chatInfo || {};
+    const box = el("div", "sheet-scroll chat-box"); box.setAttribute("role", "log"); box.setAttribute("aria-live", "polite");
+    const f = el("form", "chat-form"), ta = el("textarea"), go = el("button", "", "送信"), note = el("p", "msg ng"); ta.rows = 1; ta.maxLength = 300; ta.placeholder = "メッセージ"; ta.setAttribute("aria-label", "メッセージ"); go.type = "submit"; go.disabled = true;
+    const muted = () => store.get("chatMute", []);
+    const pt = (t) => { const d = new Date(t), h = `${pad(d.getHours())}:${pad(d.getMinutes())}`; return d.toDateString() === new Date().toDateString() ? h : `${d.getMonth() + 1}/${d.getDate()} ${h}`; };
+    const draw = (stick) => {
+      box.textContent = "";
+      const ms = msgs.filter((m) => !muted().includes(m.who)); let prev = null;
+      if (!ms.length) box.append(emptyBuddy(st.open ? "最初のひとことをどうぞ" : "発言はありません", "", "look", 64));
+      ms.forEach((m) => {
+        const cont = prev && prev.who === m.who && prev.nick === m.nick && m.at - prev.at < 3e5, row = el("div", "chat-row" + (m.me ? " me" : "") + (cont ? " cont" : ""));
+        if (!m.me) row.append(cont ? el("span", "av-gap") : avatar(m.nick));
+        const col = el("div", "chat-col"); if (!m.me && !cont) col.append(el("span", "chat-nick", m.nick));
+        const line = el("div", "chat-line"), b = el("button", "chat-b", m.body); b.type = "button"; b.setAttribute("aria-label", `${m.me ? "自分" : m.nick}：${m.body}（押すと操作）`);
+        b.addEventListener("click", () => openMenu(m.me ? "自分の発言" : m.nick, m.body.slice(0, 60), m.me
+          ? [["消す", () => act("DELETE", `/chat/msg/${m.id}`), true]]
+          : [["この人の発言を隠す", () => { store.set("chatMute", muted().concat(m.who).slice(-200)); draw(); cheer("自分の画面だけで隠したよ", "happy", () => { store.set("chatMute", muted().filter((x) => x !== m.who)); draw(); }); }],
+            ["通報する", () => { if (confirm("この発言を通報しますか？\n3人に通報されると、みんなの画面から消えます。相手には知らせません。")) act("POST", `/chat/msg/${m.id}/report`, "通報したよ"); }, true]]));
+        line.append(b, el("time", "", pt(m.at))); col.append(line); row.append(col); box.append(row); prev = m;
+      });
+      if (stick) box.scrollTop = box.scrollHeight;
+    };
+    const load = async (first) => {
+      try {
+        const r = await call("GET", `/chat?site=${encodeURIComponent(chatSite())}&cid=${c.id}`); if (!back.isConnected) return;
+        st = r; const k = r.msgs.map((m) => m.id).join(), low = box.scrollHeight - box.scrollTop - box.clientHeight < 80; f.hidden = !r.open; end.hidden = r.open;
+        if (k !== sig || first) { sig = k; msgs = r.msgs; draw(first || low); }
+        if (msgs.length) { const s = store.get("chatSeen", {}); s[c.id] = msgs[msgs.length - 1].id; store.set("chatSeen", s); }
+        if (note.dataset.net) { note.textContent = ""; delete note.dataset.net; }
+      } catch (e) { if (back.isConnected) { note.textContent = /fetch|network|load failed/i.test(e.message) ? "読み込めませんでした。電波を確かめてください" : e.message; note.dataset.net = "1"; } }
+    };
+    const act = async (m, p, done) => { try { await call(m, p); await load(); if (done) cheer(done); } catch (e) { oops(e); } };
+    const tick = () => { clearTimeout(timer); timer = setTimeout(async () => { if (!back.isConnected) return stop(); if (!document.hidden) await load(); tick(); }, 6000); };
+    const stop = () => { clearTimeout(timer); if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); } };
+    const close = () => { stop(); back.remove(); after && after(); };
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + "px"; go.disabled = !ta.value.trim(); };
+    ta.addEventListener("input", grow);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); const t = ta.value.trim(); if (!t || go.disabled) return;
+      go.disabled = true; note.textContent = ""; delete note.dataset.net;
+      try { await call("POST", "/chat", { site: chatSite(), cid: c.id, nick: store.get("chatNick", ""), body: t }); ta.value = ""; grow(); await load(); box.scrollTop = box.scrollHeight; }
+      catch (x) { note.textContent = /fetch|network|load failed/i.test(x.message) ? "送れませんでした。電波を確かめて、もう一度押してください" : x.message; }
+      grow();
+    });
+    const hd = el("div", "grp-head"), mo = el("button", "plain grp-x", "⋯"), x = el("button", "plain grp-x", "×"), end = el("p", "note chat-end", "期間が終わりました。発言はまもなく消えます。"); mo.type = x.type = "button"; end.hidden = true;
+    mo.setAttribute("aria-label", "チャットの設定"); x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", close);
+    mo.addEventListener("click", () => openMenu("授業チャット", `名前：${store.get("chatNick", "")}`, [
+      ["名前を変える", () => { const n = (prompt("チャットで使う名前（20文字まで）", store.get("chatNick", "")) || "").trim().slice(0, 20); if (n) { store.set("chatNick", n); cheer(`次の発言から「${n}」になるよ`); } }],
+      muted().length ? ["隠した人を戻す", () => { store.del("chatMute"); draw(); }] : null,
+      DEMO ? null : ["自分の発言を全部消してやめる", async () => {
+        if (!confirm("すべての授業チャットから、自分の発言を消してやめますか？元に戻せません。")) return;
+        try { await call("DELETE", "/chat/me"); srv.ch = false; saveSrv(); store.del("chatNick"); await dropSrvIfUnused(); close(); } catch (e) { oops(e); }
+      }, true]]));
+    hd.append(avatar(nm, true), el("h2", "", nm), mo, x); f.append(ta, go);
+    sh.append(el("div", "grip"), hd, box, note, end, f); back.append(sh); document.body.append(back);
+    if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
+    load(true); tick();
   }
 
   /* ---------- グループ ---------- */
