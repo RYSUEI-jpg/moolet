@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>友だち追加 — Moolet</title>
+<meta name="description" content="Moolet の友だち追加のQRコードから開くページ。">
+<meta name="theme-color" content="#f7f2e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191714" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../icon-m-192.png">
+<link rel="stylesheet" href="../page.css">
+</head>
+<body>
+<main>
+<a class="home" href="../">‹ Moolet</a>
+<h1>友だち追加</h1>
+<p id="lead">Mooletのフレンドコードを受け取りました。</p>
+<div class="box" id="box" hidden>
+<p class="code" id="code"></p>
+<button type="button" id="copy">コードをコピー</button>
+<p class="msg" id="msg" role="status"></p>
+</div>
+<h2>Mooletを使っている人</h2>
+<p>コードをコピーして、ホーム画面のMooletを開き、「フレンド → 友だちを追加・自分のコード」に貼り付けてください。</p>
+<h2>はじめての人</h2>
+<p>Mooletは、大学のMoodleの締切と時間割を見やすくする、学生が作った非公式アプリです。<a href="../start/">Mooletの紹介と始め方</a></p>
+</main>
+<script>
+(function () {
+  var m = /^#([A-Z0-9]{4})-?([A-Z0-9]{4})$/i.exec(location.hash), c = m ? (m[1] + m[2]).toUpperCase() : "";
+  if (!c) { document.getElementById("lead").textContent = "フレンドコードを読み取れませんでした。相手にコードを直接聞いてください。"; return; }
+  // このブラウザで使っている人（Android はホーム画面のアプリも同じ）は、そのままアプリへ
+  try { if (localStorage.getItem("kym:auth")) { location.replace("../#add=" + c); return; } } catch (e) {}
+  var t = c.slice(0, 4) + "-" + c.slice(4);
+  document.getElementById("code").textContent = t; document.getElementById("box").hidden = false;
+  document.getElementById("copy").addEventListener("click", async function () {
+    var msg = document.getElementById("msg");
+    try { await navigator.clipboard.writeText(t); msg.textContent = "コピーしました"; } catch (e) { msg.textContent = "上のコードを長押しでコピーしてください"; }
+  });
+})();
+</script>
+</body>
+</html>

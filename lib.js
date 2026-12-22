@@ -282,6 +282,66 @@
     }
     return { lines, splits };
   }
+  // v0.9.112 QRコードを作る（型番3・誤り訂正M・42文字までの英数字）。白黒の表 [行][列] を返す
+  function qr(text) {
+    const N = 29, DATA = 44, EC = 26, bytes = [...new TextEncoder().encode(text)];
+    if (bytes.length > 42) throw new Error("qr");
+    // データ：種類(4)・長さ(8)・中身・終わり・詰め物
+    let bits = "0100" + bytes.length.toString(2).padStart(8, "0") + bytes.map((b) => b.toString(2).padStart(8, "0")).join("");
+    bits += "0".repeat(Math.min(4, DATA * 8 - bits.length));
+    bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, "0");
+    const cw = bits.match(/.{8}/g).map((x) => parseInt(x, 2));
+    for (let k = 0; cw.length < DATA; k++) cw.push(k % 2 ? 0x11 : 0xec);
+    // 誤り訂正（リード・ソロモン）
+    const mul = (a, b) => { let r = 0; for (; b; b >>= 1) { if (b & 1) r ^= a; a = a << 1 ^ (a & 128 ? 0x11d : 0); } return r; };
+    let g = [1];
+    for (let k = 0, a = 1; k < EC; k++, a = mul(a, 2)) { const n = g.concat(0); g.forEach((c, j) => { n[j + 1] ^= mul(c, a); }); g = n; }
+    const rem = cw.concat(Array(EC).fill(0));
+    for (let k = 0; k < DATA; k++) { const c = rem[k]; if (c) g.forEach((v, j) => { rem[k + j] ^= mul(v, c); }); }
+    const stream = cw.concat(rem.slice(DATA)).map((b) => b.toString(2).padStart(8, "0")).join("");
+    // 決まった模様（fix＝データを置かない所）
+    const m = Array.from({ length: N }, () => Array(N).fill(false)), fix = Array.from({ length: N }, () => Array(N).fill(false));
+    const put = (r, c, v) => { if (r >= 0 && c >= 0 && r < N && c < N) { m[r][c] = !!v; fix[r][c] = true; } };
+    for (let k = 0; k < N; k++) { put(6, k, k % 2 === 0); put(k, 6, k % 2 === 0); }
+    for (const [r0, c0] of [[3, 3], [3, N - 4], [N - 4, 3]])
+      for (let r = -4; r <= 4; r++) for (let c = -4; c <= 4; c++) { const d = Math.max(Math.abs(r), Math.abs(c)); put(r0 + r, c0 + c, d !== 2 && d !== 4); }
+    for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) put(22 + r, 22 + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+    const format = (mask) => {
+      let d = mask << 10; for (let k = 4; k >= 0; k--) if (d >> (k + 10) & 1) d ^= 0x537 << k;   // M＝00
+      const f = (mask << 10 | d) ^ 0x5412, b = (k) => f >> k & 1;
+      for (let k = 0; k <= 5; k++) put(k, 8, b(k));
+      put(7, 8, b(6)); put(8, 8, b(7)); put(8, 7, b(8));
+      for (let k = 9; k < 15; k++) put(8, 14 - k, b(k));
+      for (let k = 0; k < 8; k++) put(8, N - 1 - k, b(k));
+      for (let k = 8; k < 15; k++) put(N - 15 + k, 8, b(k));
+      put(N - 8, 8, 1);
+    };
+    format(0);
+    const cells = [];
+    for (let c = N - 1, up = true; c > 0; c -= 2, up = !up) {
+      if (c === 6) c--;
+      for (let k = 0; k < N; k++) for (const x of [c, c - 1]) { const r = up ? N - 1 - k : k; if (!fix[r][x]) cells.push([r, x]); }
+    }
+    const MASK = [(r, c) => (r + c) % 2, (r) => r % 2, (r, c) => c % 3, (r, c) => (r + c) % 3, (r, c) => ((r >> 1) + Math.floor(c / 3)) % 2,
+      (r, c) => r * c % 2 + r * c % 3, (r, c) => (r * c % 2 + r * c % 3) % 2, (r, c) => ((r + c) % 2 + r * c % 3) % 2];
+    const draw = (k) => { format(k); cells.forEach(([r, c], j) => { m[r][c] = (stream[j] === "1") !== (MASK[k](r, c) === 0); }); };
+    // 読み取りにくい並び（同じ色の続き・かたまり・目印に似た並び・かたより）が一番少ない模様を選ぶ
+    const cost = () => {
+      let n = 0, dark = 0;
+      const rows = m.map((r) => r.map((v) => +v).join("")), cols = m.map((_, c) => m.map((r) => +r[c]).join(""));
+      for (const l of rows.concat(cols)) {
+        for (const x of l.match(/0{5,}|1{5,}/g) || []) n += x.length - 2;
+        n += 40 * (l.match(/(?=10111010000|00001011101)/g) || []).length;
+      }
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { dark += m[r][c]; if (r && c && m[r][c] === m[r - 1][c] && m[r][c] === m[r][c - 1] && m[r][c] === m[r - 1][c - 1]) n += 3; }
+      return n + 10 * Math.floor(Math.abs(dark / N / N * 20 - 10));
+    };
+    let best = 0, low = Infinity;
+    for (let k = 0; k < 8; k++) { draw(k); const v = cost(); if (v < low) { low = v; best = k; } }
+    draw(best);
+    return m;
+  }
+
   // 幅4字で3行に入ればそれ。言葉の途中で切れるなら、5字（4行まで）で切れずに済むか試す。最後は6字で4行（あふれは…）
   function cellLines(name) {
     const pack = (l, cap, max) => ({ lines: l.lines.slice(0, max), cut: l.lines.length > max, n: Math.max(cap === 4 ? 3.4 : 0, ...l.lines.map(wOf)) });
@@ -293,6 +353,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName, cellLines, chunksOf,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName, cellLines, chunksOf, qr,
   };
 })(globalThis);

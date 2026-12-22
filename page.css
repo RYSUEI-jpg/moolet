@@ -24,3 +24,4 @@ button.del{background:none;border:1.5px solid var(--ng);color:var(--ng)}
 button:disabled{opacity:.5}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .msg{margin:12px 0 0;font-weight:700}.msg:empty{display:none}.msg.ng{color:var(--ng)}
+.code{font-size:30px;font-weight:800;letter-spacing:.08em;text-align:center;user-select:all}

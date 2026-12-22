@@ -886,3 +886,8 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 /* v0.9.111 グループの、まだ友だちでない人 */
 .grp-nf{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .grp-nf .t{min-width:0;overflow-wrap:anywhere}.grp-nf button{flex:none;width:auto;margin:0;min-height:44px}
+
+/* v0.9.112 QRコードで友だち追加（読み取れるよう、暗い画面でも白地に黒） */
+.fr-qr{display:block;width:min(216px,70vw);height:auto;margin:4px auto 10px;background:#fff;border-radius:12px}
+.fr-scan{width:100%;margin:0 0 10px}
+.fr-cam{display:block;width:100%;max-height:55vh;object-fit:cover;border-radius:14px;background:#000}

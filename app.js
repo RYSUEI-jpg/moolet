@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.111"
+  const APP_VERSION = "0.9.112"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -607,8 +607,9 @@
     renderSettings();
     srvSync();
     drawBell();
+    if (addGo) { addGo = false; setTab("tabFr"); }   // QRコードから開いた
     if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
-    if (!store.get("tour", 0) && !tourOn) setTimeout(startTour, 500);
+    if (!store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, 500);
     else setTimeout(askAtt, 800);
     if (sessionStorage.getItem("moolet-imported")) { sessionStorage.removeItem("moolet-imported"); setTimeout(() => cheer("データを引き継いだよ。おかえり！", "happy"), 900); }
   }
@@ -1935,6 +1936,47 @@
     back.append(sh); document.body.append(back); (ni || chk).focus();
   }
 
+  // v0.9.112 QRコードで友だち追加。中身は /add/#コード（# の後ろはサーバーに送られない）
+  const ADD_URL = "https://moolet.pages.dev/add/#";
+  const pickCode = (t) => { const m = /^(?:https:\/\/moolet\.pages\.dev\/(?:add\/)?#(?:add=)?)?([A-Z0-9]{4})-?([A-Z0-9]{4})$/i.exec(String(t || "").trim()); return m ? (m[1] + m[2]).toUpperCase() : ""; };
+  let addGo = false, addCode = "";   // QR から開いたときのコード。フレンドの画面を出したときに申請するか聞く
+  function qrImg(text) {
+    const m = K.qr(text), n = m.length + 8, sv = document.createElementNS(SVGNS, "svg"), p = document.createElementNS(SVGNS, "path");
+    sv.setAttribute("viewBox", `0 0 ${n} ${n}`); sv.setAttribute("class", "fr-qr"); sv.setAttribute("role", "img"); sv.setAttribute("aria-label", "自分のフレンドコードのQRコード"); sv.setAttribute("shape-rendering", "crispEdges");
+    p.setAttribute("d", m.map((r, y) => r.map((v, x) => (v ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("")).join("")); p.setAttribute("fill", "#000");
+    sv.append(p); return sv;
+  }
+  // カメラで読み取る。読める端末（Android の Chrome など）だけ。映像は保存も送信もしない
+  async function canScan() {
+    try { return "BarcodeDetector" in window && !!navigator.mediaDevices && (await BarcodeDetector.getSupportedFormats()).includes("qr_code"); } catch (e) { return false; }
+  }
+  async function openScan(found) {
+    if (!await canScan()) { cheer("スマホのカメラアプリで、相手のQRコードを写してね", "look"); return; }
+    let st;
+    try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
+    catch (e) { cheer(e.name === "NotAllowedError" ? "カメラが許可されていないみたい。スマホのカメラアプリでも読み取れるよ" : "カメラを使えなかったよ。スマホのカメラアプリでも読み取れるよ", "worry"); return; }
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"), v = el("video", "fr-cam"), msg = el("p", "muted", "相手のQRコードを写してください。");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "QRコードを読み取る");
+    v.muted = true; v.playsInline = true; v.srcObject = st; msg.setAttribute("role", "status");
+    let on = true;
+    const close = () => { on = false; st.getTracks().forEach((t) => t.stop()); back.remove(); document.removeEventListener("visibilitychange", hide); };
+    const hide = () => { if (document.hidden) close(); };   // 裏に回ったらカメラを切る
+    document.addEventListener("visibilitychange", hide);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, cl); back.append(sh); document.body.append(back); cl.focus();
+    const det = new BarcodeDetector({ formats: ["qr_code"] });
+    v.play().catch(() => {});
+    while (on) {
+      try {
+        const rs = v.readyState >= 2 ? await det.detect(v) : [], code = rs.map((r) => pickCode(r.rawValue)).find(Boolean);
+        if (!on) return;
+        if (code) { close(); found(code); return; }
+        if (rs.length) msg.textContent = "Mooletの友だち追加のQRコードではないみたいです。";
+      } catch (e) { /* 次の1枚で */ }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
   const fmtCode = (c) => (c || "").slice(0, 4) + "-" + (c || "").slice(4);
 
   // フレンドのタブ
@@ -1949,6 +1991,7 @@
         el("p", "muted", "同じ授業を取っているか、空きコマが重なるかが分かります。コードで申請し、承認した人とだけつながります。"));
       const b = el("button", "", "はじめる"); b.type = "button";
       b.addEventListener("click", () => openJoin("fr", () => renderFriends(true)));
+      if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
       c.append(b);
       box.append(c);
       return;
@@ -1978,14 +2021,14 @@
       parts.unshift(sh);
     }
     row.append(...parts, rn);
-    me.append(code, el("p", "muted", "教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"), row);
+    me.append(qrImg(ADD_URL + srv.code), code, el("p", "muted", "相手に写してもらうか、コードを教えてください。教えた人から申請が届きます。承認すると、お互いの名前・時間割・相棒と仲良し度・昔とった授業が見えます。課題や締切、出席の中身は見えません。"), row);
 
     // 友だちを足す
     const add = el("div", "card");
     add.append(el("h2", "", "友だちを追加"));
     const f = el("form", "fr-add");
     const inp = el("input"); inp.placeholder = "XXXX-XXXX"; inp.autocapitalize = "characters"; inp.autocomplete = "off";
-    inp.setAttribute("aria-label", "友だちのフレンドコード"); inp.maxLength = 12;
+    inp.setAttribute("aria-label", "友だちのフレンドコード"); inp.maxLength = 60;
     const go = el("button", "", "追加"); go.type = "submit";
     const msg = el("p", "msg");
     f.append(inp, go);
@@ -1993,7 +2036,7 @@
       e.preventDefault();
       go.disabled = true; go.textContent = "送信中…"; msg.textContent = ""; msg.className = "msg";
       try {
-        const r = await call("POST", "/friends", { code: inp.value });
+        const r = await call("POST", "/friends", { code: pickCode(inp.value) || inp.value });
         if (r.pending) {
           if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name });
           msg.textContent = `${r.name || "相手"}さんに申請しました。いちばん上の「申請中」に出ています。承認されると友だち一覧に入ります。`;
@@ -2008,7 +2051,14 @@
       } catch (err) { msg.textContent = /fetch|network/i.test(err.message) ? "通信できませんでした。電波を確かめて、もう一度押してください。" : err.message; msg.className = "msg ng"; }
       go.disabled = false; go.textContent = "追加";
     });
-    add.append(f, msg);
+    const askAdd = (c) => {
+      if (c === srv.code) { cheer("これは自分のコードだよ", "look"); return; }
+      if (!confirm(`フレンドコード ${fmtCode(c)} の人に、友だち申請を送りますか？\n承認されると、お互いの時間割や昔とった授業が見えます。`)) return;
+      $("frMore").open = true; inp.value = fmtCode(c); f.requestSubmit(); msg.scrollIntoView({ block: "center" });
+    };
+    const sc = el("button", "ghost fr-scan", "QRコードを読み取る"); sc.type = "button";
+    sc.addEventListener("click", () => openScan(askAdd));
+    add.append(sc, f, msg);
 
     // 申請（届いた・出した）とブロック
     const rbox = el("div");
@@ -2172,6 +2222,7 @@
     more.open = !friends.length;
     more.append(el("summary", "", "友だちを追加・自分のコード"), me, add, blBox, stop);
     box.append(rbox, sec, list, rank, gsec, glist, more);
+    if (addCode) { const c = addCode; addCode = ""; setTimeout(() => askAdd(c), 400); }
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
@@ -2628,6 +2679,7 @@
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
+      "近くにいる人は、「友だちを追加・自分のコード」のQRコードを写してもらうと、そのまま申請できます。",
       "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
@@ -3005,6 +3057,8 @@
 
   // このアプリについて（#about）
   function route() {
+    const ad = /^#add=(.+)$/.exec(location.hash), ac = ad && pickCode(ad[1]);
+    if (ad) { addCode = ac; addGo = !!ac; history.replaceState(null, "", location.pathname + location.search); }
     if (location.hash === "#about") { show("about"); window.scrollTo(0, 0); return true; }
     if (location.hash === "#terms") { show("terms"); $("viewTerms").hidden = false; $("viewLogin").hidden = true; window.scrollTo(0, 0); return true; }
     return false;
