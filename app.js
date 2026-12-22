@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.126"
+  const APP_VERSION = "0.9.127"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2172,7 +2172,7 @@
         yes.addEventListener("click", () => reqDo(yes, "POST", `/friends/requests/${q.id}/accept`, (r) => { drop(); if (!friends.some((x) => x.id === r.id)) friends.push(r); }));
         no.addEventListener("click", () => reqDo(no, "DELETE", `/friends/requests/${q.id}`, drop));
         bl.addEventListener("click", () => {
-          if (!confirm(`${q.name || "この人"}さんをブロックしますか？この人からの申請は届かなくなります（相手には知らせません）。`)) return;
+          if (!confirm(`${q.name || "この人"}さんをブロックしますか？この人からの申請は届かなくなり、同じグループでも自分の時間割は見えなくなります（相手には知らせません）。`)) return;
           reqDo(bl, "POST", `/friends/requests/${q.id}/block`, () => { drop(); reqs.blocked.unshift({ id: q.id, name: q.name }); });
         });
         row.append(yes, no, bl); c.append(row); rbox.append(c);
@@ -2483,7 +2483,8 @@
   const cellsOf = (fr) => { const m = {}; (fr.tt || []).forEach((x) => { if (x.p <= MAXP) m[x.d + "-" + x.p] = x; }); return m; };
   // 参加中の人（自分は今の時間割を使う）
   const groupPeople = (g) => [{ id: srv.id, name: "自分", cells: myCells() }]
-    .concat(g.members.filter((m) => m.state === "in" && m.id !== srv.id).map((m) => ({ id: m.id, name: m.name || "（名前なし）", cells: cellsOf(m) })));
+    .concat(g.members.filter((m) => m.state === "in" && m.id !== srv.id).map((m) => ({ id: m.id, name: m.name || "（名前なし）", cells: cellsOf(m) })).filter((x) => Object.keys(x.cells).length));   // 時間割が空の人は「いつも空き」にしない（v0.9.127）
+  const noTT = (g) => g.members.filter((m) => m.state === "in" && m.id !== srv.id && !Object.keys(cellsOf(m)).length).map((m) => m.name || "（名前なし）");
   // みんなが空いているコマ（"曜-限"）
   function groupFree(g) {
     const all = groupPeople(g), out = [];
@@ -2614,8 +2615,9 @@
       if (inM.length === 1) body.append(el("p", "note", invM.length ? "招待した人が「参加する」を押すと、時間割が入ります。" : "「招待」から友だちを呼べます。"));
     }
     function drawFree(body, inM, invM) {
-    const sh = body, people = groupPeople(g), n = people.length;
-    if (n === 1) sh.append(el("p", "grp-wait", invM.length ? "招待した人が「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけです。" : "参加している友だちがいません。「招待」から呼んでください。"));
+    const sh = body, people = groupPeople(g), n = people.length, none = noTT(g);
+    if (none.length) sh.append(el("p", "grp-wait", `${none.join("・")}さんは時間割がないので、数えていません。`));
+    if (n === 1 && !none.length) sh.append(el("p", "grp-wait", invM.length ? "招待した人が「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけです。" : "参加している友だちがいません。「招待」から呼んでください。"));
     // 見るのは「何人空いているか」だけ。色の濃さと点で表し、授業名は出さない（押すと誰が空きか分かる）
     const leg = el("div", "gq-leg");
     leg.append(el("span", "gq gq-all", "全員空き"), el("span", "gq gq-some", "一部空き"), el("span", "gq gq-none", "空きなし"));
@@ -2720,7 +2722,7 @@
     if (fr.updated) sh.append(el("p", "muted small", "友だちの時間割：" + new Date(fr.updated).toLocaleDateString("ja-JP") + " 時点"));
     const rm = el("button", "plain danger rm", "友だちをやめる"); rm.type = "button";
     rm.addEventListener("click", async () => {
-      if (!confirm(`${fr.name || "この人"}さんと友だちをやめますか？お互いの時間割が見えなくなります。`)) return;
+      if (!confirm(`${fr.name || "この人"}さんと友だちをやめますか？お互いの時間割が見えなくなります。${groups.some((g) => g.state === "in" && g.members.some((m) => m.id === fr.id && m.state === "in")) ? "\n同じグループにいる間は、グループの中で見えます。" : ""}`)) return;
       try { await call("DELETE", "/friends/" + fr.id); friends = friends.filter((x) => x.id !== fr.id); store.set("friends", friends); close(); renderFriends(); }
       catch (e) { oops(e); }
     });

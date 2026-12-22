@@ -142,9 +142,11 @@ async function requestTo(req, env, me, f, now) {
 
 /* ---------- グループの小物 ---------- */
 // 自分が入っている・招待されているグループ。時間割は「参加中」の人どうしにだけ見せる
+// 自分をブロックした人の時間割は空で返す（hid。時間割を入れていない人と同じ見え方で、ブロックは知らせない。v0.9.127）
 async function myGroups(env, uid) {
   const rs = await env.DB.prepare(
-    `SELECT g.id, g.name, m2.user, m2.state, m2.role, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate
+    `SELECT g.id, g.name, m2.user, m2.state, m2.role, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate,
+       EXISTS (SELECT 1 FROM blocks k WHERE k.a = m2.user AND k.b = m1.user) AS hid
      FROM gmembers m1 JOIN groups g ON g.id = m1.g JOIN gmembers m2 ON m2.g = g.id JOIN users u ON u.id = m2.user
      WHERE m1.user = ? ORDER BY g.created, m2.at`).bind(uid).all();
   const out = new Map();
@@ -152,7 +154,7 @@ async function myGroups(env, uid) {
     if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, state: r.mystate, members: [] });
     const g = out.get(r.id);
     const show = r.mystate === "in" && r.state === "in";
-    g.members.push({ id: r.user, name: r.uname, state: r.state, lead: r.role === "lead", tt: show ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
+    g.members.push({ id: r.user, name: r.uname, state: r.state, lead: r.role === "lead", tt: show && !r.hid ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
     if (r.user === uid && r.inv) g.by = r.inv;
   }
   for (const g of out.values()) if (g.by) { const b = g.members.find((m) => m.id === g.by); g.byName = b ? b.name : ""; delete g.by; }
@@ -209,7 +211,7 @@ async function wipeUser(env, id) {
 /* ---------- 授業チャット（v0.9.122） ----------
    部屋＝Moodle のアドレス＋授業の番号。期間（CHAT_FROM〜CHAT_TO、日本時間）の間だけ書ける。
    その授業を取っているかはサーバーでは確かめられない（Moodle の合鍵を受け取らないため） */
-const MAX_MSG = 300, MSG_PER_MIN = 8, HIDE_AT = 3, CHAT_KEEP = 7 * 24 * H;
+const MAX_MSG = 300, MSG_PER_MIN = 8, HIDE_AT = 3, REPORT_AGE = 24 * H, CHAT_KEEP = 7 * 24 * H;
 function chatTime(env, now) {
   const day = (v, plus) => (/^\d{4}-\d{2}-\d{2}$/.test(v || "") ? Date.parse(v + "T00:00:00Z") - 9 * H + plus : 0);
   const from = day(env.CHAT_FROM, 0), to = day(env.CHAT_TO, 24 * H);
@@ -242,8 +244,9 @@ async function chat(req, env, me, url, body, now) {
     if (mm[2] && req.method === "POST") {
       const m = await env.DB.prepare("SELECT uid FROM msgs WHERE id = ?").bind(id).first();
       if (!m || m.uid === me.id) return ng("その発言は通報できません", 404, req, env);
-      await env.DB.prepare("INSERT OR IGNORE INTO reports (msg, uid, at) VALUES (?, ?, ?)").bind(id, me.id, now).run();
-      await env.DB.prepare("UPDATE msgs SET hidden = 1 WHERE id = ?1 AND (SELECT COUNT(*) FROM reports WHERE msg = ?1) >= ?2").bind(id, HIDE_AT).run();
+      await env.DB.prepare("INSERT INTO reports (msg, uid, at) VALUES (?, ?, ?) ON CONFLICT (msg, uid) DO UPDATE SET at = excluded.at").bind(id, me.id, now).run();
+      // 登録から24時間たっていない人の通報は数えない（使い捨ての登録で発言を消されないように。v0.9.127）
+      await env.DB.prepare("UPDATE msgs SET hidden = 1 WHERE id = ?1 AND (SELECT COUNT(*) FROM reports r JOIN users u ON u.id = r.uid WHERE r.msg = ?1 AND r.at - u.created >= ?3) >= ?2").bind(id, HIDE_AT, REPORT_AGE).run();
       return json({ ok: true }, 200, req, env);
     }
   }
@@ -271,17 +274,23 @@ async function chat(req, env, me, url, body, now) {
 }
 
 /* ---------- 問い合わせと、アプリを消したあとの削除の依頼（v0.9.109） ---------- */
-const DAY = 24 * H, WAIT_DEL = 7 * DAY, KEEP_ASK = 180 * DAY, KEEP_USER = 365 * DAY, MAX_INBOX_DAY = 100;
+const DAY = 24 * H, WAIT_DEL = 30 * DAY, KEEP_ASK = 180 * DAY, KEEP_USER = 365 * DAY, MAX_INBOX_DAY = 100;
 async function contact(req, env, body, now) {
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE created > ?").bind(now - DAY).first();
   if (n.n >= MAX_INBOX_DAY) return ng("いま受付が混み合っています。明日もう一度送ってください", 429, req, env);
   if (body.kind === "del") {
     const code = normCode(body.code), name = str(body.name, 20).trim();
     if (code.length !== 8 || !name) return ng("フレンドコード（8文字）と名前を入れてください", 400, req, env);
-    const u = await env.DB.prepare("SELECT id FROM users WHERE code = ? AND name = ?").bind(code, name).first();
+    const u = await env.DB.prepare("SELECT id, push, updated FROM users WHERE code = ? AND name = ?").bind(code, name).first();
     if (!u) return ng("このコードと名前の組み合わせは見つかりませんでした。もう消えているか、入力が違うかもしれません", 404, req, env);
-    if (!await env.DB.prepare("SELECT 1 FROM inbox WHERE uid = ?").bind(u.id).first())
-      await env.DB.prepare("INSERT INTO inbox (kind, uid, created) VALUES ('del', ?, ?)").bind(u.id, now).run();
+    // 前の依頼のあとでアプリが使われていたら、その依頼は取りやめ。今回の依頼から数え直す（v0.9.127）
+    const old = await env.DB.prepare("SELECT id, created FROM inbox WHERE kind = 'del' AND uid = ?").bind(u.id).first();
+    if (old && u.updated <= old.created) return json({ ok: true }, 200, req, env);
+    if (old) await env.DB.prepare("UPDATE inbox SET created = ? WHERE id = ?").bind(now, old.id).run();
+    else await env.DB.prepare("INSERT INTO inbox (kind, uid, created) VALUES ('del', ?, ?)").bind(u.id, now).run();
+    if (u.push) try {
+      await sendPush(JSON.parse(u.push), { title: "データの削除の依頼が届きました", body: "30日後に、フレンドや通知のデータが消えます。頼んでいないときは、アプリを開けば取りやめになります。", url: "./", tag: "moolet-del" }, env);
+    } catch (e) { console.log("del push", e.message); }
     return json({ ok: true }, 200, req, env);
   }
   const text = str(body.text, 1000).trim();
@@ -289,7 +298,7 @@ async function contact(req, env, body, now) {
   await env.DB.prepare("INSERT INTO inbox (kind, body, reply, created) VALUES ('ask', ?, ?, ?)").bind(text, str(body.reply, 100).trim(), now).run();
   return json({ ok: true }, 200, req, env);
 }
-// 依頼から7日たったら消す。その間にアプリが使われていたら、本人の依頼ではないとみて取りやめる（コードと名前は友だちも知っているため）
+// 依頼から30日たったら消す（v0.9.127 で7日から延ばした。長い休みの間に消されないように）。その間にアプリが使われていたら、本人の依頼ではないとみて取りやめる（コードと名前は友だちも知っているため）
 // 1年使われていない人のデータと、180日たった問い合わせも消す
 export async function sweep(env, now) {
   const due = (await env.DB.prepare("SELECT i.id, i.uid, i.created, u.updated FROM inbox i LEFT JOIN users u ON u.id = i.uid WHERE i.kind = 'del' AND i.created < ? LIMIT 20").bind(now - WAIT_DEL).all()).results;
@@ -417,6 +426,7 @@ async function api(req, env) {
     if (rq[2] === "/block" && req.method === "POST") {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM freq WHERE (src = ? AND dst = ?) OR (src = ? AND dst = ?)").bind(other, me.id, me.id, other),
+        env.DB.prepare("DELETE FROM friends WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)").bind(other, me.id, me.id, other),
         env.DB.prepare("INSERT OR IGNORE INTO blocks (a, b, created) VALUES (?, ?, ?)").bind(me.id, other, now),
       ]);
       return json({ ok: true }, 200, req, env);

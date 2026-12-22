@@ -26,14 +26,14 @@
 </div>
 
 <h2>アプリを消してしまった人</h2>
-<p>フレンドを使っていた人は、フレンドコードと、友だちに見せていた名前を入れて送ってください。<b>7日後に自動で消えます。</b></p>
+<p>フレンドを使っていた人は、フレンドコードと、友だちに見せていた名前を入れて送ってください。<b>30日後に自動で消えます。</b></p>
 <form id="f" novalidate>
 <label>フレンドコード<small>8文字。友だちに送ったメッセージなどに残っていることがあります</small><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"></label>
 <label>友だちに見せていた名前<input id="name" autocomplete="nickname" maxlength="20"></label>
 <button type="submit" id="send">削除を頼む</button>
 <p class="msg" id="msg" role="status"></p>
 </form>
-<p>7日待つのは、コードと名前を知っているほかの人が勝手に消すのを防ぐためです。その間に同じデータでアプリが使われたら、依頼は取りやめになります。</p>
+<p>30日待つのは、コードと名前を知っているほかの人が勝手に消すのを防ぐためです。通知を使っている人には、依頼が届いたことを知らせます。その間に同じデータでアプリが使われたら、依頼は取りやめになります。</p>
 <p>コードが分からない人や、通知だけを使っていた人のデータは、最後に使ってから1年で自動で消えます。早く消したいときは<a href="../contact/">問い合わせ</a>てください。ただし、本人のデータだと確かめられないときは消せません。</p>
 
 <h2>消えるもの</h2>
@@ -77,7 +77,7 @@
     ev.preventDefault(); $("send").disabled = true; say("msg", "送っています…");
     try {
       await call("POST", "/contact", { kind: "del", code: $("code").value, name: $("name").value });
-      $("f").reset(); say("msg", "受け付けました。7日後に消えます。");
+      $("f").reset(); say("msg", "受け付けました。30日後に消えます。");
     } catch (e) { say("msg", e.message, true); }
     $("send").disabled = false;
   });
