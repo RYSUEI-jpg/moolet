@@ -882,3 +882,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 #termsLead{margin-bottom:12px}
 .terms-new{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 14px}
 .terms-new p{margin:0 0 6px;text-align:left}.terms-new ul{margin:0 0 8px;padding-left:1.3em}.terms-new li{margin:0 0 6px}
+
+/* v0.9.111 グループの、まだ友だちでない人 */
+.grp-nf{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.grp-nf .t{min-width:0;overflow-wrap:anywhere}.grp-nf button{flex:none;width:auto;margin:0;min-height:44px}

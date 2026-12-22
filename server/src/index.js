@@ -119,6 +119,27 @@ async function befriend(env, a, b, now) {
   return "";
 }
 
+/* ---------- 申請を送る（f＝相手。コードでも、同じグループの人からでも） ---------- */
+async function requestTo(req, env, me, f, now) {
+  const pub = { id: f.id, name: f.name, tt: [], updated: 0 };
+  if (await env.DB.prepare("SELECT 1 FROM friends WHERE a = ? AND b = ?").bind(me.id, f.id).first())
+    return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
+  if (await env.DB.prepare("SELECT 1 FROM freq WHERE src = ? AND dst = ?").bind(f.id, me.id).first()) {
+    const r = await befriend(env, me.id, f.id, now);
+    if (r) return ng(r, 400, req, env);
+    return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
+  }
+  // ブロックされていても、申請した人には「申請しました」と同じに見せる（ブロックを知らせない）
+  if (!await env.DB.prepare("SELECT 1 FROM blocks WHERE a = ? AND b = ?").bind(f.id, me.id).first()) {
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM freq WHERE src = ?").bind(me.id).first();
+    if (n.n >= MAX_REQ) return ng(`申請中は${MAX_REQ}人までです`, 400, req, env);
+    const r = await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
+    // 新しい申請なら、相手に通知する（通知を使っていて、「フレンド申請」を切っていない人だけ）
+    if (r.meta && r.meta.changes) await notifyRequest(env, f.id, me.name);
+  }
+  return json({ ...pub, pending: true }, 200, req, env);
+}
+
 /* ---------- グループの小物 ---------- */
 // 自分が入っている・招待されているグループ。時間割は「参加中」の人どうしにだけ見せる
 async function myGroups(env, uid) {
@@ -295,23 +316,7 @@ async function api(req, env) {
     const f = await env.DB.prepare("SELECT id, name, tt, updated FROM users WHERE code = ?").bind(code).first();
     if (!f || !f.name) return ng("そのコードの人は見つかりませんでした", 404, req, env);
     if (f.id === me.id) return ng("自分のコードです", 400, req, env);
-    const pub = { id: f.id, name: f.name, tt: [], updated: 0 };
-    if (await env.DB.prepare("SELECT 1 FROM friends WHERE a = ? AND b = ?").bind(me.id, f.id).first())
-      return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
-    if (await env.DB.prepare("SELECT 1 FROM freq WHERE src = ? AND dst = ?").bind(f.id, me.id).first()) {
-      const r = await befriend(env, me.id, f.id, now);
-      if (r) return ng(r, 400, req, env);
-      return json({ ...pub, tt: JSON.parse(f.tt), updated: f.updated, friend: true }, 200, req, env);
-    }
-    // ブロックされていても、申請した人には「申請しました」と同じに見せる（ブロックを知らせない）
-    if (!await env.DB.prepare("SELECT 1 FROM blocks WHERE a = ? AND b = ?").bind(f.id, me.id).first()) {
-      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM freq WHERE src = ?").bind(me.id).first();
-      if (n.n >= MAX_REQ) return ng(`申請中は${MAX_REQ}人までです`, 400, req, env);
-      const r = await env.DB.prepare("INSERT OR IGNORE INTO freq (src, dst, created) VALUES (?, ?, ?)").bind(me.id, f.id, now).run();
-      // 新しい申請なら、相手に通知する（通知を使っていて、「フレンド申請」を切っていない人だけ）
-      if (r.meta && r.meta.changes) await notifyRequest(env, f.id, me.name);
-    }
-    return json({ ...pub, pending: true }, 200, req, env);
+    return requestTo(req, env, me, f, now);
   }
   // 届いた申請と、出した申請（名前だけ）
   if (path === "/api/friends/requests" && req.method === "GET") {
@@ -338,6 +343,14 @@ async function api(req, env) {
         env.DB.prepare("INSERT OR IGNORE INTO blocks (a, b, created) VALUES (?, ?, ?)").bind(me.id, other, now),
       ]);
       return json({ ok: true }, 200, req, env);
+    }
+    // 同じグループの人に申請する（v0.9.111）。お互いに「参加中」のグループがあるときだけ
+    if (!rq[2] && req.method === "POST") {
+      const f = await env.DB.prepare(
+        `SELECT id, name, tt, updated FROM users WHERE id = ?1 AND id <> ?2 AND name <> '' AND EXISTS (
+           SELECT 1 FROM gmembers x JOIN gmembers y ON y.g = x.g WHERE x.user = ?2 AND x.state = 'in' AND y.user = ?1 AND y.state = 'in')`).bind(other, me.id).first();
+      if (!f) return ng("その人は見つかりませんでした", 404, req, env);
+      return requestTo(req, env, me, f, now);
     }
     // 断る（届いた申請）・取り消す（出した申請）
     if (!rq[2] && req.method === "DELETE") {

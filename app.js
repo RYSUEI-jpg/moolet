@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.110"
+  const APP_VERSION = "0.9.111"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1825,7 +1825,7 @@
     srv = Object.assign({}, srv || {}, { id: "demo", secret: "x", fr: true, code: "DEMO1234", name: "あなた" });
     reqs = { in: [{ id: "d4", name: "はると" }], out: [], blocked: [] };
     groups = [{ id: "g1", name: "ゼミの3人", state: "in", byName: "さくら",
-      members: [{ id: "demo", name: "あなた", state: "in" }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f))) }];
+      members: [{ id: "demo", name: "あなた", state: "in" }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
   }
   async function demoCall(method, path) {
     if (method === "GET" && path === "/friends") return friends;
@@ -2283,7 +2283,38 @@
       t.append(tr);
     }
     const wrap = el("div", "grid-card"); wrap.append(t);
-    sh.append(wrap, detail);
+    // v0.9.111 まだ友だちでない参加中の人に、コードなしで申請できる
+    const nf = el("div");
+    const drawNF = () => {
+      nf.textContent = "";
+      const fids = new Set(friends.map((f) => f.id).concat(reqs.blocked.map((x) => x.id), srv.id));
+      const ps = g.members.filter((m) => m.state === "in" && !fids.has(m.id));
+      if (!ps.length) return;
+      const s = el("div", "sec"); s.append(el("h2", "", "まだ友だちでない人"));
+      const ul = el("div", "card list");
+      ps.forEach((m) => {
+        const nm = m.name || "（名前なし）", got = reqs.in.some((x) => x.id === m.id), sent = reqs.out.some((x) => x.id === m.id);
+        const row = el("div", "item grp-nf"), b = el("button", "ghost", got ? "承認する" : sent ? "申請中" : "友だち申請"); b.type = "button"; b.disabled = sent && !got;
+        b.setAttribute("aria-label", `${nm}さん：${b.textContent}`);
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            const r = await call("POST", `/friends/requests/${m.id}` + (got ? "/accept" : ""));
+            if (r.pending) { if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name }); }
+            else {
+              reqs.in = reqs.in.filter((x) => x.id !== r.id); reqs.out = reqs.out.filter((x) => x.id !== r.id);
+              if (!friends.some((x) => x.id === r.id)) friends.push({ id: r.id, name: r.name, tt: r.tt, updated: r.updated });
+            }
+            store.set("reqs", reqs); store.set("friends", friends); drawBell(); drawNF(); renderFriends();
+            cheer(r.pending ? `${nm}さんに申請したよ` : `${nm}さんと友だちになったよ`);
+          } catch (e) { b.disabled = false; oops(e); }
+        });
+        row.append(el("span", "t", nm), b); ul.append(row);
+      });
+      nf.append(s, ul);
+    };
+    drawNF();
+    sh.append(wrap, detail, nf);
     detail.textContent = "マスを押すと、空いている人が分かります。";
     const ed = el("button", "ghost sheet-close", "名前を変える・友だちを招待する"); ed.type = "button";
     ed.addEventListener("click", () => { close(); editGroup(g, after); });
@@ -2597,6 +2628,7 @@
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
+      "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [
