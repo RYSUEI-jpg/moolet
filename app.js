@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.107"
+  const APP_VERSION = "0.9.108"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -617,28 +617,14 @@
       }
       return null;
     };
-    // v0.9.60 全機能を順に。tap＝光っている所を押す、pet＝相棒をタップ、hold＝相棒を長押し、pre＝見せる前に開く画面
+    // v0.9.108 5画面だけ（前は約20）。残りは「使い方」に。pet＝相棒をタップ、pre＝見せる前に開く画面
+    const bell = $("btnNt").offsetParent !== null;
     const STEPS = [
-      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業（なければ次の授業）が出ます。出席の画面がある授業は、右上の丸い「出席」ボタンから出席できます。出席を送って戻ってくると相棒が「出席できた？」と聞くので、「できた」で1回数えます。" },
-      { q: "#topBuddy", t: "相棒をなでてみよう", b: "上の真ん中にいるのが、あなたの相棒です。光っている相棒をタップしてください。", pet: true },
-      { q: "#topBuddy", t: "今度は長押し", b: "相棒を、指を離さずに長押ししてください。相棒の画面が開きます。", hold: true },
-      { q: "#tabBuddy .persona-pick, #tabBuddy .card", t: "相棒の画面", b: "見た目・名前・性格（やさしい・ツンデレ・関西など8種類）を選べます。性格を変えると、ひとことも通知も、その口調になります。" },
-      { q: "#topBuddy, #btnReload", pre: "tabHome", t: "Moodleから読み直す", b: "ホームのいちばん上で、画面を下に引っぱって離すと、Moodleから最新の締切を読み直します。開くたびにも自動で読み直します。" },
-      { q: "#tabHome .od-bar", t: "期限切れ", b: "締切を過ぎたのに、まだ提出していない課題があると、赤い帯で知らせます。押すと課題の画面へ。" },
-      { q: "#tabHome .home-dl-sec", t: "近い締切", b: "今日・明日の締切が、残り時間つきで並びます。提出し終わったら右の「済」を押すと、一覧から外れます（まちがえたら「もどす」）。" },
-      { q: '#tabs button[data-tab="tabTasks"]', t: "課題を見てみよう", b: "光っている「課題」を押してください。", tap: true },
-      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", t: "課題", b: "Moodleの課題が、締切の近い順にぜんぶ並びます。押すとMoodleのその課題が開きます。期限切れの課題は別にまとめて出ます。" },
-      { q: '#tabs button[data-tab="tabTT"]', t: "時間割を見てみよう", b: "光っている「時間割」を押してください。", tap: true },
-      { q: "#tabTT .grid-card", t: "時間割", b: "授業名に曜日・時限があれば自動で入ります。空いているマスを押すと授業を入れられ、授業のマスを押すと、その授業の課題と出席の記録が出ます。" },
-      { q: "#tabTT .tt-unplaced-sec", t: "入っていない授業", b: "置き場所が分からなかった授業はここに。締切の時刻から曜日・時限を予想できたものには候補が出て、「置く」で入ります。" },
-      { q: "#btnNt", t: "締切の通知", b: "ベルを押してください。", tap: true },
-      { q: "#tabNt .nt-opts, #tabNt .card", t: "通知の設定", b: "前日の21時・3時間前・毎朝・授業の出席など、知らせるタイミングを選べます。自分で決めた時刻に知らせることも、アイコンに数を出すこともできます。使わなくても大丈夫です。" },
-      { q: '#tabs button[data-tab="tabFr"]', t: "フレンド", b: "「フレンド」を押してください。", tap: true },
-      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", t: "友だち・ランキング・グループ", b: "友だちと時間割を見せ合うと、同じ授業が分かります。相棒との仲良し度の今週のランキングや、グループでみんなの空きコマも。友だちの追加とフレンドコードは、いちばん下にあります。" },
-      { q: "#btnProf", t: "プロフィール", b: "人のアイコンを押してください。", tap: true },
-      { q: "#tabProf .card", t: "プロフィール", b: "友だちに見える名前や、入学と卒業見込みを入れておけます。" },
-      { q: "#btnSet", t: "最後に設定", b: "歯車を押してください。", tap: true },
-      { q: "#tabSet .help-card, #tabSet .card", t: "おつかれさまでした", b: "この説明は、設定の「使い方を見る」から、いつでもやり直せます。", last: true },
+      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業か、次の授業が出ます。出席の画面がある授業は、右上の「出席」から出席できます。" },
+      { q: "#topBuddy", pre: "tabHome", t: "相棒をなでてみよう", b: "光っている相棒をタップしてください。長押しすると、名前や性格を変えられます。", pet: true },
+      { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", pre: "tabTasks", t: "課題", b: "締切の近い順に並びます。提出したら「済」を押すと、一覧から外れます。" + (bell ? "締切の通知は、右上のベルから始められます。" : "") },
+      { q: "#tabTT .grid-card", pre: "tabTT", t: "時間割", b: "曜日と時限が分かる授業は自動で入ります。空いているマスを押すと、授業を入れられます。" },
+      { q: "#tabFr .sec, #tabFr .card, #tabFr .note", pre: "tabFr", t: "フレンド", b: "友だちと時間割を見せ合うと、同じ授業や空きコマが分かります。くわしい説明は、設定の「使い方を見る」にあります。", last: true },
     ];
     const curTab = () => ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].find((t) => !$(t).hidden);
     const ov = el("div", "tour"), hole = el("div", "tour-hole"), tip = el("div", "tour-tip");
@@ -672,7 +658,7 @@
       target = vis(st.q);
       target.scrollIntoView({ block: "center" });
       ti.textContent = st.t; bo.textContent = st.b;
-      const act = st.tap || st.pet || st.hold;
+      const act = st.pet;
       nx.hidden = false; nx.textContent = st.last ? "はじめる" : act ? "代わりに押す" : "次へ";
       nx.classList.toggle("quiet", !!act);
       setTimeout(() => tip.focus({ preventScroll: true }), 50);
@@ -681,14 +667,7 @@
     }
     // 暗いところは押せない。光っているところを押したときだけ、その部品を押して次へ
     const inHole = (e) => { const r = hole.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
-    // 相棒の長押し（600ms）となでる
-    let holdT = 0, petAt = -1;
-    ov.addEventListener("pointerdown", (e) => {
-      const st = STEPS[i]; if (!st || !st.hold || !inHole(e)) return;
-      holdT = setTimeout(() => { holdT = 0; setTab("tabBuddy"); setTimeout(go, 300); }, 600);
-    });
-    const unhold = () => { if (holdT) { clearTimeout(holdT); holdT = 0; const st = STEPS[i]; if (st && st.hold) bo.textContent = "もう少し長く、指を離さずに押してみてください。"; } };
-    ov.addEventListener("pointerup", unhold); ov.addEventListener("pointercancel", unhold);
+    let petAt = -1;
     ov.addEventListener("click", (e) => {
       if (tip.contains(e.target)) return;
       const st = STEPS[i];
@@ -699,19 +678,12 @@
         bo.textContent = "なでると、相棒がひとこと返してくれます。";
         setTimeout(go, 1600); return;
       }
-      if (!st || !st.tap) return;
-      // 光っている枠（動いている途中でも）か、部品そのものを押したら進む
-      const inR = (r, p) => e.clientX >= r.left - p && e.clientX <= r.right + p && e.clientY >= r.top - p && e.clientY <= r.bottom + p;
-      if (inR(target.getBoundingClientRect(), 6) || inR(hole.getBoundingClientRect(), 0)) {
-        target.click(); setTimeout(go, 250);
-      }
     });
     nx.addEventListener("click", () => {
       const st = STEPS[i]; if (!st) return;
-      if (st.last) return end();
-      if (st.hold) { setTab("tabBuddy"); return setTimeout(go, 300); }
-      if (st.pet) { const sv = target.querySelector("svg.mascot"), r = target.getBoundingClientRect(); if (sv) pet(sv, r.left + r.width / 2, r.top + r.height / 2); return setTimeout(go, 900); }
-      if (st.tap) { target.click(); return setTimeout(go, 250); }
+      if (st.last) { end(); return setTab("tabHome"); }
+      if (st.pet && petAt === i) return;   // もうなでた（次の画面に進むところ）
+      if (st.pet) { petAt = i; const sv = target.querySelector("svg.mascot"), r = target.getBoundingClientRect(); if (sv) pet(sv, r.left + r.width / 2, r.top + r.height / 2); return setTimeout(go, 900); }
       go();
     });
     skip.addEventListener("click", end);
