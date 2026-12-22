@@ -567,7 +567,7 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 .persona-pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-top:12px}
 .persona-lab{font-size:var(--fs-cap);color:var(--muted);margin-right:2px}
 .persona-pick .chip{border:1.5px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:6px 12px;min-height:36px;font-size:var(--fs-cap);font-weight:600}
-.persona-pick .chip.on{border-color:var(--accent);background:var(--accent-soft)}
+.persona-pick .chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
 .buddy-home input{width:auto;flex:none;margin:0}.buddy-home span{white-space:nowrap}
 /* v0.9.43 上のバーの真ん中に相棒・下に引っぱって更新 */
 .top-in{position:relative}
@@ -637,7 +637,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .set-head h2,.card h2{font-size:var(--fs-body);font-weight:700}
 /* 押せる部品は44px以上 */
 .persona-pick .chip,.cheer-undo,.demo-bar button{min-height:44px}
-.persona-ex{margin:8px 0 0;font-size:var(--fs-cap);color:var(--muted);text-align:center}
 .buddy-left{margin:4px 0 0;text-align:center}
 .nt-sub{margin:-2px 0 6px 28px}
 /* 上の相棒：ボタンにした・影なし・バーの中に収める */

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.117"
+  const APP_VERSION = "0.9.118"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -982,8 +982,7 @@
       b2.addEventListener("click", () => { store.set("persona", k); renderBuddy(); srvSync(); cheer(pickLine(PERSONA[k].done), "happy"); });
       pr.append(b2);
     });
-    const cp = PERSONA[store.get("persona", "tomo")] || PERSONA.tomo, ct = TALK[store.get("persona", "tomo")] || {};
-    buddy.append(pr, el("p", "persona-ex", `たとえば「${(ct.gen || [])[0] || cp.done[0]}」「${cp.allList[0]}」。セリフは${Object.values(ct).flat().length + cp.done.length + (cp.allList || []).length + (cp.attList || []).length}通り。通知もこの口調で届きます。`));
+    buddy.append(pr);
     const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
     hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); drawTopBuddy(); });
     hl.append(hc, el("span", "", "上のバーに相棒を出す"));
@@ -1004,7 +1003,7 @@
     const nc = el("div", "card");
     nc.append(el("h2", "", "名前"), el("p", "muted", srv && srv.fr ? "フレンドに見える名前です。" : "フレンドを始めたときに、友だちに見える名前になります。"));
     const nf = el("form", "fr-add");
-    const ni = el("input"); ni.maxLength = 20; ni.value = (srv && srv.fr && srv.name) || prof.name || ""; ni.placeholder = "例：りゅうせい";
+    const ni = el("input"); ni.maxLength = 20; ni.value = (srv && srv.fr && srv.name) || prof.name || ""; ni.placeholder = "例：たろう";
     ni.autocomplete = "nickname"; ni.setAttribute("aria-label", "名前");
     const nb = el("button", "", "保存"); nb.type = "submit";
     const nmsg = el("p", "msg");
@@ -1912,7 +1911,7 @@
     let ni = null;
     if (!NT) {
       const nl = el("label", "nick"); nl.append("友だちに見せる名前（20文字まで）");
-      ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：りゅうせい"; ni.autocomplete = "nickname"; ni.value = prof.name || "";
+      ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：たろう"; ni.autocomplete = "nickname"; ni.value = prof.name || "";
       nl.append(ni); sh.append(nl);
     }
     const ag = el("label", "agree"), chk = el("input"); chk.type = "checkbox";
