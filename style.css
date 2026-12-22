@@ -656,12 +656,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 }
 @media (prefers-reduced-motion:reduce){.pet-heart{animation:none;opacity:0}}
 /* v0.9.53 中身を先に見せる・期限切れ・済のラベル・時間割の候補 */
-.hero-row{display:flex;gap:12px;align-items:center}
-.hero-buddy{flex:none;width:64px;height:64px}
-.hero-h{font-size:var(--fs-h3);margin:0 0 4px;line-height:1.35}
-.hero-p{margin:0;color:var(--muted);font-size:var(--fs-cap)}
-.hero-demo{margin:14px 0 0}
-.hero-demo[hidden]{display:none}
 .dest.ng{color:var(--ur);background:var(--ur-soft)}
 .pass-row{display:flex;gap:6px;align-items:stretch}
 .pass-row input{flex:1;min-width:0}
@@ -958,3 +952,5 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .chat-form textarea{flex:1;min-width:0;min-height:46px;max-height:120px;margin:0;padding:11px 14px;font:inherit;font-size:var(--fs-input);line-height:1.4;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:22px;resize:none;scrollbar-width:none}.chat-form textarea::-webkit-scrollbar{display:none}
 .chat-form button{flex:none;width:auto;min-height:46px;margin:0;padding:0 18px;border-radius:22px}
 .chat-sheet .msg:empty{display:none}.chat-end{margin:10px 0 calc(14px + env(safe-area-inset-bottom))}
+.pass-tip{margin:0}
+.embed{scrollbar-width:none}.embed *{scrollbar-width:none}.embed ::-webkit-scrollbar,.embed::-webkit-scrollbar{display:none}

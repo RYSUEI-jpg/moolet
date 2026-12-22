@@ -5,11 +5,12 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.122"
+  const APP_VERSION = "0.9.123"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
   const DEMO = new URLSearchParams(location.search).has("demo");
+  const EMBED = DEMO && window.parent !== window && new URLSearchParams(location.search).has("embed");   // 紹介サイトのスマホの中（v0.9.123）
   const OVERDUE_S = 7 * 86400;
   const PFX = DEMO ? "kymdemo:" : "kym:";
   if (DEMO && !sessionStorage.getItem("moolet-demo")) {
@@ -454,7 +455,7 @@
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return bye();
     // アプリを新しく開いたときだけ出す。裏に残っていたアプリに戻ったとき・読み直したとき（新しい版への入れ替えも）は出さない。
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
-    if (sessionStorage.getItem("moolet-splash")) return bye();
+    if (sessionStorage.getItem("moolet-splash") || /[?&]embed/.test(location.search)) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
     // 起動（v0.9.51）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
     // 相棒の場面はやめた（入りだけで十分）
@@ -478,7 +479,6 @@
   const termsOld = () => !DEMO && !!auth && store.get("terms", 0) < TERMS_VER;
   function drawTerms() {
     const old = termsOld();
-    $("viewTerms").querySelector(".hero").hidden = old;
     $("termsH").textContent = old ? "確認の内容が新しくなりました" : "はじめに確認してください";
     $("termsLead").textContent = old ? "続けて使う前に、一度だけ読んでください。ログインやデータは、そのまま残っています。" : "Mooletを使う前に、次の内容を読んでください。";
     $("termsNew").hidden = !old;
@@ -629,7 +629,7 @@
     drawBell();
     if (addGo) { addGo = false; setTab("tabFr"); }   // QRコードから開いた
     if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
-    if (!store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, 500);
+    if (!EMBED && !store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, 500);
     else setTimeout(askAtt, 800);
     if (sessionStorage.getItem("moolet-imported")) { sessionStorage.removeItem("moolet-imported"); setTimeout(() => cheer("データを引き継いだよ。おかえり！", "happy"), 900); }
   }
@@ -1916,52 +1916,23 @@
     srv = null; store.del("srv");
   }
 
-  // はじめる前の確認。kind = "nt"（通知）か "fr"（フレンド）
-  function openJoin(kind, after) {
-    const NT = kind === "nt";
-    const back = el("div", "sheet-back"), sh = el("div", "sheet");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
-    const close = () => back.remove();
+  // 通知を始める。送るものは最初の確認（index.html の #viewTerms）とプライバシーポリシーに書いてある（v0.9.123）
+  async function startNotify() { await ensureSrv(); srv.nt = true; saveSrv(); lastSync = ""; srvSync(); }
+  // フレンドを始める：名前だけ聞く
+  function joinFriends(after) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"), close = () => back.remove();
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "フレンドを始める");
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    sh.append(el("div", "grip"), el("h2", "sheet-title", NT ? "締切の通知を始める" : "フレンドを始める"),
-      el("p", "muted", NT ? "作者のサーバー（Cloudflare）を使います。"
-        : "作者のサーバー（Cloudflare）を使います。"));
-    const ol = el("ol", "terms");
-    (NT ? [["送るもの：", "締切（課題名・授業名・日時）と、相棒の名前・性格（通知の口調に使う）。出席の通知を選んだときだけ、出席の画面がある授業の曜日・時刻・授業名・出席の画面のアドレスも送ります。"],
-           ["見える人：", "誰にも見えません。通知を送るためだけに使います。"],
-           ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
-           ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切と時間割は消えます。"]]
-        : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と仲良し度、昔とった授業の名前だけ。締切は送りません。"],
-           ["見える人：", "申請を承認し合った友だち。名前と時間割、相棒と仲良し度、昔とった授業が見えます（申請中は名前だけ）。グループに参加すると、そのグループの人にも名前と時間割が見えます。"],
-           ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
-           ["やめるとき：", "フレンドのタブ →「フレンドをやめる」で、名前と時間割が消え、友だちのつながりも切れます。"]])
-      .forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
-    sh.append(ol);
-    let ni = null;
-    if (!NT) {
-      const nl = el("label", "nick"); nl.append("友だちに見せる名前（20文字まで）");
-      ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：たろう"; ni.autocomplete = "nickname"; ni.value = prof.name || "";
-      nl.append(ni); sh.append(nl);
-    }
-    const ag = el("label", "agree"), chk = el("input"); chk.type = "checkbox";
-    ag.append(chk, " 上の内容を読んで、理解しました");
-    const go = el("button", "", "はじめる"); go.type = "button"; go.disabled = true; go.style.width = "100%";
-    const msg = el("p", "msg");
-    const upd = () => { go.disabled = !(chk.checked && (NT || ni.value.trim())); };
-    chk.addEventListener("change", upd); if (ni) ni.addEventListener("input", upd);
+    const nl = el("label", "nick"), ni = el("input"); nl.append("友だちに見せる名前"); ni.maxLength = 20; ni.placeholder = "例：たろう"; ni.autocomplete = "nickname"; ni.value = prof.name || ""; nl.append(ni);
+    const go = el("button", "", "はじめる"), msg = el("p", "msg"), cl = el("button", "ghost sheet-close", "やめておく"); go.type = cl.type = "button"; go.style.width = "100%"; go.disabled = !ni.value.trim();
+    ni.addEventListener("input", () => { go.disabled = !ni.value.trim(); }); cl.addEventListener("click", close);
     go.addEventListener("click", async () => {
-      go.disabled = true; msg.textContent = "準備中…"; msg.className = "msg";
-      try {
-        await ensureSrv();
-        if (NT) { srv.nt = true; }
-        else { await call("PUT", "/me", { name: ni.value.trim() }); srv.name = ni.value.trim(); srv.fr = true; }
-        saveSrv(); lastSync = ""; srvSync();
-        close(); after && after();
-      } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; go.disabled = false; }
+      go.disabled = true; msg.textContent = ""; msg.className = "msg";
+      try { await ensureSrv(); await call("PUT", "/me", { name: ni.value.trim() }); srv.name = ni.value.trim(); srv.fr = true; saveSrv(); lastSync = ""; srvSync(); close(); after && after(); }
+      catch (e) { msg.textContent = e.message; msg.className = "msg ng"; go.disabled = false; }
     });
-    const cl = el("button", "plain", "やめておく"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(ag, go, msg, cl);
-    back.append(sh); document.body.append(back); (ni || chk).focus();
+    sh.append(el("h2", "sheet-title", "フレンドを始める"), el("p", "muted", "承認した友だちに、時間割・昔とった授業・仲良し度が見えます。グループの人には時間割が見えます。"), nl, go, msg, cl);
+    back.append(sh); document.body.append(back); ni.focus();
   }
 
   // v0.9.112 QRコードで友だち追加。中身は /add/#コード（# の後ろはサーバーに送られない）
@@ -2084,7 +2055,7 @@
       c.append(el("h2", "", "友だちと時間割を見せ合う"),
         el("p", "muted", "同じ授業や、重なる空きコマが分かります。"));
       const b = el("button", "", "はじめる"); b.type = "button";
-      b.addEventListener("click", () => openJoin("fr", () => renderFriends(true)));
+      b.addEventListener("click", () => joinFriends(() => renderFriends(true)));
       if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
       c.append(b);
       box.append(c);
@@ -2410,10 +2381,7 @@
   function joinChat(after) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet"); sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "授業チャットに参加");
     const close = () => back.remove(); back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const ol = el("ul", "terms");
-    [["だれでも見られます。", "同じ授業の人のほかにも、見られる可能性があります。本名や連絡先は書かないでください。"],
-      ["書かないでください。", "悪口、テスト中の答えのやりとり。3人に通報された発言は消えます。"],
-      ["残りません。", "期間が終わって7日たつと、全部消えます。書いた内容と名前は、作者のサーバー（Cloudflare）に置きます。"]].forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
+    const ol = el("p", "", "だれでも見られるので、本名や連絡先は書かないでください。悪口と、テスト中の答えのやりとりは禁止です。");
     const nl = el("label", "nick"), ni = el("input"); nl.append("チャットで使う名前"); ni.maxLength = 20; ni.placeholder = "例：レモン"; ni.autocomplete = "off"; ni.value = store.get("chatNick", ""); nl.append(ni);
     const go = el("button", "", "参加する"), msg = el("p", "msg"), cl = el("button", "ghost sheet-close", "やめておく"); go.type = cl.type = "button"; go.style.width = "100%"; go.disabled = !ni.value.trim();
     ni.addEventListener("input", () => { go.disabled = !ni.value.trim(); }); cl.addEventListener("click", close);
@@ -2768,7 +2736,7 @@
       c.append(el("h2", "", "締切が近づいたら知らせる"),
         el("p", "muted", "「明日締切」「あと3時間」などを知らせます。"));
       const b = el("button", "", "通知を始める"); b.type = "button";
-      b.addEventListener("click", () => openJoin("nt", renderNotify));
+      b.addEventListener("click", async () => { b.disabled = true; try { await startNotify(); renderNotify(); } catch (e) { b.disabled = false; oops(e); } });
       c.append(b);
       return;
     }
@@ -3161,6 +3129,7 @@
     msg.textContent = "ログイン中…"; msg.className = "msg";
     try {
       await login(site, $("user").value.trim(), $("pass").value);
+      if (window.PasswordCredential) try { navigator.credentials.store(new PasswordCredential({ id: $("user").value.trim(), password: $("pass").value })).catch(() => {}); } catch (e) { /* 保存できなくても続ける */ }
       $("pass").value = "";
       msg.textContent = "";
       show("app"); setTab("tabHome");
@@ -3210,6 +3179,17 @@
   });
   // 通知を押して開いたとき：目当ての画面へ
   const openFromNotice = (h) => { if (h === "fr" && data) setTab("tabFr"); };
+  if (EMBED) {
+    document.documentElement.classList.add("embed");
+    const TAB = { home: "tabHome", tasks: "tabTasks", tt: "tabTT", group: "tabFr" };
+    window.addEventListener("message", (e) => {
+      if (e.origin !== location.origin || !TAB[e.data]) return;
+      document.querySelectorAll(".sheet-back, .cheer").forEach((x) => x.remove());
+      setTab(TAB[e.data]);
+      if (e.data === "group" && groups[0]) { grpTab = "free"; openGroup(groups[0]); }
+    });
+    setTimeout(() => window.parent.postMessage("moolet-ready", location.origin), 0);
+  }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.open) openFromNotice(e.data.open); });
 
   if ("serviceWorker" in navigator && (location.protocol === "https:" || LOCAL)) {
@@ -3260,7 +3240,7 @@
     const again = el("button", "", "最初から"); again.type = "button";
     again.addEventListener("click", () => { sessionStorage.removeItem("moolet-demo"); location.href = location.pathname + "?demo"; });
     bar.append(again);
-    document.body.prepend(bar);
+    if (!EMBED) document.body.prepend(bar);
     // ログイン画面に「デモのデータで入る」
     const go = el("button", "ghost demo-go", "デモのデータで入る"); go.type = "button";
     go.addEventListener("click", () => enterDemo());
@@ -3283,8 +3263,6 @@
 
   // 保存の永続化を頼む（v0.9.54）。WebKit はホーム画面のアプリかどうかなどで許可する。許されると容量が足りないときも消されにくい
   if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
-  // 同意画面の上：相棒の顔とデモへの入口（デモ中は入口を消す）
-  { const hb = $("heroBuddy"); if (hb) hb.append(mascot("happy", 64)); if (DEMO) $("heroDemo").hidden = true; }
   function openApp() { show("app"); if (termsOld()) return; setTab("tabHome"); if (data) render(); refresh(); window.scrollTo(0, 0); }
   // はじめの確認
   $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });

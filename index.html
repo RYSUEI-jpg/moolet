@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<script>if(location.hostname.endsWith("github.io"))location.replace("https://moolet.pages.dev/"+location.hash);</script>
+<script>if(location.hostname.endsWith("github.io"))location.replace("https://moolet.pages.dev/"+location.hash);
+// はじめての人がブラウザで開いたら、紹介サイトへ（ホーム画面のアプリ・使っている人・? や # 付きはそのまま。v0.9.123）
+else try{if(!location.search&&!location.hash&&!navigator.standalone&&!matchMedia("(display-mode: standalone)").matches&&!localStorage.getItem("kym:auth")&&!localStorage.getItem("kym:terms"))location.replace("start/")}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f2e8" media="(prefers-color-scheme: light)">
@@ -14,10 +16,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-m-192.png">
 <link rel="apple-touch-icon" href="icon-m-192.png">
-<link rel="stylesheet" href="style.css?v=0.9.122">
+<link rel="stylesheet" href="style.css?v=0.9.123">
 </head>
 <body>
-<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.122） -->
+<!-- 起動に失敗したとき：真っ白のままにせず、理由と直し方を出す（古いブラウザでも動く書き方だけを使う、v0.9.123） -->
 <div id="bootNg" hidden style="position:fixed;top:0;left:0;right:0;bottom:0;z-index:2000;overflow:auto;background:#f7f2e8;color:#2a2520;padding:48px 24px;line-height:1.8">
   <h2>Mooletを表示できませんでした</h2>
   <p>もう一度読み込んでも直らないときは、スマホのソフトウェアを新しくしてください（iPhoneは「設定 → 一般 → ソフトウェアアップデート」）。</p>
@@ -85,7 +87,7 @@
   <p class="small"><button type="button" id="inappSkip" class="link">このまま続ける</button></p>
 </section></main>
 
-<!-- スマホのブラウザで開いたとき：ホーム画面に入れる（v0.9.122） -->
+<!-- スマホのブラウザで開いたとき：ホーム画面に入れる（v0.9.123） -->
 <main id="a2hs" hidden><section class="card a2hs">
   <div class="a2-top"><img src="icon-m-192.png" alt="" width="60" height="60"><h2>ホーム画面に入れて使おう</h2></div>
   <p id="a2Done" class="a2-done" role="status" hidden>入りました。ホーム画面のMooletを開いてください。</p>
@@ -109,13 +111,6 @@
 
 <!-- はじめに（利用の前の確認） -->
 <main id="viewTerms" hidden>
-  <!-- 先に中身を見せる（v0.9.108）：何ができるか → デモ → 確認 → ログイン の順 -->
-  <section class="card hero" style="margin-top:8px">
-    <div class="hero-row"><span id="heroBuddy" class="hero-buddy"></span>
-      <div><h2 class="hero-h">Moodleの締切と時間割を、ひと目で。</h2>
-      <p class="hero-p">開いた瞬間に「今日やること」が分かる、Moodleの非公式アプリです。</p></div></div>
-    <a class="sub-btn hero-demo" id="heroDemo" href="?demo">ログインせずにデモで見てみる ›</a>
-  </section>
   <section class="card">
     <h2 id="termsH">はじめに確認してください</h2>
     <p class="muted" id="termsLead">Mooletを使う前に、次の内容を読んでください。</p>
@@ -131,17 +126,19 @@
     <ol class="terms">
       <li><b>個人が作った非公式アプリです。</b>大学・Moodle社とは関係ありません。</li>
       <li><b>パスワードは保存しません。</b>大学のMoodleにだけ送ります。</li>
+      <li><b>通知・フレンド・授業チャットを使うと、</b>それに必要なものが作者のサーバーに届きます。大学のIDとパスワードは届きません。</li>
       <li><b>最後の確認はMoodleで。</b>表示のまちがいによる不利益に、作者は責任を負えません。</li>
     </ol>
     <details class="terms-more">
-      <summary>くわしく（保存するもの・サーバー・やめ方など）</summary>
-      <ol class="terms" start="4">
-      <li><b>パスワードの行き先。</b>このスマホから大学のMoodleへ直接送り、スマホにも作者にも残しません。ログインの画面に、送り先のアドレスを表示します。大学の公式な連絡は、Moodleや大学のサイトで確認してください。</li>
-      <li><b>ふだんは、このスマホの中にだけ保存します。</b>Moodleが発行するログイン用の合鍵と、課題・時間割・設定です。利用の記録や広告はありません。</li>
-      <li><b>通知・フレンド・授業チャットは、使う人だけ作者のサーバーを使います。</b>別々に始められ、始めるときに送るものをもう一度説明します（通知は締切と相棒の名前・性格、出席の通知を選んだ人は授業の曜日・時刻も、自分で決めた時刻を入れた人はその時刻も。フレンドは名前・時間割・昔とった授業の名前と学期・相棒と仲良し度）。大学のID・パスワードとMoodleの合鍵は、サーバーに送りません。</li>
-      <li><b>大学の注意喚起について。</b>大学のID・パスワードを大学以外のアプリに入れることに、注意を呼びかけている大学があります。不安な人は使わないか、パスワードを入力しないパソコン版（Chrome拡張機能）を使ってください。</li>
-      <li><b>やめるときは</b>「設定 → ログアウトしてデータを消す」で、このスマホのデータが消えます。Moodleの「プロフィール → セキュリティキー」から合鍵を無効にすることもできます。</li>
-      </ol>
+      <summary>サーバーに届くもの・やめ方</summary>
+      <ul class="terms">
+        <li><b>通知：</b>締切（課題名・授業名・日時）、相棒の名前と性格。選んだ人だけ、出席の時刻とアドレス、自分で決めた時刻。だれにも見えません。</li>
+        <li><b>フレンド：</b>名前、時間割、昔とった授業の名前と学期、相棒と仲良し度。承認した友だちに見えます。同じグループの人には、名前と時間割が見えます。</li>
+        <li><b>授業チャット：</b>チャット用の名前と、書いた内容。だれでも見られます。期間が終わって7日で消えます。</li>
+        <li><b>それ以外：</b>課題・出席の記録・設定は、このスマホの中だけです。広告や利用の記録はありません。</li>
+        <li><b>やめ方：</b>「設定 → アカウント → ログアウトしてデータを消す」で、スマホとサーバーの両方から消えます。1年使わなかった人のデータも消えます。</li>
+        <li><b>大学の注意喚起：</b>大学のパスワードを大学以外のアプリに入れないよう、呼びかけている大学があります。不安な人は使わないでください。</li>
+      </ul>
     </details>
     <label class="agree"><input type="checkbox" id="agreeChk"> 上の内容を読んで、理解しました</label>
     <button type="button" id="btnAgree" disabled>同意してはじめる</button>
@@ -153,7 +150,7 @@
 <main id="viewLogin" hidden>
   <section class="card" style="margin-top:8px">
     <h2>いつものMoodleのIDでログイン</h2>
-    <p class="login-lead"><b>新しくアカウントを作る必要はありません。</b>ふだん大学のMoodleに入るときのユーザー名とパスワードを、そのまま入れてください。</p>
+    <p class="login-lead">新しいアカウントはいりません。</p>
     <p class="dest" id="dest"></p>
     <form id="loginForm" class="stack" novalidate>
       <details class="site-more">
@@ -162,6 +159,7 @@
       </details>
       <label>Moodleのユーザー名<input type="text" id="user" required autocomplete="username" autocapitalize="off"></label>
       <label>Moodleのパスワード<span class="pass-row"><input type="password" id="pass" required autocomplete="current-password"><button type="button" id="passEye" class="plain pass-eye" aria-pressed="false" aria-label="パスワードを表示する">表示</button></span></label>
+      <p class="muted small pass-tip">スマホに保存してあるMoodleのパスワードは、入力欄を押して、キーボードの上の鍵のマークから選べます。</p>
       <button type="submit" id="btnLogin">ログイン</button>
     </form>
     <p class="msg" id="loginMsg" role="status"></p>
@@ -190,7 +188,7 @@
     <h2>不具合・要望</h2>
     <p><a href="contact/">問い合わせ</a>から送れます。</p>
   </section>
-  <p class="muted small">版：v0.9.122（2026-12-22）</p>
+  <p class="muted small">版：v0.9.123（2026-12-22）</p>
   <p><a href="#" class="back">← もどる</a></p>
 </main>
 
@@ -214,8 +212,8 @@
   <button type="button" data-tab="tabFr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/></svg>フレンド</button>
 </nav>
 
-<script src="lib.js?v=0.9.122"></script>
-<script src="talk.js?v=0.9.122"></script>
-<script src="app.js?v=0.9.122"></script>
+<script src="lib.js?v=0.9.123"></script>
+<script src="talk.js?v=0.9.123"></script>
+<script src="app.js?v=0.9.123"></script>
 </body>
 </html>
