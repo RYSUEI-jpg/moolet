@@ -1,0 +1,26 @@
+/* プライバシーポリシー・データの削除・問い合わせのページ（アプリ本体とは別） */
+:root{--bg:#f7f2e8;--card:#fffdf7;--fg:#2a2520;--muted:#675e54;--line:#e6ddcc;--accent:#2b7a57;--on:#fff;--ng:#b8361f}
+@media (prefers-color-scheme:dark){:root{--bg:#191714;--card:#221f1b;--fg:#f2ece2;--muted:#b3a99b;--line:#4a443b;--accent:#82cfa6;--on:#10261b;--ng:#ff8a73;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:24px 20px calc(48px + env(safe-area-inset-bottom))}
+a{color:var(--accent)}
+.home{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:none}
+h1{font-size:26px;line-height:1.35;margin:8px 0 6px}
+h2{font-size:19px;line-height:1.4;margin:34px 0 8px}
+p{margin:0 0 12px}ul,ol{margin:0 0 12px;padding-left:1.4em}li{margin:0 0 8px}
+.muted{color:var(--muted);font-size:14px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6;margin:0 0 12px}
+th,td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:700}thead th{color:var(--muted);font-size:13px}tbody th{width:6.2em}td:last-child{width:7.5em}
+form,.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px}
+label{display:block;font-weight:700;margin:0 0 14px}
+label small{display:block;font-weight:400;color:var(--muted)}
+input,textarea{display:block;width:100%;margin-top:6px;padding:12px;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--muted);border-radius:10px}
+textarea{min-height:140px;resize:vertical}
+button{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--accent);color:var(--on);font:inherit;font-weight:800;cursor:pointer}
+button.del{background:none;border:1.5px solid var(--ng);color:var(--ng)}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.msg{margin:12px 0 0;font-weight:700}.msg:empty{display:none}.msg.ng{color:var(--ng)}

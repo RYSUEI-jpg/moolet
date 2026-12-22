@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.108"
+  const APP_VERSION = "0.9.109"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1891,7 +1891,7 @@
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物。"],
            ["やめるとき：", "ベルのボタン →「通知をやめる」で、送った締切と時間割は消えます。"]]
         : [["送るもの：", "友だちに見せる名前と、時間割（授業名・曜日・時限）、相棒の種類と仲良し度、昔とった授業の名前だけ。締切は送りません。"],
-           ["見える人：", "申請を承認し合った友だちだけ。名前と時間割、相棒と仲良し度、昔とった授業が見えます（申請中は名前だけ）。"],
+           ["見える人：", "申請を承認し合った友だち。名前と時間割、相棒と仲良し度、昔とった授業が見えます（申請中は名前だけ）。グループに参加すると、そのグループの人にも名前と時間割が見えます。"],
            ["送らないもの：", "大学のID・パスワード、Moodleの合鍵、成績や提出物、出席の回数。"],
            ["やめるとき：", "フレンドのタブ →「フレンドをやめる」で、名前と時間割が消え、友だちのつながりも切れます。"]])
       .forEach(([b, t]) => { const li = el("li"); li.append(el("b", "", b), t); ol.append(li); });
@@ -2722,8 +2722,8 @@
       if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
       location.reload();
     });
-    const ab = el("a", "", "このアプリについて・プライバシー・不具合の報告");
-    ab.href = "#about";
+    const ab = el("p", "small");
+    [["privacy/", "プライバシーポリシー"], ["contact/", "問い合わせ"], ["#about", "このアプリについて"]].forEach(([h, t], i) => { const a = el("a", "", t); a.href = h; ab.append(i ? "・" : "", a); });
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
     box.append(per, acc, ver);

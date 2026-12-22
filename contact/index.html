@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>問い合わせ — Moolet</title>
+<meta name="description" content="Moolet の不具合・要望・個人情報についての連絡先。">
+<meta name="theme-color" content="#f7f2e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191714" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../icon-m-192.png">
+<link rel="stylesheet" href="../page.css">
+</head>
+<body>
+<main>
+<a class="home" href="../">‹ Moolet</a>
+<h1>問い合わせ</h1>
+<p>不具合・要望・自分のデータについての連絡は、ここから送れます。</p>
+<form id="f" novalidate>
+<label>内容<small>1000文字まで。大学のパスワードやIDは書かないでください</small><textarea id="text" maxlength="1000"></textarea></label>
+<label>返事がほしい人は連絡先（なくても送れます）<small>メールアドレスなど。返事のためだけに使います</small><input id="reply" autocomplete="off" maxlength="100"></label>
+<button type="submit" id="send">送る</button>
+<p class="msg" id="msg" role="status"></p>
+</form>
+<p class="muted">学生が1人で運営しているので、返事に時間がかかることがあります。送った内容は180日で自動で消えます。大学のMoodleそのものの問題は、大学に聞いてください。</p>
+<p><a href="../delete/">データの削除</a>・<a href="../privacy/">プライバシーポリシー</a></p>
+</main>
+<script>
+(function () {
+  var API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://127.0.0.1:8787/api" : "https://moolet-api.moolet.workers.dev/api";
+  function $(id) { return document.getElementById(id); }
+  function say(id, t, ng) { var m = $(id); m.textContent = t; m.className = "msg" + (ng ? " ng" : ""); }
+  async function call(method, path, body, key) {
+    var r;
+    try {
+      r = await fetch(API + path, { method: method, headers: Object.assign({ "Content-Type": "application/json" }, key ? { Authorization: "Bearer " + key } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { throw new Error("通信できませんでした。電波を確かめて、もう一度押してください"); }
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var er = new Error(j.error || "うまくいきませんでした。少し待って、もう一度押してください"); er.status = r.status; throw er; }
+    return j;
+  }
+  $("f").addEventListener("submit", async function (ev) {
+    ev.preventDefault(); $("send").disabled = true; say("msg", "送っています…");
+    try {
+      await call("POST", "/contact", { kind: "ask", text: $("text").value, reply: $("reply").value });
+      $("f").reset(); say("msg", "送りました。ありがとうございます。");
+    } catch (e) { say("msg", e.message, true); }
+    $("send").disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

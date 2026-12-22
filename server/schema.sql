@@ -65,3 +65,13 @@ CREATE TABLE IF NOT EXISTS blocks (
   created INTEGER NOT NULL,
   PRIMARY KEY (a, b)
 );
+
+-- 問い合わせと、アプリを消したあとの削除の依頼（v0.9.109）。削除の依頼は7日後に実行、問い合わせは180日で消す
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,             -- 'del'（削除の依頼）/ 'ask'（問い合わせ）
+  uid TEXT NOT NULL DEFAULT '',   -- 削除の依頼の相手（users.id）
+  body TEXT NOT NULL DEFAULT '',
+  reply TEXT NOT NULL DEFAULT '', -- 返事がほしい人の連絡先（任意）
+  created INTEGER NOT NULL
+);

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>データの削除 — Moolet</title>
+<meta name="description" content="Moolet のサーバーに置いた自分のデータを消す方法。アプリを消したあとでも頼めます。">
+<meta name="theme-color" content="#f7f2e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191714" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="../icon-m-192.png">
+<link rel="stylesheet" href="../page.css">
+</head>
+<body>
+<main>
+<a class="home" href="../">‹ Moolet</a>
+<h1>データの削除</h1>
+<p>Mooletの作者のサーバーに置いた、あなたのデータを消すページです。通知もフレンドも使っていなければ、サーバーには何もないので、何もしなくて大丈夫です。</p>
+
+<h2>アプリがまだある人</h2>
+<p>アプリの「設定 → アカウント → <b>ログアウトしてデータを消す</b>」を押してください。スマホとサーバーの両方から、すぐに消えます。</p>
+
+<div id="here" class="box" hidden>
+<p>このブラウザに、Mooletのデータが残っています。ここからサーバーのデータをすぐに消せます。</p>
+<button type="button" class="del" id="nowBtn">サーバーのデータを今すぐ消す</button>
+<p class="msg" id="nowMsg" role="status"></p>
+</div>
+
+<h2>アプリを消してしまった人</h2>
+<p>フレンドを使っていた人は、フレンドコードと、友だちに見せていた名前を入れて送ってください。<b>7日後に自動で消えます。</b></p>
+<form id="f" novalidate>
+<label>フレンドコード<small>8文字。友だちに送ったメッセージなどに残っていることがあります</small><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"></label>
+<label>友だちに見せていた名前<input id="name" autocomplete="nickname" maxlength="20"></label>
+<button type="submit" id="send">削除を頼む</button>
+<p class="msg" id="msg" role="status"></p>
+</form>
+<p>7日待つのは、コードと名前を知っているほかの人が勝手に消すのを防ぐためです。その間に同じデータでアプリが使われたら、依頼は取りやめになります。</p>
+<p>コードが分からない人や、通知だけを使っていた人のデータは、最後に使ってから1年で自動で消えます。早く消したいときは<a href="../contact/">問い合わせ</a>てください。ただし、本人のデータだと確かめられないときは消せません。</p>
+
+<h2>消えるもの</h2>
+<ul>
+<li>名前、時間割、昔とった授業、相棒と仲良し度</li>
+<li>友だち・グループ・申請のつながり</li>
+<li>通知のための締切・設定・宛先</li>
+</ul>
+<p>故障に備えた控えには、最大30日残ることがあります。友だちのスマホに保存された分は、友だちが次にフレンドの画面を開いたときに消えます。大学のMoodleのデータは何も変わりません。</p>
+<p><a href="../privacy/">プライバシーポリシー</a></p>
+</main>
+<script>
+(function () {
+  var API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://127.0.0.1:8787/api" : "https://moolet-api.moolet.workers.dev/api";
+  function $(id) { return document.getElementById(id); }
+  function say(id, t, ng) { var m = $(id); m.textContent = t; m.className = "msg" + (ng ? " ng" : ""); }
+  async function call(method, path, body, key) {
+    var r;
+    try {
+      r = await fetch(API + path, { method: method, headers: Object.assign({ "Content-Type": "application/json" }, key ? { Authorization: "Bearer " + key } : {}), body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { throw new Error("通信できませんでした。電波を確かめて、もう一度押してください"); }
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { var er = new Error(j.error || "うまくいきませんでした。少し待って、もう一度押してください"); er.status = r.status; throw er; }
+    return j;
+  }
+  var srv = null;
+  try { srv = JSON.parse(localStorage.getItem("kym:srv") || "null"); } catch (e) {}
+  if (srv && srv.id && srv.secret) $("here").hidden = false;
+  $("nowBtn").addEventListener("click", async function () {
+    if (!confirm("サーバーのデータを消しますか？\n通知が止まり、友だち全員とのつながりが切れます。元に戻せません。")) return;
+    this.disabled = true;
+    try {
+      try { await call("DELETE", "/me", null, srv.id + "." + srv.secret); } catch (e) { if (e.status !== 401) throw e; }   // 401＝もう消えている
+      localStorage.removeItem("kym:srv");
+      try { var reg = await navigator.serviceWorker.getRegistration("../"), s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
+      this.hidden = true; say("nowMsg", "サーバーのデータを消しました。");
+    } catch (e) { this.disabled = false; say("nowMsg", e.message, true); }
+  });
+  $("f").addEventListener("submit", async function (ev) {
+    ev.preventDefault(); $("send").disabled = true; say("msg", "送っています…");
+    try {
+      await call("POST", "/contact", { kind: "del", code: $("code").value, name: $("name").value });
+      $("f").reset(); say("msg", "受け付けました。7日後に消えます。");
+    } catch (e) { say("msg", e.message, true); }
+    $("send").disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

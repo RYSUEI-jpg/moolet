@@ -165,6 +165,52 @@ async function dropEmptyGroups(env) {
   ]);
 }
 
+// 1人分のデータとつながりを全部消す
+async function wipeUser(env, id) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(id),
+    env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM blocks WHERE a = ? OR b = ?").bind(id, id),
+    env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(id),
+    env.DB.prepare("DELETE FROM inbox WHERE uid = ?").bind(id),
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
+  ]);
+  await dropEmptyGroups(env);
+}
+
+/* ---------- 問い合わせと、アプリを消したあとの削除の依頼（v0.9.109） ---------- */
+const DAY = 24 * H, WAIT_DEL = 7 * DAY, KEEP_ASK = 180 * DAY, KEEP_USER = 365 * DAY, MAX_INBOX_DAY = 100;
+async function contact(req, env, body, now) {
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE created > ?").bind(now - DAY).first();
+  if (n.n >= MAX_INBOX_DAY) return ng("いま受付が混み合っています。明日もう一度送ってください", 429, req, env);
+  if (body.kind === "del") {
+    const code = normCode(body.code), name = str(body.name, 20).trim();
+    if (code.length !== 8 || !name) return ng("フレンドコード（8文字）と名前を入れてください", 400, req, env);
+    const u = await env.DB.prepare("SELECT id FROM users WHERE code = ? AND name = ?").bind(code, name).first();
+    if (!u) return ng("このコードと名前の組み合わせは見つかりませんでした。もう消えているか、入力が違うかもしれません", 404, req, env);
+    if (!await env.DB.prepare("SELECT 1 FROM inbox WHERE uid = ?").bind(u.id).first())
+      await env.DB.prepare("INSERT INTO inbox (kind, uid, created) VALUES ('del', ?, ?)").bind(u.id, now).run();
+    return json({ ok: true }, 200, req, env);
+  }
+  const text = str(body.text, 1000).trim();
+  if (!text) return ng("内容を入れてください", 400, req, env);
+  await env.DB.prepare("INSERT INTO inbox (kind, body, reply, created) VALUES ('ask', ?, ?, ?)").bind(text, str(body.reply, 100).trim(), now).run();
+  return json({ ok: true }, 200, req, env);
+}
+// 依頼から7日たったら消す。その間にアプリが使われていたら、本人の依頼ではないとみて取りやめる（コードと名前は友だちも知っているため）
+// 1年使われていない人のデータと、180日たった問い合わせも消す
+export async function sweep(env, now) {
+  const due = (await env.DB.prepare("SELECT i.id, i.uid, i.created, u.updated FROM inbox i LEFT JOIN users u ON u.id = i.uid WHERE i.kind = 'del' AND i.created < ? LIMIT 20").bind(now - WAIT_DEL).all()).results;
+  for (const r of due) {
+    if (r.updated != null && r.updated <= r.created) await wipeUser(env, r.uid);
+    else await env.DB.prepare("DELETE FROM inbox WHERE id = ?").bind(r.id).run();
+  }
+  const old = (await env.DB.prepare("SELECT id FROM users WHERE updated < ? LIMIT 20").bind(now - KEEP_USER).all()).results;
+  for (const r of old) await wipeUser(env, r.id);
+  await env.DB.prepare("DELETE FROM inbox WHERE kind = 'ask' AND created < ?").bind(now - KEEP_ASK).run();
+}
+
 /* ---------- 窓口 ---------- */
 async function api(req, env) {
   const url = new URL(req.url);
@@ -192,6 +238,8 @@ async function api(req, env) {
       .bind(id, await sha(secret), code, str(body.name, 20).trim(), now, now).run();
     return json({ id, secret, code }, 200, req, env);
   }
+
+  if (path === "/api/contact" && req.method === "POST") return contact(req, env, body, now);
 
   const me = await auth(req, env);
   if (!me) return ng("鍵が違います", 401, req, env);
@@ -222,15 +270,7 @@ async function api(req, env) {
     }
     // やめる：自分のデータと友だちのつながりを全部消す
     if (req.method === "DELETE") {
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
-        env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
-        env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
-        env.DB.prepare("DELETE FROM blocks WHERE a = ? OR b = ?").bind(me.id, me.id),
-        env.DB.prepare("DELETE FROM sent WHERE user = ?").bind(me.id),
-        env.DB.prepare("DELETE FROM users WHERE id = ?").bind(me.id),
-      ]);
-      await dropEmptyGroups(env);
+      await wipeUser(env, me.id);
       return json({ ok: true }, 200, req, env);
     }
   }
@@ -316,7 +356,7 @@ async function api(req, env) {
     const code = await newCode(env);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
-      env.DB.prepare("UPDATE users SET name = '', tt = '[]', past = '[]', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
+      env.DB.prepare("UPDATE users SET name = '', tt = '[]', past = '[]', pet = '{}', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
       env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
       env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
     ]);
@@ -516,6 +556,7 @@ async function tick(env) {
     } catch (e) { console.log("tick", u.id, e.message); }
   }
   await env.DB.prepare("DELETE FROM sent WHERE at < ?").bind(now - 40 * 24 * H).run();
+  try { await sweep(env, now); } catch (e) { console.log("sweep", e.message); }
 }
 
 export default {
