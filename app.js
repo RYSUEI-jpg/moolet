@@ -5,8 +5,8 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.109"
-  const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
+  const APP_VERSION = "0.9.110"
+  const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
   const DEMO = new URLSearchParams(location.search).has("demo");
@@ -472,11 +472,22 @@
 
   /* ---------- 画面 ---------- */
   let curView = "";
+  // v0.9.110 ログインしたままの人も、確認の内容が変わったら先に見せる。同意するまで読み込みもサーバーへの送信もしない（デモは除く）
+  const termsOld = () => !DEMO && !!auth && store.get("terms", 0) < TERMS_VER;
+  function drawTerms() {
+    const old = termsOld();
+    $("viewTerms").querySelector(".hero").hidden = old;
+    $("termsH").textContent = old ? "確認の内容が新しくなりました" : "はじめに確認してください";
+    $("termsLead").textContent = old ? "続けて使う前に、一度だけ読んでください。ログインやデータは、そのまま残っています。" : "Mooletを使う前に、次の内容を読んでください。";
+    $("termsNew").hidden = !old;
+    $("btnAgree").textContent = old ? "同意して続ける" : "同意してはじめる";
+  }
   function show(view) {
     $("viewAbout").hidden = view !== "about";
-    if (view === "login" && store.get("terms", 0) < TERMS_VER) view = "terms";
+    if ((view === "login" && store.get("terms", 0) < TERMS_VER) || (view === "app" && termsOld())) view = "terms";
     curView = view;
     $("viewTerms").hidden = view !== "terms";
+    if (view === "terms") drawTerms();
     $("viewLogin").hidden = view !== "login";
     if (view === "login") drawDest();
     $("viewApp").hidden = view !== "app";
@@ -586,7 +597,7 @@
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
   function render() {
-    if (!data) return;
+    if (!data || termsOld()) return;
     drawBadge();
     drawDate();
     setStatus(fetchedText());
@@ -1827,6 +1838,7 @@
   // 時間割（フレンド中だけ）と締切（通知中だけ）をサーバーへ。変わったときだけ、まとめて
   let syncTimer = null, lastSync = "";
   function srvSync() {
+    if (termsOld()) return;
     if (!srv || !API || !data) return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
@@ -2757,6 +2769,7 @@
   }
   const LNA_DENIED = "Moodleにつながらなかった。大学のWi-Fiなら、Chromeの「ローカルネットワーク」がブロックになっているかも。アドレスバー左のアイコン →「権限」で許可に戻せるよ";   // 「ブロック」と返すだけのブラウザもあるので言い切らない
   async function refresh() {
+    if (termsOld()) return;
     if (DEMO) { if (data) render(); setStatus("デモ中"); return; }
     $("btnReload").disabled = true;
     $("btnReload").classList.add("spin");
@@ -2925,9 +2938,12 @@
   if (!DEMO && navigator.storage && navigator.storage.persist) navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
   // 同意画面の上：相棒の顔とデモへの入口（デモ中は入口を消す）
   { const hb = $("heroBuddy"); if (hb) hb.append(mascot("happy", 64)); if (DEMO) $("heroDemo").hidden = true; }
+  function openApp() { show("app"); if (termsOld()) return; setTab("tabHome"); if (data) render(); refresh(); window.scrollTo(0, 0); }
   // はじめの確認
   $("agreeChk").addEventListener("change", () => { $("btnAgree").disabled = !$("agreeChk").checked; });
-  $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER); history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : "")); show("login"); });
+  $("btnAgree").addEventListener("click", () => { store.set("terms", TERMS_VER);
+    if (location.hash !== "#fr") history.replaceState(null, "", location.pathname + (DEMO ? "?demo" : ""));   // #fr＝申請の通知から開いた人は、そのままフレンドへ
+    if (auth) openApp(); else show("login"); });
   // ログイン画面に送り先を出す
   // 既定の大学のURLなら「大学のMoodle」、変えたら「入力されたURL」。おかしなURLは理由を出す（v0.9.53）
   function siteProblem(v) {
@@ -2971,7 +2987,7 @@
   if (DEMO) setupDemo();
   drawDate();
   if (route()) { /* 説明を先に見せる */ }
-  else if (auth) { show("app"); setTab("tabHome"); if (data) render(); refresh(); }
+  else if (auth) openApp();
   else if (DEMO) enterDemo();
   else show("login");
 })();
