@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.119"
+  const APP_VERSION = "0.9.120"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -267,14 +267,16 @@
     }
   }).observe(document.body, { childList: true });
   {
+    let inner = null;   // 高さを固定した画面の、動く中身（v0.9.120）
+    const scrolled = (s) => s.scrollTop > 0 || (inner && inner.scrollTop > 0);
     let sh = null, back = null, y0 = 0, dy = 0, fromTop = false, h = 1, pts = [];
     document.addEventListener("touchstart", (e) => {
       const s = e.target.closest && e.target.closest(".sheet");
       if (!s || s.closest(".sheet-back").dataset.closing) return;
       // 取っ手のあたりを触ったか、いちばん上まで巻き戻っているときだけ引っぱれる
       const top = s.getBoundingClientRect().top, ty = e.touches[0].clientY;
-      fromTop = ty - top < 48;
-      if (!fromTop && s.scrollTop > 0) return;
+      fromTop = ty - top < 48; inner = e.target.closest(".sheet-scroll");
+      if (!fromTop && scrolled(s)) return;
       sh = s; back = s.closest(".sheet-back"); y0 = ty; dy = 0; h = s.offsetHeight || 1; pts = [[ty, e.timeStamp]];
     }, { passive: true });
     document.addEventListener("touchmove", (e) => {
@@ -282,7 +284,7 @@
       const y = e.touches[0].clientY;
       dy = y - y0; pts.push([y, e.timeStamp]); if (pts.length > 6) pts.shift();
       if (dy < 0 && !fromTop) return;                     // 上へは中身のスクロールに任せる
-      if (dy > 0 && !fromTop && sh.scrollTop > 0) return;
+      if (dy > 0 && !fromTop && scrolled(sh)) return;
       const off = dy >= 0 ? dy : -Math.sqrt(-dy) * 2;     // 上へはゴムのように少しだけ
       sh.style.transition = "none"; back.style.transition = "none";
       sh.style.transform = `translateY(${off}px)`;
@@ -2429,7 +2431,7 @@
       } catch (e) { oops(e); }
     };
     function draw() {
-      sh.textContent = "";
+      sh.replaceChildren(el("div", "grip"));   // 取っ手も毎回入れる（消えると、その分だけ中身がずれる）
       const inM = g.members.filter((m) => m.state === "in"), invM = g.members.filter((m) => m.state === "inv");
       const hd = el("div", "grp-head"), x = el("button", "plain grp-x", "×"); x.type = "button"; x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", close);
       hd.append(avatar(g.name, true), el("h2", "", `${g.name}（${inM.length}）`), x);
@@ -2438,7 +2440,7 @@
         if (!confirm(`「${g.name}」から抜けますか？あなたの時間割は、このグループのみんなに見えなくなります。`)) return;
         try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((y) => y.id !== g.id)); close(); after && after(); } catch (e) { oops(e); }
       }]].forEach(([t, fn]) => { const b = el("button", "ghost", t); b.type = "button"; b.addEventListener("click", fn); acts.append(b); });
-      const seg = el("div", "seg"), body = el("div");
+      const seg = el("div", "seg"), body = el("div", "sheet-scroll");
       [["mem", `メンバー ${g.members.length}`], ["free", "みんなの空きコマ"]].forEach(([k, t]) => {
         const b = el("button", "", t); b.type = "button"; b.setAttribute("aria-pressed", String(grpTab === k)); b.addEventListener("click", () => { grpTab = k; draw(); }); seg.append(b);
       });

@@ -923,3 +923,8 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .act-btn{display:block;width:100%;min-height:52px;margin:0;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:0;border-bottom-width:0;font-weight:600}
 .act-head+.act-btn{border-radius:14px 14px 0 0}.act-btn:has(+.sheet-close){border-radius:0 0 14px 14px;border-bottom-width:1px}.act-head+.act-btn:has(+.sheet-close){border-radius:14px}
 .act-btn.red{color:var(--ur)}
+
+/* v0.9.120 グループの画面は高さを固定し、中身だけ動かす（切り替えても上下にずれない） */
+.sheet.grp-sheet{height:85vh;height:85dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.grp-sheet>*{flex:none}
+.grp-sheet>.sheet-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
