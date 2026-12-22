@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.113"
+  const APP_VERSION = "0.9.114"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1966,25 +1966,41 @@
       return r && r.data ? [r.data] : [];
     };
   }
+  // v0.9.114 画面を先に出し、カメラが使えないときの理由と直し方もその中に出す（吹き出しはすぐ消えるため）
   async function openScan(found) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { cheer("スマホのカメラアプリで、相手のQRコードを写してね", "look"); return; }
-    let st;
-    try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
-    catch (e) { cheer(e.name === "NotAllowedError" ? "カメラが許可されていないみたい。スマホのカメラアプリでも読み取れるよ" : "カメラを使えなかったよ。スマホのカメラアプリでも読み取れるよ", "worry"); return; }
-    const back = el("div", "sheet-back"), sh = el("div", "sheet"), v = el("video", "fr-cam"), msg = el("p", "muted", "相手のQRコードを写してください。");
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"), v = el("video", "fr-cam"), msg = el("p", "muted", "カメラを準備しています…");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "QRコードを読み取る");
-    v.muted = true; v.playsInline = true; v.srcObject = st; msg.setAttribute("role", "status");
-    let on = true;
-    const close = () => { on = false; st.getTracks().forEach((t) => t.stop()); back.remove(); document.removeEventListener("visibilitychange", hide); };
-    const hide = () => { if (document.hidden) close(); };   // 裏に回ったらカメラを切る
+    v.muted = true; v.playsInline = true; v.autoplay = true; ["muted", "playsinline", "autoplay"].forEach((k) => v.setAttribute(k, "")); msg.setAttribute("role", "status");
+    let on = true, st = null;
+    const stop = () => { if (st) st.getTracks().forEach((t) => t.stop()); };
+    const close = () => { on = false; stop(); back.remove(); document.removeEventListener("visibilitychange", hide); };
+    const hide = () => { if (document.hidden && st) close(); };   // 裏に回ったらカメラを切る（許可を聞いている間は閉じない）
     document.addEventListener("visibilitychange", hide);
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const again = el("button", "sheet-close", "もう一度試す"); again.type = "button"; again.hidden = true;
+    again.addEventListener("click", () => { close(); openScan(found); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, cl); back.append(sh); document.body.append(back); cl.focus();
-    v.play().catch(() => {});
+    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, cl); back.append(sh); document.body.append(back); cl.focus();
+    const fail = (t) => { if (!on) return; stop(); v.hidden = true; again.hidden = false; msg.className = "msg ng"; msg.textContent = t; };
+    const other = "スマホのカメラアプリで相手のQRコードを写しても、追加できます。";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail("この開き方ではカメラを使えません。" + other);
+    try {
+      const s2 = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      if (!on) { s2.getTracks().forEach((t) => t.stop()); return; }   // 待っている間に閉じた
+      st = s2;
+    } catch (e) {
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+      return fail(e.name === "NotAllowedError"
+        ? (ios ? "カメラが許可されていません。Mooletを一度閉じて開き直し、「もう一度試す」で「許可」を選んでください。聞かれないときは、iPhoneの「設定」でカメラを許可してください。"
+          : "カメラが許可されていません。Chromeで moolet.pages.dev を開き、アドレスの左のアイコン →「権限」で、カメラを許可してください。") + other
+        : e.name === "NotFoundError" ? "カメラが見つかりませんでした。" + other
+        : "カメラを使えませんでした。ほかのアプリがカメラを使っていたら、閉じてからもう一度試してください。" + other);
+    }
+    v.srcObject = st; v.play().catch(() => {});
+    msg.textContent = "相手のQRコードを写してください。";
     let read;
     try { read = await qrReader(); }
-    catch (e) { if (on) { close(); cheer("読み取りの準備ができなかったよ。電波を確かめて、もう一度押してね", "worry"); } return; }
+    catch (e) { return fail("読み取りの準備ができませんでした。電波を確かめて、もう一度試してください。"); }
     while (on) {
       try {
         const rs = v.readyState >= 2 ? await read(v) : [], code = rs.map(pickCode).find(Boolean);
@@ -2140,9 +2156,11 @@
       sec.textContent = "";
       const ad = el("button", "plain", "＋ 追加"); ad.type = "button";
       ad.addEventListener("click", () => { const m = $("frMore"); m.open = true; m.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => { const i = m.querySelector("input"); if (i) i.focus({ preventScroll: true }); }, 350); });
-      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), ad);
+      const qb = el("button", "plain fr-qrbtn", "QRを読み取る"); qb.type = "button";
+      qb.addEventListener("click", () => openScan(askAdd));
+      sec.append(el("h2", "", "友だち"), el("span", "count", friends.length + "人"), qb, ad);
       list.textContent = "";
-      if (!friends.length) { list.append(emptyBuddy("友だちはまだいません", "下の「友だちを追加・自分のコード」から、コードを教え合って申請しよう。", "wink", 72)); return; }
+      if (!friends.length) { list.append(emptyBuddy("友だちはまだいません", "下の「友だちを追加・自分のコード」で自分のQRコードを見せるか、上の「QRを読み取る」で相手のを写そう。", "wink", 72)); return; }
       const ul = el("div", "list");
       const mine = myCells();
       friends.forEach((fr) => {
@@ -2697,7 +2715,7 @@
       "友だち申請：相手のコードを入れると申請が届き、相手が「承認する」を押すと友だちになります。届いた申請は「承認する」「断る」「ブロック」から選べます。ブロックした人からの申請は届かなくなり、相手には知らせません。解除はフレンドの画面の下「ブロックした人」から。",
       "申請が届くと、ベルとフレンドのタブに赤い点が付きます。締切の通知を使っていれば、スマホにも通知が届きます（ベル →「友だち申請が届いたとき」で切れます）。",
       "見えるのは名前と時間割、相棒と仲良し度のレベル・今週ふえた分（仲良しランキング）、昔とった授業の名前と学期だけです。課題や締切、出席の中身は見えません。",
-      "近くにいる人は、「友だちを追加・自分のコード」のQRコードを写してもらうと、そのまま申請できます。",
+      "近くにいる人とはQRコードが早いです。1人が「友だちを追加・自分のコード」でQRコードを見せ、もう1人が上の「QRを読み取る」で写すと、申請できます。",
       "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
       "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
