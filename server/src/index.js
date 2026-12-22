@@ -144,7 +144,7 @@ async function requestTo(req, env, me, f, now) {
 // 自分が入っている・招待されているグループ。時間割は「参加中」の人どうしにだけ見せる
 async function myGroups(env, uid) {
   const rs = await env.DB.prepare(
-    `SELECT g.id, g.name, m2.user, m2.state, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate
+    `SELECT g.id, g.name, m2.user, m2.state, m2.role, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate
      FROM gmembers m1 JOIN groups g ON g.id = m1.g JOIN gmembers m2 ON m2.g = g.id JOIN users u ON u.id = m2.user
      WHERE m1.user = ? ORDER BY g.created, m2.at`).bind(uid).all();
   const out = new Map();
@@ -152,7 +152,7 @@ async function myGroups(env, uid) {
     if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, state: r.mystate, members: [] });
     const g = out.get(r.id);
     const show = r.mystate === "in" && r.state === "in";
-    g.members.push({ id: r.user, name: r.uname, state: r.state, tt: show ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
+    g.members.push({ id: r.user, name: r.uname, state: r.state, lead: r.role === "lead", tt: show ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
     if (r.user === uid && r.inv) g.by = r.inv;
   }
   for (const g of out.values()) if (g.by) { const b = g.members.find((m) => m.id === g.by); g.byName = b ? b.name : ""; delete g.by; }
@@ -183,6 +183,10 @@ async function dropEmptyGroups(env) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM gmembers WHERE g NOT IN (SELECT g FROM gmembers WHERE state = 'in')"),
     env.DB.prepare("DELETE FROM groups WHERE id NOT IN (SELECT g FROM gmembers)"),
+    // リーダーがいなくなったグループは、いちばん前から参加している人をリーダーにする（v0.9.119）
+    env.DB.prepare(`UPDATE gmembers SET role = 'lead' WHERE state = 'in'
+      AND NOT EXISTS (SELECT 1 FROM gmembers l WHERE l.g = gmembers.g AND l.state = 'in' AND l.role = 'lead')
+      AND user = (SELECT o.user FROM gmembers o WHERE o.g = gmembers.g AND o.state = 'in' ORDER BY o.at, o.user LIMIT 1)`),
   ]);
 }
 
@@ -399,7 +403,7 @@ async function api(req, env) {
     const id = rand(12, "abcdefghijklmnopqrstuvwxyz0123456789");
     await env.DB.batch([
       env.DB.prepare("INSERT INTO groups (id, name, created, updated) VALUES (?, ?, ?, ?)").bind(id, name, now, now),
-      env.DB.prepare("INSERT INTO gmembers (g, user, state, inviter, at) VALUES (?, ?, 'in', '', ?)").bind(id, me.id, now),
+      env.DB.prepare("INSERT INTO gmembers (g, user, state, inviter, role, at) VALUES (?, ?, 'in', '', 'lead', ?)").bind(id, me.id, now),
     ]);
     const r = await invite(env, me, id, body.invite, now);
     if (r) return ng(r, 400, req, env);
@@ -434,6 +438,31 @@ async function api(req, env) {
       await dropEmptyGroups(env);
       return json({ ok: true }, 200, req, env);
     }
+  }
+
+  // メンバーをグループから外す・リーダーにする／やめさせる（v0.9.119）。できるのは参加中のリーダーだけ
+  const mm = /^\/api\/groups\/([a-z0-9]+)\/members\/([a-z0-9]+)$/.exec(path);
+  if (mm && (req.method === "DELETE" || req.method === "PUT")) {
+    const [, g, uid] = mm;
+    const mine = await env.DB.prepare("SELECT state, role FROM gmembers WHERE g = ? AND user = ?").bind(g, me.id).first();
+    if (!mine) return ng("そのグループは見つかりませんでした", 404, req, env);
+    if (mine.state !== "in" || mine.role !== "lead") return ng("リーダーだけができます", 403, req, env);
+    const t = await env.DB.prepare("SELECT state, role FROM gmembers WHERE g = ? AND user = ?").bind(g, uid).first();
+    if (!t) return ng("その人はもうグループにいません", 404, req, env);
+    if (req.method === "DELETE") {
+      if (uid === me.id) return ng("自分は「抜ける」から抜けてください", 400, req, env);
+      if (t.role === "lead") return ng("先にリーダーをやめてもらってください", 400, req, env);
+      await env.DB.prepare("DELETE FROM gmembers WHERE g = ? AND user = ? AND role <> 'lead'").bind(g, uid).run();
+    } else if (body.lead) {
+      if (t.state !== "in") return ng("まだ参加していない人はリーダーにできません", 400, req, env);
+      await env.DB.prepare("UPDATE gmembers SET role = 'lead' WHERE g = ? AND user = ?").bind(g, uid).run();
+    } else {
+      // 最後の1人のリーダーはやめられない（条件を1つの文に入れて、同時に押されても0人にならないように）
+      const r = await env.DB.prepare("UPDATE gmembers SET role = '' WHERE g = ?1 AND user = ?2 AND (SELECT COUNT(*) FROM gmembers WHERE g = ?1 AND state = 'in' AND role = 'lead') > 1").bind(g, uid).run();
+      if (!r.meta.changes) return ng("リーダーは1人以上必要です。先にほかの人をリーダーにしてください", 400, req, env);
+    }
+    await env.DB.prepare("UPDATE groups SET updated = ? WHERE id = ?").bind(now, g).run();
+    return json(await myGroups(env, me.id), 200, req, env);
   }
 
   // 試しに通知を1通送る

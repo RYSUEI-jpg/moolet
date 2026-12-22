@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS gmembers (
   user TEXT NOT NULL,
   state TEXT NOT NULL,            -- 'in'（参加中）/ 'inv'（招待中）
   inviter TEXT NOT NULL DEFAULT '',  -- 招待した人
+  role TEXT NOT NULL DEFAULT '',     -- 'lead'（リーダー）/ ''（v0.9.119 で追加：ALTER TABLE gmembers ADD COLUMN role TEXT NOT NULL DEFAULT ''）
   at INTEGER NOT NULL,
   PRIMARY KEY (g, user)
 );

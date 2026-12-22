@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.118"
+  const APP_VERSION = "0.9.119"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1825,7 +1825,7 @@
     srv = Object.assign({}, srv || {}, { id: "demo", secret: "x", fr: true, code: "DEMO1234", name: "あなた" });
     reqs = { in: [{ id: "d4", name: "はると" }], out: [], blocked: [] };
     groups = [{ id: "g1", name: "ゼミの3人", state: "in", byName: "さくら",
-      members: [{ id: "demo", name: "あなた", state: "in" }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
+      members: [{ id: "demo", name: "あなた", state: "in", lead: true }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
   }
   async function demoCall(method, path) {
     if (method === "GET" && path === "/friends") return friends;
@@ -2210,7 +2210,9 @@
         b.addEventListener("click", () => openFriend(fr));
         const same = new Set(fr.tt.map((x) => x.cid)), both = [...new Set(Object.values(mine).map((x) => x.cid))].filter((c) => same.has(c)).length;
         const st = nowOf(fr);
-        b.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
+        b.classList.add("has-av");
+        const tx = el("span", "grp-tx"); b.append(avatar(fr.name), tx);
+        tx.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
         if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         row.append(b, el("span", "chev", "›"));
         ul.append(row);
@@ -2295,7 +2297,9 @@
         const row = el("div", "item");
         const b = el("button", "row-btn"); b.type = "button";
         b.addEventListener("click", () => openGroup(g, drawGroups));
-        b.append(el("span", "t", g.name), el("span", "c", `${inN}人・みんな空き ${groupFree(g).length}コマ` + (invN ? `・招待中 ${invN}人` : "")));
+        b.classList.add("has-av");
+        const tx = el("span", "grp-tx"); b.append(avatar(g.name, true), tx);
+        tx.append(el("span", "t", `${g.name}（${inN}）`), el("span", "c", `みんな空き ${groupFree(g).length}コマ` + (invN ? `・招待中 ${invN}人` : "")));
         row.append(b, el("span", "chev", "›"));
         ul.append(row);
       });
@@ -2351,9 +2355,9 @@
     return out;
   }
   // 作る・名前を変える・友だちを招待する
-  function editGroup(g, after) {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", g ? "グループを編集" : "グループを作る");
+  function editGroup(g, after, mode) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"), ttl = !g ? "グループを作る" : mode === "name" ? "名前を変える" : "友だちを招待";
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", ttl);
     const close = () => back.remove();
     const ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：ゼミのみんな"; ni.value = g ? g.name : ""; ni.setAttribute("aria-label", "グループの名前");
     const picks = el("div", "grp-picks");
@@ -2366,35 +2370,117 @@
     });
     if (!cand.length) picks.append(el("p", "muted small", g ? "招待できる友だちは、みんなもう入っています。" : "友だちがいません。"));
     const msg = el("p", "msg");
-    const ok = el("button", "", g ? "保存" : "作って招待する"); ok.type = "button";
-    const upd = () => { ok.disabled = !ni.value.trim() || (!g && !chosen.size); };
+    const ok = el("button", "", !g ? "作って招待する" : mode === "name" ? "保存" : "招待する"); ok.type = "button";
+    const upd = () => { ok.disabled = !ni.value.trim() || (mode !== "name" && !chosen.size); };
     ni.addEventListener("input", upd); upd();
     ok.addEventListener("click", async () => {
       ok.disabled = true; msg.textContent = "";
       try {
-        const body = { name: ni.value.trim(), invite: [...chosen] };
+        const body = !g ? { name: ni.value.trim(), invite: [...chosen] } : mode === "name" ? { name: ni.value.trim() } : { invite: [...chosen] };
         setGroups(await call(g ? "PUT" : "POST", g ? `/groups/${g.id}` : "/groups", body));
         close(); after && after();
       } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; upd(); }
     });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(el("h2", "sheet-title", g ? "グループを編集" : "グループを作る"), el("label", "", "グループの名前"), ni,
-      el("p", "muted grp-lab", g ? "招待する友だち" : "招待する友だち（自分は必ず入ります）"), picks,
-      el("p", "muted small", "招待された人が「参加する」を押すまで、その人の時間割は見えません。"), msg, ok, cl);
-    back.append(sh); document.body.append(back); ni.focus();
+    sh.append(el("h2", "sheet-title", ttl));
+    if (!g || mode === "name") sh.append(el("label", "", "グループの名前"), ni);
+    if (mode !== "name") sh.append(el("p", "muted grp-lab", g ? "招待する友だち" : "招待する友だち（自分は必ず入ります）"), picks,
+      el("p", "muted small", "招待された人が「参加する」を押すまで、その人の時間割は見えません。"));
+    sh.append(msg, ok, cl);
+    back.append(sh); document.body.append(back); if (!g || mode === "name") ni.focus();
   }
-  // グループの時間割：みんな空き・みんな同じ授業・空いている人の数
+  // v0.9.119 名前の頭文字の丸（グループと友だちの一覧）
+  function avatar(name, group) { const a = el("span", "av" + (group ? " av-g" : ""), [...String(name || "？").trim()][0] || "？"); a.setAttribute("aria-hidden", "true"); return a; }
+  // 下から出る操作の一覧。items＝[文字, 押したとき, 赤くするか]
+  function openMenu(name, sub, items) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet act-sheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", name);
+    const close = () => back.remove();
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name), tx); sh.append(hd);
+    items.filter(Boolean).forEach(([t, fn, red]) => { const b = el("button", "act-btn" + (red ? " red" : ""), t); b.type = "button"; b.addEventListener("click", () => { close(); fn(); }); sh.append(b); });
+    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+    sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+  }
+  // グループの画面：メンバーの一覧と、みんなの空きコマ
+  let grpTab = "mem";
   function openGroup(g, after) {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet");
+    const back = el("div", "sheet-back"), sh = el("div", "sheet grp-sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", g.name);
     const close = () => back.remove();
-    const people = groupPeople(g), n = people.length;
-    const inv = g.members.filter((m) => m.state === "inv").map((m) => m.name || "（名前なし）");
-    sh.append(el("h2", "sheet-title", g.name), el("p", "muted", people.map((x) => x.name).join("・") + (inv.length ? `（招待中：${inv.join("・")}）` : "")));
-    // まだ誰も参加していないときは、自分の時間割だけで出していることをはっきり言う
-    if (n === 1) sh.append(el("p", "grp-wait", inv.length
-      ? `${inv.join("・")}さんが「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけで表示しています。`
-      : "参加している友だちがいません。「友だちを招待する」から招待してください。"));
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const again = () => { after && after(); const ng = groups.find((x) => x.id === g.id && x.state === "in"); if (!ng) return close(); g = ng; draw(); };
+    const act = async (method, path, body, done) => {
+      try { const r = await call(method, path, body); if (Array.isArray(r)) setGroups(r); again(); if (done) cheer(done); }
+      catch (e) { oops(e); try { setGroups(await call("GET", "/groups")); again(); } catch (x) { /* 前のまま */ } }
+    };
+    const nmOf = (m) => m.name || "（名前なし）";
+    const dayOf = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
+    const askFriend = async (m, got) => {
+      try {
+        const r = await call("POST", `/friends/requests/${m.id}` + (got ? "/accept" : ""));
+        if (r.pending) { if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name }); }
+        else {
+          reqs.in = reqs.in.filter((x) => x.id !== r.id); reqs.out = reqs.out.filter((x) => x.id !== r.id);
+          if (!friends.some((x) => x.id === r.id)) friends.push({ id: r.id, name: r.name, tt: r.tt, updated: r.updated });
+        }
+        store.set("reqs", reqs); store.set("friends", friends); drawBell(); draw(); renderFriends();
+        cheer(r.pending ? `${nmOf(m)}さんに申請したよ` : `${nmOf(m)}さんと友だちになったよ`);
+      } catch (e) { oops(e); }
+    };
+    function draw() {
+      sh.textContent = "";
+      const inM = g.members.filter((m) => m.state === "in"), invM = g.members.filter((m) => m.state === "inv");
+      const hd = el("div", "grp-head"), x = el("button", "plain grp-x", "×"); x.type = "button"; x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", close);
+      hd.append(avatar(g.name, true), el("h2", "", `${g.name}（${inM.length}）`), x);
+      const acts = el("div", "grp-acts");
+      [["招待", () => editGroup(g, again, "inv")], ["名前を変える", () => editGroup(g, again, "name")], ["抜ける", async () => {
+        if (!confirm(`「${g.name}」から抜けますか？あなたの時間割は、このグループのみんなに見えなくなります。`)) return;
+        try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((y) => y.id !== g.id)); close(); after && after(); } catch (e) { oops(e); }
+      }]].forEach(([t, fn]) => { const b = el("button", "ghost", t); b.type = "button"; b.addEventListener("click", fn); acts.append(b); });
+      const seg = el("div", "seg"), body = el("div");
+      [["mem", `メンバー ${g.members.length}`], ["free", "みんなの空きコマ"]].forEach(([k, t]) => {
+        const b = el("button", "", t); b.type = "button"; b.setAttribute("aria-pressed", String(grpTab === k)); b.addEventListener("click", () => { grpTab = k; draw(); }); seg.append(b);
+      });
+      sh.append(hd, acts, seg, body);
+      if (grpTab === "free") drawFree(body, inM, invM); else drawMem(body, inM, invM);
+    }
+    function drawMem(body, inM, invM) {
+      const lead = inM.some((m) => m.id === srv.id && m.lead);
+      const isF = (m) => friends.some((f) => f.id === m.id), same = (m) => g.members.filter((x) => nmOf(x) === nmOf(m)).length > 1;
+      const ul = el("div", "list grp-mem");
+      const order = [...inM].sort((a, b) => (b.id === srv.id) - (a.id === srv.id) || !!b.lead - !!a.lead);   // 自分→リーダー→ほか
+      order.concat(invM).forEach((m) => {
+        const me = m.id === srv.id, inv = m.state === "inv", row = el("div", "item"), b = el("button", "row-btn"); b.type = "button";
+        const st = inv ? { t: "招待中" } : nowOf(me ? { tt: Object.keys(myCells()).map((k) => ({ d: +k.split("-")[0], p: +k.split("-")[1] })) } : m);
+        const upd = !inv && !me && m.updated ? `時間割の更新 ${dayOf(m.updated)}` : "";
+        const t = el("span", "t", nmOf(m) + (me ? "（自分）" : "")); if (m.lead) t.append(el("span", "lead-tag", "リーダー"));
+        const tx = el("span", "grp-tx"); tx.append(t, el("span", "c", [st.t, same(m) ? upd : ""].filter(Boolean).join("・")));   // 同じ名前の人がいるときは、見分けられるよう更新日も出す
+        b.append(avatar(nmOf(m)), tx); if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
+        const got = reqs.in.some((x) => x.id === m.id), sent = reqs.out.some((x) => x.id === m.id), blk = reqs.blocked.some((x) => x.id === m.id);
+        const ask = !me && !inv && !isF(m) && !blk && !sent ? [got ? "友だち申請を承認する" : "友だち申請を送る", () => askFriend(m, got)] : null;
+        const fr = friends.find((f) => f.id === m.id);
+        const leads = inM.filter((x) => x.lead).length;
+        const items = [
+          fr && !inv ? ["時間割を見る", () => openFriend(fr)] : null, ask,
+          lead && !inv && !m.lead ? ["リーダーにする", () => { if (confirm(`${nmOf(m)}さんをリーダーにしますか？\nリーダーは、メンバーを外したり、ほかの人をリーダーにしたりできます。`)) act("PUT", `/groups/${g.id}/members/${m.id}`, { lead: true }, `${nmOf(m)}さんをリーダーにしたよ`); }] : null,
+          lead && m.lead && leads > 1 ? [me ? "リーダーをやめる" : "リーダーから外す", () => { if (confirm(me ? "リーダーをやめますか？" : `${nmOf(m)}さんをリーダーから外しますか？グループには残ります。`)) act("PUT", `/groups/${g.id}/members/${m.id}`, { lead: false }); }] : null,
+          lead && !me && !m.lead ? [inv ? "招待を取り消す" : "グループから外す", () => {
+            if (!confirm(inv ? `${nmOf(m)}さんへの招待を取り消しますか？` : `${nmOf(m)}さんをグループから外しますか？\n相手には知らせません。友だちのつながりは残ります。もう一度招待すれば戻れます。`)) return;
+            act("DELETE", `/groups/${g.id}/members/${m.id}`, null, inv ? "招待を取り消したよ" : `${nmOf(m)}さんを外したよ`); }, true] : null,
+        ].filter(Boolean);
+        b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items));
+        row.append(b);
+        if (ask) { const q = el("button", "ghost grp-ask", got ? "承認" : "友だち申請"); q.type = "button"; q.setAttribute("aria-label", `${nmOf(m)}さん：${ask[0]}`); q.addEventListener("click", () => { q.disabled = true; ask[1](); }); row.append(q); b.querySelectorAll(".fr-free-now").forEach((z) => z.remove()); }
+        else row.append(el("span", "chev", "›"));
+        ul.append(row);
+      });
+      body.append(ul);
+      if (inM.length === 1) body.append(el("p", "note", invM.length ? "招待した人が「参加する」を押すと、時間割が入ります。" : "「招待」から友だちを呼べます。"));
+    }
+    function drawFree(body, inM, invM) {
+    const sh = body, people = groupPeople(g), n = people.length;
+    if (n === 1) sh.append(el("p", "grp-wait", invM.length ? "招待した人が「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけです。" : "参加している友だちがいません。「招待」から呼んでください。"));
     // 見るのは「何人空いているか」だけ。色の濃さと点で表し、授業名は出さない（押すと誰が空きか分かる）
     const leg = el("div", "gq-leg");
     leg.append(el("span", "gq gq-all", "全員空き"), el("span", "gq gq-some", "一部空き"), el("span", "gq gq-none", "空きなし"));
@@ -2431,50 +2517,13 @@
       t.append(tr);
     }
     const wrap = el("div", "grid-card"); wrap.append(t);
-    // v0.9.111 まだ友だちでない参加中の人に、コードなしで申請できる
-    const nf = el("div");
-    const drawNF = () => {
-      nf.textContent = "";
-      const fids = new Set(friends.map((f) => f.id).concat(reqs.blocked.map((x) => x.id), srv.id));
-      const ps = g.members.filter((m) => m.state === "in" && !fids.has(m.id));
-      if (!ps.length) return;
-      const s = el("div", "sec"); s.append(el("h2", "", "まだ友だちでない人"));
-      const ul = el("div", "card list");
-      ps.forEach((m) => {
-        const nm = m.name || "（名前なし）", got = reqs.in.some((x) => x.id === m.id), sent = reqs.out.some((x) => x.id === m.id);
-        const row = el("div", "item grp-nf"), b = el("button", "ghost", got ? "承認する" : sent ? "申請中" : "友だち申請"); b.type = "button"; b.disabled = sent && !got;
-        b.setAttribute("aria-label", `${nm}さん：${b.textContent}`);
-        b.addEventListener("click", async () => {
-          b.disabled = true;
-          try {
-            const r = await call("POST", `/friends/requests/${m.id}` + (got ? "/accept" : ""));
-            if (r.pending) { if (!reqs.out.some((x) => x.id === r.id)) reqs.out.unshift({ id: r.id, name: r.name }); }
-            else {
-              reqs.in = reqs.in.filter((x) => x.id !== r.id); reqs.out = reqs.out.filter((x) => x.id !== r.id);
-              if (!friends.some((x) => x.id === r.id)) friends.push({ id: r.id, name: r.name, tt: r.tt, updated: r.updated });
-            }
-            store.set("reqs", reqs); store.set("friends", friends); drawBell(); drawNF(); renderFriends();
-            cheer(r.pending ? `${nm}さんに申請したよ` : `${nm}さんと友だちになったよ`);
-          } catch (e) { b.disabled = false; oops(e); }
-        });
-        row.append(el("span", "t", nm), b); ul.append(row);
-      });
-      nf.append(s, ul);
-    };
-    drawNF();
-    sh.append(wrap, detail, nf);
+    sh.append(wrap, detail);
     detail.textContent = "マスを押すと、空いている人が分かります。";
-    const ed = el("button", "ghost sheet-close", "名前を変える・友だちを招待する"); ed.type = "button";
-    ed.addEventListener("click", () => { close(); editGroup(g, after); });
-    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    const lv = el("button", "plain danger rm", "このグループから抜ける"); lv.type = "button";
-    lv.addEventListener("click", async () => {
-      if (!confirm(`「${g.name}」から抜けますか？あなたの時間割は、このグループのみんなに見えなくなります。`)) return;
-      try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((x) => x.id !== g.id)); close(); after && after(); }
-      catch (e) { oops(e); }
-    });
-    sh.append(ed, cl, lv);
+    }
+    draw();
     back.append(sh); document.body.append(back);
+    // 開いている間に変わっていたら入れ替える
+    if (!DEMO) call("GET", "/groups").then((r) => { if (!back.isConnected || JSON.stringify(r) === JSON.stringify(groups)) return; setGroups(r); again(); }).catch(() => {});
   }
 
   // 友だちと自分の時間割を重ねて見る
@@ -2779,7 +2828,8 @@
       "近くにいる人とはQRコードが早いです。2人とも「＋ 追加」を開き、1人がQRコードを見せ、もう1人が「相手のQRを読み取る」で写すと、申請できます。",
       "友だちの名前の下には、時間割から分かる「いま」が出ます。授業の合間の人には「いま空き」の印が付きます（休講や休みの期間は分かりません）。",
       "同じグループに参加している人には、グループの画面の「友だち申請」から、コードなしで申請できます。",
-      "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「このグループから抜ける」。",
+      "グループのリーダー：作った人がリーダーです。グループを開いてメンバーの名前を押すと、「グループから外す」「リーダーにする」が出ます（リーダーだけ）。リーダーが抜けると、次に長くいる人が引き継ぎます。",
+      "グループ：友だちを招待してまとめると、各コマで何人空いているかが色で分かります（濃い緑＝全員空き、薄い緑＝一部空き、灰色＝空きなし。点の●が空いている人）。マスを押すと、空いている人と、授業の人の名前が出ます。招待された人が「参加する」を押すまで、その人の時間割は見えません。抜けるときは、グループを開いて「抜ける」。",
       "やめるときは、フレンド →「フレンドをやめる」。名前と時間割が消え、友だち全員とのつながりが切れます。"]],
     ["プロフィール", [
       "右上の人の形のボタンから開きます。",
