@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.105"
+  const APP_VERSION = "0.9.106"
   const TERMS_VER = 2;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -638,7 +638,6 @@
       { q: "#btnProf", t: "プロフィール", b: "人のアイコンを押してください。", tap: true },
       { q: "#tabProf .card", t: "プロフィール", b: "友だちに見える名前や、入学と卒業見込みを入れておけます。" },
       { q: "#btnSet", t: "最後に設定", b: "歯車を押してください。", tap: true },
-      { q: "#tabSet .cal-card", t: "カレンダーに入れる", b: "締切をスマホのカレンダーに自動で入れることもできます。カレンダーの通知でも知らせてもらえます。" },
       { q: "#tabSet .help-card, #tabSet .card", t: "おつかれさまでした", b: "この説明は、設定の「使い方を見る」から、いつでもやり直せます。", last: true },
     ];
     const curTab = () => ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].find((t) => !$(t).hidden);
@@ -2401,7 +2400,7 @@
     }
     const c = el("div", "card");
     box.append(c);
-    if (!API) { c.append(el("p", "muted", "準備中です。今は「設定 → 締切をスマホのカレンダーに入れる」で通知を受け取れます。")); return; }
+    if (!API) { c.append(el("p", "muted", "通知は準備中です。")); return; }
     if (!srv || !srv.nt) {
       c.append(el("h2", "", "締切が近づいたら知らせる"),
         el("p", "muted", "アプリを開いていなくても、「明日締切」「あと3時間」などをスマホに通知します。いつ知らせるかは自分で選べます。"));
@@ -2608,10 +2607,6 @@
       "前日の21時・3時間前・1時間前・毎朝のまとめ・授業の出席・自分で決めた時刻から選べます。アイコンに数を出すこともできます。",
       "サーバーに送るのは締切と相棒の名前・性格だけです（出席の通知を選んだ人は授業の曜日・時刻、自分で決めた時刻を入れた人はその時刻も）。大学のID・パスワードは送りません。",
       "やめるときは、ベル →「通知をやめる」。"]],
-    ["締切をカレンダーに入れる", [
-      "通知の代わりに、スマホのカレンダーに締切を入れることもできます。",
-      "設定 →「登録用のURLを作る」→ iPhone か Android のリンクを押します。",
-      "このURLを人に送らないでください。知っている人は締切を見られます。"]],
     ["フレンド", [
       "下の「フレンド」から始めます。友だちに見せる名前を決めると、自分のフレンドコードが出ます。始めたあとは、友だち・今週の仲良しランキング・グループが上に並び、友だちの追加と自分のコードは画面のいちばん下にあります。",
       "コードを教え合うと、友だちの時間割と重ねて、同じ授業や空きコマが重なる時間が分かります。",
@@ -2669,33 +2664,6 @@
     hb.addEventListener("click", () => setTab("tabHelp"));
     hc.append(el("h2", "", "はじめての人へ"), el("p", "muted", "ホーム画面への入れ方や、それぞれの画面でできることを説明します。"), hb);
     box.append(hc);
-    // スマホに通知（カレンダー登録）
-    const cal = el("div", "card cal-card");
-    cal.append(el("h2", "", "締切をスマホのカレンダーに入れる"),
-      el("p", "muted", "1回登録すると、Moodleの締切がスマホのカレンダーに自動で入ります。カレンダーの通知（例：1日前）を設定すれば、アプリを開いていなくても届きます。"));
-    const b = el("button", "", "登録用のURLを作る");
-    b.type = "button";
-    const out = el("div", "links");
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      out.textContent = "";
-      try {
-        const r = await ws("core_calendar_get_calendar_export_token");
-        const url = `${auth.site}/calendar/export_execute.php?userid=${auth.userid}&authtoken=${r.token}&preset_what=all&preset_time=recentupcoming`;
-        const webcal = url.replace(/^https?:/, "webcal:");
-        const a1 = el("a", "", "iPhone：ここを押してカレンダーに登録");
-        a1.href = webcal;
-        const a2 = el("a", "", "Android・Google：ここを押してGoogleカレンダーに追加");
-        a2.href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(webcal);
-        a2.target = "_blank"; a2.rel = "noopener";
-        out.append(a1, a2, el("p", "muted", "このURLを知っている人は締切を見られます。人に送らないでください。Googleカレンダーへの反映には数時間かかることがあります。"));
-      } catch (e) {
-        out.append(el("p", "msg ng", "作れませんでした：" + e.message));
-      }
-      b.disabled = false;
-    });
-    cal.append(b, out);
-
     // 時限
     const per = el("div", "card");
     per.append(el("h2", "", "時限の時刻"), el("p", "muted", "時間割で「いま」の授業を目立たせるのに使います。"));
@@ -2843,7 +2811,7 @@
       sbtn.disabled = false;
     });
     sub.append(sbtn, sout);
-    box.append(cal, per, acc, sub, ver);
+    box.append(per, acc, sub, ver);
     foldCards(box);
   }
 

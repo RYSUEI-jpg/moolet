@@ -81,31 +81,6 @@
   }
   const notDone = (events, done) => events.filter((e) => !done[e.id]);
 
-  // スマホのカレンダーに登録するためのURL（Moodleの「カレンダーをエクスポート」と同じもの）を作る。
-  // 画面のある場所（設定画面）からだけ呼ぶ。DOMParser を使うため。
-  async function getCalendarUrl(site) {
-    const page = await fetch(site + "/calendar/export.php", { credentials: "include" });
-    if (!page.ok || /\/login\//.test(page.url)) throw new Error("login");
-    const doc = new DOMParser().parseFromString(await page.text(), "text/html");
-    const form = [...doc.querySelectorAll("form")].find((f) => f.querySelector('[name="generateurl"]'));
-    if (!form) throw new Error("noexport");
-    const body = new URLSearchParams();
-    form.querySelectorAll("input[type=hidden]").forEach((i) => body.append(i.name, i.value));
-    const pick = (name, want) => {
-      const r = [...form.querySelectorAll(`input[type=radio][name="${name}"]`)].map((x) => x.value);
-      if (r.length) body.set(name, r.includes(want) ? want : r[0]);
-    };
-    pick("events[exportevents]", "all");
-    pick("period[timeperiod]", "recentupcoming");
-    body.set("generateurl", form.querySelector('[name="generateurl"]').value || "1");
-    const action = new URL(form.getAttribute("action") || "export.php", site + "/calendar/").href;
-    const res = await fetch(action, { method: "POST", credentials: "include", body });
-    const html = await res.text();
-    const m = /https?:\/\/[^"'<>\s]*export_execute\.php\?[^"'<>\s]+/.exec(html);
-    if (!m) throw new Error("nourl");
-    return m[0].replace(/&amp;/g, "&");
-  }
-
   // 締切と今学期の授業をまとめて読む
   async function loadData(site, key) {
     if (!key) throw new Error("nokey");
@@ -317,7 +292,7 @@
   }
 
   g.KYM = {
-    MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getCalendarUrl, getDone, setDone, notDone,
+    MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
     detectSlot, courseColor, leftText, agoText, urgency, fmtDue, periodNow, shortName, cellLines, chunksOf,
   };
 })(globalThis);
