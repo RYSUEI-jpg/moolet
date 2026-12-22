@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.128"
+  const APP_VERSION = "0.9.129"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1871,7 +1871,8 @@
       if (path === "/chat/rooms") return [...new Set(demoMsgs.map((m) => m.cid))].map((c) => demoMsgs.filter((m) => m.cid === c).pop());
       if (method === "GET") { const c = +new URLSearchParams(path.split("?")[1]).get("cid"); return { open: true, show: true, msgs: demoMsgs.filter((m) => m.cid === c) }; }
       if (path === "/chat") { demoMsgs.push({ id: now, cid: body.cid, who: "me", me: true, nick: body.nick, body: body.body, at: now }); return { id: now }; }
-      const dm = /msg\/(\d+)$/.exec(path); if (method === "DELETE" && dm) { demoMsgs = demoMsgs.filter((m) => m.id !== +dm[1]); return { ok: true }; }
+      const dm = /msg\/(\d+)$/.exec(path); if (method === "PUT" && dm) { const m = demoMsgs.find((x) => x.id === +dm[1]); if (m) { m.body = body.body; m.ed = true; } return { ok: true }; }
+      if (method === "DELETE" && dm) { demoMsgs = demoMsgs.filter((m) => m.id !== +dm[1]); return { ok: true }; }
     }
     if (method === "GET" && path === "/friends") return friends;
     if (method === "GET" && path === "/friends/requests") return reqs;
@@ -2429,18 +2430,20 @@
         if (!m.me) row.append(cont ? el("span", "av-gap") : avatar(m.nick));
         const col = el("div", "chat-col"); if (!m.me && !cont) col.append(el("span", "chat-nick", m.nick));
         const line = el("div", "chat-line"), b = el("button", "chat-b", m.body); b.type = "button"; b.setAttribute("aria-label", `${m.me ? "自分" : m.nick}：${m.body}（押すと操作）`);
-        b.addEventListener("click", () => openMenu(m.me ? "自分の発言" : m.nick, m.body.slice(0, 60), m.me
-          ? [["消す", () => act("DELETE", `/chat/msg/${m.id}`), true]]
-          : [["この人の発言を隠す", () => { store.set("chatMute", muted().concat(m.who).slice(-200)); draw(); cheer("自分の画面だけで隠したよ", "happy", () => { store.set("chatMute", muted().filter((x) => x !== m.who)); draw(); }); }],
+        const copy = ["コピー", async () => { try { await navigator.clipboard.writeText(m.body); cheer("コピーしたよ"); } catch (e) { cheer("コピーできませんでした", "worry"); } }];
+        holdOrTap(b, () => openMenu(m.me ? "自分の発言" : m.nick, m.body.slice(0, 60), m.me
+          ? [st.open ? ["編集する", () => editMsg(m)] : null, copy,
+            ["削除する", () => { if (confirm("この発言を削除しますか？みんなの画面から消えて、元に戻せません。")) { if (editing && editing.id === m.id) endEdit(); act("DELETE", `/chat/msg/${m.id}`); } }, true]]
+          : [copy, ["この人の発言を隠す", () => { store.set("chatMute", muted().concat(m.who).slice(-200)); draw(); cheer("自分の画面だけで隠したよ", "happy", () => { store.set("chatMute", muted().filter((x) => x !== m.who)); draw(); }); }],
             ["通報する", () => { if (confirm("この発言を通報しますか？\n3人に通報されると、みんなの画面から消えます。相手には知らせません。")) act("POST", `/chat/msg/${m.id}/report`, "通報したよ"); }, true]]));
-        line.append(b, el("time", "", pt(m.at))); col.append(line); row.append(col); box.append(row); prev = m;
+        line.append(b, el("time", "", (m.ed ? "編集済み " : "") + pt(m.at))); col.append(line); row.append(col); box.append(row); prev = m;
       });
       if (stick) box.scrollTop = box.scrollHeight;
     };
     const load = async (first) => {
       try {
         const r = await call("GET", `/chat?site=${encodeURIComponent(chatSite())}&cid=${c.id}`); if (!back.isConnected) return;
-        st = r; const k = r.msgs.map((m) => m.id).join(), low = box.scrollHeight - box.scrollTop - box.clientHeight < 80; f.hidden = !r.open; end.hidden = r.open;
+        st = r; const k = r.msgs.map((m) => m.id + m.body).join(), low = box.scrollHeight - box.scrollTop - box.clientHeight < 80; f.hidden = !r.open; end.hidden = r.open; if (!r.open && editing) endEdit();
         if (k !== sig || first) { sig = k; msgs = r.msgs; draw(first || low); }
         if (msgs.length) { const s = store.get("chatSeen", {}); s[c.id] = msgs[msgs.length - 1].id; store.set("chatSeen", s); }
         if (note.dataset.net) { note.textContent = ""; delete note.dataset.net; }
@@ -2453,9 +2456,20 @@
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 120) + "px"; go.disabled = !ta.value.trim(); };
     ta.addEventListener("input", grow);
+    // 編集：下の入力欄に元の文を入れて直す。書きかけの文は、終わったら戻す（v0.9.129）
+    let editing = null, draft = "";
+    const eb = el("div", "chat-edit"), ex = el("button", "plain", "やめる"); ex.type = "button"; eb.hidden = true; eb.append(el("span", "", "発言を編集中"), ex);
+    const endEdit = () => { editing = null; eb.hidden = true; go.textContent = "送信"; ta.value = draft; draft = ""; grow(); };
+    const editMsg = (m) => { if (!editing) draft = ta.value; editing = m; eb.hidden = false; go.textContent = "保存"; ta.value = m.body; grow(); ta.focus(); ta.setSelectionRange(m.body.length, m.body.length); };
+    ex.addEventListener("click", endEdit);
     f.addEventListener("submit", async (e) => {
       e.preventDefault(); const t = ta.value.trim(); if (!t || go.disabled) return;
       go.disabled = true; note.textContent = ""; delete note.dataset.net;
+      if (editing) {
+        try { if (t !== editing.body) await call("PUT", `/chat/msg/${editing.id}`, { body: t }); endEdit(); await load(); }
+        catch (x) { note.textContent = x.net ? "保存できませんでした。電波を確かめて、もう一度押してください" : x.message; }
+        return grow();
+      }
       try { await call("POST", "/chat", { site: chatSite(), cid: c.id, nick: store.get("chatNick", ""), body: t }); ta.value = ""; grow(); await load(); box.scrollTop = box.scrollHeight; }
       catch (x) { note.textContent = x.net ? "送れませんでした。電波を確かめて、もう一度押してください" : x.message; }
       grow();
@@ -2470,7 +2484,7 @@
         try { await call("DELETE", "/chat/me"); srv.ch = false; saveSrv(); store.del("chatNick"); await dropSrvIfUnused(); close(); } catch (e) { oops(e); }
       }, true]]));
     hd.append(avatar(nm, true), el("h2", "", nm), mo, x); f.append(ta, go);
-    sh.append(el("div", "grip"), hd, box, note, end, f); back.append(sh); document.body.append(back);
+    sh.append(el("div", "grip"), hd, box, note, end, eb, f); back.append(sh); document.body.append(back);
     if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
     load(true); tick();
   }
@@ -2528,6 +2542,16 @@
   // v0.9.119 名前の頭文字の丸（グループと友だちの一覧）
   function avatar(name, group) { const a = el("span", "av" + (group ? " av-g" : ""), [...String(name || "？").trim()][0] || "？"); a.setAttribute("aria-hidden", "true"); return a; }
   // 下から出る操作の一覧。items＝[文字, 押したとき, 赤くするか]
+  // 長押し（0.45秒）でも、ふつうに押しても開く。指をずらしたら（スクロール）開かない
+  function holdOrTap(b, open) {
+    let t = 0, x = 0, y = 0, held = false;
+    const off = () => clearTimeout(t);
+    b.addEventListener("pointerdown", (e) => { if (e.button) return; held = false; x = e.clientX; y = e.clientY; off(); t = setTimeout(() => { held = true; if (b.isConnected) open(); }, 450); });
+    b.addEventListener("pointermove", (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) off(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((n) => b.addEventListener(n, off));
+    b.addEventListener("contextmenu", (e) => e.preventDefault());
+    b.addEventListener("click", () => { off(); if (held) { held = false; return; } open(); });
+  }
   function openMenu(name, sub, items) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet act-sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", name);

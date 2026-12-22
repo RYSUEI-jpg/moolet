@@ -254,6 +254,14 @@ async function chat(req, env, me, url, body, now) {
       const r = await env.DB.prepare("DELETE FROM msgs WHERE id = ? AND uid = ?").bind(id, me.id).run();
       return r.meta.changes ? json({ ok: true }, 200, req, env) : ng("その発言は消せません", 404, req, env);
     }
+    // 編集：本人の、まだ消えていない発言だけ。期間中だけ。「編集済み」が付く（v0.9.129）
+    if (!mm[2] && req.method === "PUT") {
+      if (!t.open) return ng("いまはチャットの期間ではありません", 403, req, env);
+      const text = str(body.body, MAX_MSG).trim();
+      if (!text) return ng("内容を入れてください", 400, req, env);
+      const r = await env.DB.prepare("UPDATE msgs SET edited = CASE WHEN body = ?1 THEN edited ELSE 1 END, body = ?1 WHERE id = ?2 AND uid = ?3 AND hidden = 0").bind(text, id, me.id).run();
+      return r.meta.changes ? json({ ok: true }, 200, req, env) : ng("その発言は編集できません", 404, req, env);
+    }
     if (mm[2] && req.method === "POST") {
       const m = await env.DB.prepare("SELECT uid FROM msgs WHERE id = ?").bind(id).first();
       if (!m || m.uid === me.id) return ng("その発言は通報できません", 404, req, env);
@@ -267,10 +275,10 @@ async function chat(req, env, me, url, body, now) {
     const room = cleanRoom(url.searchParams.get("site"), +url.searchParams.get("cid"));
     if (!room) return ng("授業が分かりません", 400, req, env);
     if (!t.show) return json({ ...t, msgs: [] }, 200, req, env);
-    const rs = await env.DB.prepare("SELECT m.id, m.uid, m.nick, m.body, m.at, u.secret_hash AS h FROM msgs m JOIN users u ON u.id = m.uid WHERE m.room = ? AND m.hidden = 0 ORDER BY m.id DESC LIMIT 100").bind(room).all();
+    const rs = await env.DB.prepare("SELECT m.id, m.uid, m.nick, m.body, m.at, m.edited, u.secret_hash AS h FROM msgs m JOIN users u ON u.id = m.uid WHERE m.room = ? AND m.hidden = 0 ORDER BY m.id DESC LIMIT 100").bind(room).all();
     const who = new Map();
     for (const r of rs.results) if (!who.has(r.uid)) who.set(r.uid, await whoIn(room, r.uid, r.h));
-    return json({ ...t, msgs: rs.results.reverse().map((r) => ({ id: r.id, who: who.get(r.uid), nick: r.nick, body: r.body, at: r.at, me: r.uid === me.id })) }, 200, req, env);
+    return json({ ...t, msgs: rs.results.reverse().map((r) => ({ id: r.id, who: who.get(r.uid), nick: r.nick, body: r.body, at: r.at, ...(r.edited ? { ed: true } : {}), me: r.uid === me.id })) }, 200, req, env);
   }
   if (path === "/api/chat" && req.method === "POST") {
     if (!t.open) return ng("いまはチャットの期間ではありません", 403, req, env);
