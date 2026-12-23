@@ -416,8 +416,11 @@
     return null;
   }
 
+  // 年末年始（12/29〜1/3）は、時間割の曜日でも授業がない（v0.9.139）
+  const newYear = (d) => { const md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1229 || md <= 103; };
+
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, termCats, plain,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, newYear, termCats, plain,
   };
 })(globalThis);

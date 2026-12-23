@@ -105,6 +105,14 @@ test("0:00 締切は前の日の夜：前日の21時は27時間前、表示は24
   assert.match(plan(u, at(2026, 12, 20, 8, 0), new Set()).msg.title, /今日・明日の締切 1件/);
 });
 
+test("年末年始（12/29〜1/3）：出席は知らせない。締切は届く", () => {
+  const u = { prefs: JSON.stringify({ att: true, h3: true, voice: false }), dl: JSON.stringify([{ id: 7, title: "レポート", due: Date.UTC(2026, 11, 29, 12 - 9, 0) / 1000, course: "" }]),
+    ntt: JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((w) => ({ w, s: 540, cid: w, name: "統計学", url: "https://moodle.example/a" }))) };
+  const got = [[2026, 12, 28], [2026, 12, 29], [2026, 12, 31], [2027, 1, 1], [2027, 1, 3], [2027, 1, 4]].map(([y, m, d]) => !!plan(u, at(y, m, d, 9, 0), new Set()).att);
+  assert.deepEqual(got, [true, false, false, false, false, true]);
+  assert.ok(plan(u, at(2026, 12, 29, 9, 0), new Set()).msg);
+});
+
 test("長い休み：出席だけ止まり、締切は届く。授業が始まる日から戻る", () => {
   const u = (back) => ({ prefs: JSON.stringify({ att: true, h3: true, voice: false, back }), dl: JSON.stringify([{ id: 7, title: "レポート", due, course: "" }]),
     ntt: JSON.stringify([{ w: 1, s: 1260, cid: 3, name: "統計学", url: "https://moodle.example/a" }]) });

@@ -319,7 +319,8 @@
   const MAXP = 5;                                // 時限は5限まで（6限はない）
   let periods = store.get("periods", K.DEFAULTS.periods).slice(0, MAXP);
   let cnt = store.get("cnt", {});             // 授業id → { dates: ["2026-12-20"…], adj: 手で足し引きした数 }
-  const todayKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const dayKey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const todayKey = () => dayKey(new Date());
   const attN = (id) => { const x = cnt[id]; return x ? Math.max(0, x.dates.length + (x.adj || 0)) : 0; };
   let ccol = store.get("ccol", {});           // v0.9.81 授業id → 自分で選んだ色（"rainbow" は虹）
   const CC_SWATCH = ["#f4a6a6", "#f6c48f", "#f3df85", "#a8d8a0", "#8fd0c8", "#9cc1ee", "#b9a8e8", "#eaa8d2", "#c9c2b6"];
@@ -1152,9 +1153,17 @@
     ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1 && p.p <= MAXP) rows.push([p.p, c]); });
     return rows.sort((a, b) => a[0] - b[0]);
   }
+  // 休み中（v0.9.139）：通知の画面で「次に授業が始まる日」を選んだ人。その前の日まで、今日の授業は無いものとして扱う
+  const backDay = () => { const b = srv && srv.prefs && srv.prefs.back; return b && b > todayKey() ? b : ""; };
+  const noClass = (d) => K.newYear(d) || dayKey(d) < backDay();   // 授業のない日（年末年始と、自分で決めた休み）
+  function breakName(now) {
+    for (let i = 0; i < 28; i++) { const k = K.breakOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)); if (k) return k.name; }
+    return "休み";
+  }
+  const openBreak = () => { setTab("tabNt"); const b = document.querySelector(".nt-break"); if (b) b.scrollIntoView({ block: "center" }); return b; };
   function todayClasses() {
     const wd = new Date().getDay() - 1;                       // 日曜は -1
-    return { wd, rows: dayClasses(wd) };
+    return { wd, rows: noClass(new Date()) ? [] : dayClasses(wd) };
   }
   const toMin = (hm) => { const [h, m] = String(hm || "").split(":").map(Number); return h * 60 + (m || 0); };
   // 上のバーの相棒。表情で今の状況を伝える（v0.9.51。前はホームのカードの角）
@@ -1203,20 +1212,22 @@
       const tDone = todayAll.filter((e) => done[e.id]).length, leftC = rows.filter(([p]) => { const pt = periods[p - 1] || []; return !(pt[1] && toMin(pt[1]) <= mins); }).length;
       const hi = h < 5 ? "夜ふかしだね" : h < 11 ? "おはよう" : h < 18 ? "こんにちは" : "こんばんは";
       const g = el("div", "home-greet");
-      const parts = [];
-      if (rows.length || ttCourses().some((c) => place(c))) parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");   // まだ1つも置いていない人には言わない
-      parts.push(todayAll.length ? `今日の締切 ${todayAll.length}件` : late ? "今日の残りの締切なし" : "今日の締切なし");
+      const parts = [], allDone = todayAll.length && tDone === todayAll.length && !late;
+      if (!backDay() && (rows.length || ttCourses().some((c) => place(c)))) parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");   // まだ1つも置いていない人には言わない
+      // v0.9.139 進み具合の棒と「0/2 済」をやめて、この1行にまとめた
+      parts.push(allDone ? "今日の締切はぜんぶ終わった！" : todayAll.length > tDone ? `今日の締切 ${tDone ? "あと" : ""}${todayAll.length - tDone}件` : late ? "今日の残りの締切なし" : "今日の締切なし");
       g.append(el("b", "", hi), el("span", "", parts.join("・")));
-      if (todayAll.length) {
-        const bar = el("div", "home-prog"), fill = el("i");
-        fill.style.width = Math.round(tDone / todayAll.length * 100) + "%";
-        bar.append(fill);
-        g.append(bar, el("span", "home-prog-t", tDone === todayAll.length && !late ? `${tDone}/${todayAll.length} 済・ぜんぶ終わった！` : `${tDone}/${todayAll.length} 済`));
-      }
       box.append(g);
     }
     const ask = breakAsk(now); if (ask) box.append(ask);
-    if (pick) {
+    const back = backDay(), t1 = new Date(now); t1.setDate(t1.getDate() + 1);
+    const rest = back > dayKey(t1);   // 始まる日の前の日からは、いつもの「次は明日」
+    if (rest) {
+      const d = new Date(back + "T00:00:00"), r = el("button", "card home-rest"); r.type = "button";
+      r.append(el("b", "", breakName(now) + "中"), el("span", "", `授業は ${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）から`), el("span", "chev", "›"));
+      r.addEventListener("click", openBreak);
+      box.append(r);
+    } else if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       // v0.9.89 「今日の時間割」に統合：次（いま）の授業だけ大きく、ほかは下に小さく
       top.append(el("div", "lab", "今日の時間割"),
@@ -1244,9 +1255,9 @@
     } else {
       // 今日はもう授業がない：次に授業がある日の時間割を見せる
       let k = 1, nd = null, nrows = [];
-      for (; k <= 7; k++) {
+      for (; k <= 14; k++) {
         const d = new Date(now); d.setDate(d.getDate() + k);
-        const r = dayClasses(d.getDay() - 1);
+        const r = noClass(d) ? [] : dayClasses(d.getDay() - 1);
         if (r.length) { nd = d; nrows = r; break; }
       }
             if (nd) {
@@ -1265,7 +1276,7 @@
         top.append(ul);
       }
     }
-    box.append(top);
+    if (!rest) box.append(top);
 
     // 今日・明日の締切
     const ev = live(), nowS = Date.now() / 1000;
@@ -2384,7 +2395,7 @@
   function nowOf(fr) {
     const now = new Date(), wd = (now.getDay() + 6) % 7, mins = now.getHours() * 60 + now.getMinutes();
     if (!(fr.tt || []).length) return { t: "時間割なし", s: "–" };
-    const ps = [...new Set(fr.tt.filter((x) => x.d === wd).map((x) => x.p))].sort((a, b) => a - b);
+    const ps = K.newYear(now) ? [] : [...new Set(fr.tt.filter((x) => x.d === wd).map((x) => x.p))].sort((a, b) => a - b);
     if (!ps.length) return { t: "今日は授業なし", s: "授業なし" };
     const p = K.periodNow(periods, now);
     if (ps.includes(p)) return { t: `授業中（${p}限）`, s: "授業中" };
@@ -2939,7 +2950,7 @@
     const c = el("div", "card break-ask"), tx = el("div"), m = mascot("look", 48);
     tx.append(el("p", "", buddyOff() ? `${k.name}の間、出席の通知を止めますか？課題の通知はそのままです。` : `そろそろ${k.name}だね。休みの間、出席の通知は止めておく？課題の通知はそのままだよ`));
     const row = el("div", "break-btns"), y = el("button", "", "止める日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
-    y.addEventListener("click", () => { setTab("tabNt"); const b = document.querySelector(".nt-break"); if (b) { b.scrollIntoView({ block: "center" }); const i = b.querySelector("input"); if (i) i.focus({ preventScroll: true }); } });
+    y.addEventListener("click", () => { const b = openBreak(), i = b && b.querySelector("input"); if (i) i.focus({ preventScroll: true }); });
     n.addEventListener("click", () => { store.set("breakAsk", k.key); renderHome(); });
     row.append(y, n); tx.append(row); c.append(m, tx);
     return c;
@@ -3533,6 +3544,7 @@
   }
   let enterDemo = () => {};
   function setupDemo() {
+    if (/[?&]yasumi/.test(location.search)) srv = { id: "demo", prefs: { back: "2027-01-08" } };   // お試し用だけ（本番に出す前に消す）
     // 上に「デモ中」の帯。最初からやり直せる
     const bar = el("div", "demo-bar");
     bar.append(el("span", "", "デモ中（自分のデータとは別です）"));
