@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.134"
+  const APP_VERSION = "0.9.135"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2263,20 +2263,16 @@
         const b = el("button", "fr-first", "友だちを追加"); b.type = "button"; b.addEventListener("click", openAdd);
         list.append(emptyBuddy("友だちはまだいません", "QRコードを見せ合うと、すぐ追加できます。", "wink", 72), b); return;
       }
-      const ul = el("div", "list");
-      const mine = myCells();
+      // v0.9.135 横に並べる：人数が増えても縦に伸びない
+      const ul = el("div", "fr-strip"), mine = myCells();
       friends.forEach((fr) => {
-        const row = el("div", "item");
-        const b = el("button", "row-btn"); b.type = "button";
+        const b = el("button", "fr-face"); b.type = "button";
         b.addEventListener("click", () => openFriend(fr));
         const same = new Set(fr.tt.map((x) => x.cid)), both = [...new Set(Object.values(mine).map((x) => x.cid))].filter((c) => same.has(c)).length;
-        const st = nowOf(fr);
-        b.classList.add("has-av");
-        const tx = el("span", "grp-tx"); b.append(avatar(fr.name, false, fr.pet && fr.pet.i, picOf(fr.id)), tx);
-        tx.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
-        if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
-        row.append(b, el("span", "chev", "›"));
-        ul.append(row);
+        const st = nowOf(fr), nm = fr.name || "（名前なし）";
+        b.setAttribute("aria-label", [nm, st.free ? "いま空き" : "", st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・"));
+        b.append(avatar(fr.name, false, fr.pet && fr.pet.i, picOf(fr.id)), el("span", "fr-nm", nm), el("span", "fr-st" + (st.free ? " free" : ""), st.free ? "いま空き" : st.s));
+        ul.append(b);
       });
       list.append(ul);
     };
@@ -2292,7 +2288,7 @@
     });
     // 今週の仲良しランキング：自分とフレンドの相棒、今週ふえた仲良し度の多い順（v0.9.95）
     const rank = el("div");
-    let rankAll = false;   // 上位3人と自分だけ。押すと全員
+    let rankAll = false;   // ふだんは自分の順位の1行だけ。押すと全員（v0.9.135）
     const drawRank = () => {
       rank.textContent = "";
       if (rankOff()) return;
@@ -2300,23 +2296,20 @@
       const rows = [{ name: (srv.name || "自分"), b: myBuddy(), n: me.wn, l: bondLv(me.t), me: true }]
         .concat(friends.filter((f) => !(f.pet && f.pet.h)).map((f) => ({ name: f.name || "（名前なし）", b: f.pet && BUDDY[f.pet.b] ? f.pet.b : "m", n: f.pet && f.pet.m === wk ? f.pet.n : 0, l: (f.pet && f.pet.l) || 1 })))
         .sort((a, b) => b.n - a.n || b.l - a.l);
-      const s = el("div", "sec");
-      s.append(el("h2", "", "今週の仲良しランキング"), el("span", "count", "相棒との仲良し度"));
-      const ul = el("div", "card list rank");
-      rows.forEach((x, i) => {
-        if (!rankAll && i > 2 && !x.me) return;
+      const mi = rows.findIndex((x) => x.me), ul = el("div", "card list rank"), hd = el("button", "row-btn rank-head"); hd.type = "button";
+      hd.setAttribute("aria-expanded", String(rankAll));
+      hd.append(el("b", "", "今週の仲良しランキング"), el("span", "side", me.wn ? `${mi + 1}位` : "+0"), el("span", "chev" + (rankAll ? " open" : ""), "›"));
+      hd.addEventListener("click", () => { rankAll = !rankAll; drawRank(); const h = rank.querySelector(".rank-head"); if (h) h.focus({ preventScroll: true }); });
+      const h0 = el("div", "item"); h0.append(hd); ul.append(h0);
+      if (rankAll) rows.forEach((x, i) => {
         const row = el("div", "item rank-row" + (x.me ? " me" : ""));
-        const no = el("span", "rank-no", x.n ? String(i + 1) : "–");
-        const mc = mascot(i === 0 && x.n ? "happy" : "look", 30, x.b); mc.classList.add("no-pet");
+        const no = el("span", "rank-no" + (i === 0 && x.n ? " no1" : ""), x.n ? String(i + 1) : "–");
+        const mc = mascot(i === 0 && x.n ? "happy" : "look", 26, x.b); mc.classList.add("no-pet");
         const nm = el("span", "t", x.name + (x.me ? "（自分）" : "")); nm.append(el("small", "rank-lv", ` Lv.${x.l}`));
         row.append(no, mc, nm, el("span", "rank-n", "+" + x.n));
         ul.append(row);
       });
-      if (!rankAll && rows.filter((x, i) => i > 2 && !x.me).length) {
-        const al = el("button", "plain rank-all", `全員を見る（${rows.length}人）`); al.type = "button";
-        al.addEventListener("click", () => { rankAll = true; drawRank(); }); ul.append(al);
-      }
-      rank.append(s, ul);   // v0.9.98 下の説明はやめた（使い方の「相棒」「フレンド」に書いてある）
+      rank.append(ul);
     };
     drawRank();
     // グループ（このスマホの中だけ。友だちの時間割を重ねて、みんなの空きコマを出す）
@@ -2359,8 +2352,7 @@
         const b = el("button", "row-btn"); b.type = "button";
         b.addEventListener("click", () => openGroup(g, drawGroups));
         b.classList.add("has-av");
-        const tx = el("span", "grp-tx"); b.append(avatar(g.name, true), tx);
-        tx.append(el("span", "t", `${g.name}（${inN}）`), el("span", "c", `みんな空き ${groupFree(g).length}コマ` + (invN ? `・招待中 ${invN}人` : "")));
+        b.append(avatar(g.name, true), el("span", "one", `${g.name}（${inN}）`), el("span", "side fix", invN ? `招待中 ${invN}人` : `みんな空き ${groupFree(g).length}コマ`));
         row.append(b, el("span", "chev", "›"));
         ul.append(row);
       });
@@ -2385,14 +2377,14 @@
   // v0.9.117 友だちの「いま」。時間割から（休講や休みの期間は分からない）
   function nowOf(fr) {
     const now = new Date(), wd = (now.getDay() + 6) % 7, mins = now.getHours() * 60 + now.getMinutes();
-    if (!(fr.tt || []).length) return { t: "時間割なし" };
+    if (!(fr.tt || []).length) return { t: "時間割なし", s: "–" };
     const ps = [...new Set(fr.tt.filter((x) => x.d === wd).map((x) => x.p))].sort((a, b) => a - b);
-    if (!ps.length) return { t: "今日は授業なし" };
+    if (!ps.length) return { t: "今日は授業なし", s: "授業なし" };
     const p = K.periodNow(periods, now);
-    if (ps.includes(p)) return { t: `授業中（${p}限）` };
+    if (ps.includes(p)) return { t: `授業中（${p}限）`, s: "授業中" };
     const nx = ps.find((q) => toMin((periods[q - 1] || [])[0]) > mins);
-    if (!nx) return { t: "今日の授業は終わり" };
-    return { t: `次は${nx}限`, free: ps[0] < nx };   // 「いま空き」は授業と授業の間だけ（朝はまだ来ていないかもしれない）
+    if (!nx) return { t: "今日の授業は終わり", s: "終わり" };
+    return { t: `次は${nx}限`, s: `${nx}限から`, free: ps[0] < nx };   // 「いま空き」は授業と授業の間だけ（朝はまだ来ていないかもしれない）
   }
 
   // 自分の時間割（"曜-限" → 授業）
@@ -2422,13 +2414,14 @@
       const rows = [...cs].sort((a, b) => ((by.get(b.id) || {}).at || 0) - ((by.get(a.id) || {}).at || 0));
       const s = el("div", "sec"); s.append(el("h2", "", "授業チャット")); wrap.append(s);
       const ul = el("div", "list");
-      rows.slice(0, all ? 99 : 3).forEach((c) => {
-        const l0 = by.get(c.id), l = l0 && !store.get("chatMute", []).includes(l0.who) ? l0 : null, nm = nick[c.id] || K.shortName(c.name), row = el("div", "item"), b = el("button", "row-btn has-av"), tx = el("span", "grp-tx"); b.type = "button";
-        tx.append(el("span", "t", nm), el("span", "c chat-last", l ? `${l.me ? "自分" : l.nick}：${l.body}` : l0 ? "" : "まだ発言はありません")); b.append(avatar(nm, true), tx);
+      const talk = rows.filter((c) => by.has(c.id)).slice(0, 3), rest = rows.length - talk.length;   // v0.9.135 発言のある授業だけ並べる。ほかは押すと出る
+      (all ? rows : talk).forEach((c) => {
+        const l0 = by.get(c.id), l = l0 && !store.get("chatMute", []).includes(l0.who) ? l0 : null, nm = nick[c.id] || K.shortName(c.name), row = el("div", "item"), b = el("button", "row-btn has-av"); b.type = "button";
+        b.append(avatar(nm, true), el("span", "one", nm), el("span", "side chat-last", l ? `${l.me ? "自分" : l.nick}：${l.body}` : ""));
         if (l && !l.me && l.id > (seen[c.id] || 0)) { const d = el("span", "chat-dot"); d.setAttribute("role", "img"); d.setAttribute("aria-label", "新しい発言"); b.append(d); }
         b.addEventListener("click", () => openChat(c, load)); row.append(b, el("span", "chev", "›")); ul.append(row);
       });
-      if (!all && rows.length > 3) { const m = el("button", "plain rank-all", `ほかの授業（${rows.length - 3}）`); m.type = "button"; m.addEventListener("click", () => { all = true; draw(); }); ul.append(m); }
+      if (!all && rest) { const m = el("button", "plain rank-all", talk.length ? `ほかの授業（${rest}）` : `授業を選んで話す（${rest}）`); m.type = "button"; m.addEventListener("click", () => { all = true; draw(); }); ul.append(m); }
       wrap.append(ul);
     };
     const load = async () => {

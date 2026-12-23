@@ -987,3 +987,25 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .embed-group .grp-sheet>:not(.sheet-scroll){display:none}.embed-group .sheet-scroll{overflow:visible;padding:0}
 .embed-group .gq-leg{margin-top:0}.embed-group :is(.grp-wait,.grp-detail){display:none}
 .embed-solo .cheer{top:auto!important;bottom:64px;animation-name:cheer-in}.embed-solo .cheer::before{display:none}
+
+/* v0.9.135 フレンドの画面を短く：友だちは横並び、グループとチャットは1行、ランキングは畳む */
+#tabFr .sec{margin:10px 4px 2px;align-items:center;min-height:44px}
+#tabFr .item{padding:0 14px}
+#tabFr .item .row-btn{min-height:48px;gap:10px}
+#tabFr .item .av{width:30px;height:30px;font-size:14px}#tabFr .item .av-g{border-radius:10px}
+#tabFr .one{flex:0 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tabFr .side{flex:1 1 0;min-width:5em;margin-left:auto;text-align:right;color:var(--muted);font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-strip{display:flex;gap:4px;overflow-x:auto;margin:0 -16px;padding:2px 12px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.fr-strip::-webkit-scrollbar{display:none}
+.fr-face{flex:none;width:74px;display:flex;flex-direction:column;align-items:center;background:none;color:var(--fg);padding:4px 2px;border-radius:14px;font-weight:400}
+.fr-face .av{width:52px;height:52px;font-size:21px;margin-bottom:5px}
+.fr-face>span:not(.av){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4}
+.fr-nm{font-size:var(--fs-sm);font-weight:600}
+.fr-st{font-size:var(--fs-xs);color:var(--muted)}.fr-st.free{color:var(--accent);font-weight:700}
+#tabFr .rank{margin:16px 0 0;padding:0}
+.rank-head{display:flex;align-items:center}.rank-head b{flex:none;font-size:var(--fs-body)}
+.rank-head .chev{transition:transform .15s}.rank-head .chev.open{transform:rotate(90deg)}
+#tabFr .rank-row{min-height:42px}#tabFr .rank-row .rank-no{color:var(--muted)}#tabFr .rank-row .rank-no.no1{color:var(--accent)}
+#tabFr .fr-more{margin-top:12px;border-top:0}
+#tabFr .grp-inv{padding:12px 14px}#tabFr .grp-inv p{margin:0 0 4px;text-align:left}#tabFr .grp-inv .fr-row{justify-content:flex-start;margin-top:8px}#tabFr .grp-inv .fr-row .danger{margin-left:auto}
+#tabFr .side.fix{flex:none}
