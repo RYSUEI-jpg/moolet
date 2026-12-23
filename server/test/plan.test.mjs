@@ -131,15 +131,17 @@ test("年末年始（12/29〜1/3）：出席は知らせない。締切は届く
   assert.ok(plan(u, at(2026, 12, 29, 9, 0), new Set()).msg);
 });
 
-test("学期が替わってから開いていない人には、前の学期の出席を知らせない。締切は届く", () => {
+test("授業が終わってから開いていない人には、前の学期の出席を知らせない。締切は届く", () => {
   const u = (updated) => ({ updated, prefs: JSON.stringify({ att: true, h3: true, voice: false }), dl: JSON.stringify([{ id: 7, title: "レポート", due: at(2027, 4, 12, 11) / 1000, course: "" }]),
     ntt: JSON.stringify([0, 1, 2, 3, 4, 5, 6].map((w) => ({ w, s: 540, cid: w, name: "統計学", url: "https://moodle.example/a" }))) });
   const got = (upd, now) => !!plan(u(upd), now, new Set()).att;
   const spring = at(2027, 4, 12, 9);   // 4/12（月）9:00
   assert.deepEqual([got(at(2027, 2, 10, 9), spring), got(at(2027, 3, 31, 23, 59), spring), got(at(2027, 4, 1, 0), spring), got(at(2027, 4, 9, 9), spring), got(undefined, spring)], [false, false, true, true, true]);
   assert.ok(plan(u(at(2027, 2, 10, 9)), spring, new Set()).msg);
-  const fall = at(2027, 10, 4, 9), jan = at(2028, 1, 17, 9), mar = at(2028, 3, 6, 9);   // 後期の途中（年をまたいでも同じ学期）
-  assert.deepEqual([got(at(2027, 7, 20, 9), fall), got(at(2027, 9, 22, 9), fall), got(at(2027, 9, 22, 9), jan), got(at(2027, 9, 22, 9), mar), got(at(2027, 7, 20, 9), jan)], [false, true, true, true, false]);
+  const aug = at(2027, 8, 9, 9), sum = at(2027, 8, 16, 9), fall = at(2027, 10, 4, 9), jan = at(2028, 1, 17, 9), feb = at(2028, 2, 14, 9), mar = at(2028, 3, 6, 9);   // どれも月曜 9:00
+  assert.deepEqual([got(at(2027, 7, 20, 9), aug), got(at(2027, 7, 20, 9), sum), got(at(2027, 7, 20, 9), fall), got(at(2027, 7, 20, 9), jan)], [true, false, false, false]);   // 7月に開いたきり
+  assert.deepEqual([got(at(2027, 9, 10, 9), fall), got(at(2027, 9, 22, 9), fall), got(at(2027, 9, 22, 9), jan), got(at(2027, 9, 22, 9), feb)], [true, true, true, true]);   // 9月に開いて、秋の授業を入れた人は年をまたいでも届く
+  assert.deepEqual([got(at(2028, 1, 20, 9), mar), got(at(2028, 2, 20, 9), mar)], [false, true]);
 });
 
 test("長い休み：出席だけ止まり、締切は届く。授業が始まる日から戻る", () => {

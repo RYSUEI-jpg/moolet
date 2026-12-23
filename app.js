@@ -1982,7 +1982,7 @@
           .map(([c, q]) => { const t = (periods[q.p - 1] || [])[0] || ""; return { w: (q.d + 1) % 7, s: toMin(t), cid: c.id, name: nick[c.id] || K.shortName(c.name), url: att[c.id].url }; })
           .filter((x) => x.s > 0);
       }
-      const key = JSON.stringify(body);
+      const key = todayKey() + JSON.stringify(body);   // 裏で開いたままでも、使った日には1回送る（サーバーが、最後に開いた時刻で前の学期の出席を止めるため）
       if (key === lastSync) return;
       try { const r = await call("PUT", "/me", body); lastSync = key; if (srv && r.code && r.code !== srv.code) { srv.code = r.code; saveSrv(); } if (!pushTried) { pushTried = true; keepPush(r.push === false); } } catch (e) { /* 次の機会に */ }
     }, 800);

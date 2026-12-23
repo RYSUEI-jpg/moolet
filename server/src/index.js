@@ -756,9 +756,10 @@ export function plan(user, now, sentKeys) {
   let att = null;
   const today = `${j.y}-${String(j.m).padStart(2, "0")}-${String(j.d).padStart(2, "0")}`;
   const newYear = (j.m === 12 && j.d >= 29) || (j.m === 1 && j.d <= 3);   // 年末年始は授業がない（v0.9.141）
-  // 学期が替わってから一度も開いていない人の時間割は、前の学期のまま。終わった授業の出席を知らせ続けない（4/1 と 9/15 で替わる。v0.9.141）
-  const md = j.m * 100 + j.d, term0 = Date.UTC(md >= 401 ? j.y : j.y - 1, md >= 401 && md < 915 ? 3 : 8, md >= 401 && md < 915 ? 1 : 15) - 9 * H;
-  if (p.att && !newYear && !(user.updated < term0) && !(isDay(p.back) && today < p.back)) {
+  // 授業が終わったころ（2/15・8/10）と新しい年度（4/1）から一度も開いていない人は、時間割が前の学期のまま。終わった授業の出席を知らせ続けない
+  // 開いた人にはアプリが「次の授業はいつから？」と聞くので、ここでは止めない（v0.9.142）
+  const since = Math.max(...[[j.y - 1, 8, 10], [j.y, 2, 15], [j.y, 4, 1], [j.y, 8, 10]].map(([y, m, d]) => Date.UTC(y, m - 1, d) - 9 * H).filter((t) => t <= now));
+  if (p.att && !newYear && !(user.updated < since) && !(isDay(p.back) && today < p.back)) {
     const mins = j.h * 60 + j.mi;
     const tt = JSON.parse(user.ntt || "[]").filter((x) => x.w === j.dow && mins >= x.s - 5 && mins <= x.s + 20);
     for (const x of tt) {
