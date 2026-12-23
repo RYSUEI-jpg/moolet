@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.140"
+  const APP_VERSION = "0.9.141"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1153,7 +1153,7 @@
     ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1 && p.p <= MAXP) rows.push([p.p, c]); });
     return rows.sort((a, b) => a[0] - b[0]);
   }
-  // 休み中（v0.9.139）：通知の画面で「次に授業が始まる日」を選んだ人。その前の日まで、今日の授業は無いものとして扱う
+  // 休み中（v0.9.141）：通知の画面で「次に授業が始まる日」を選んだ人。その前の日まで、今日の授業は無いものとして扱う
   const backDay = () => { const b = srv && srv.prefs && srv.prefs.back; return b && b > todayKey() ? b : ""; };
   const noClass = (d) => K.newYear(d) || dayKey(d) < backDay();   // 授業のない日（年末年始と、自分で決めた休み）
   function breakName(now) {
@@ -1214,12 +1214,12 @@
       const g = el("div", "home-greet");
       const parts = [], allDone = todayAll.length && tDone === todayAll.length && !late;
       if (!backDay() && (rows.length || ttCourses().some((c) => place(c)))) parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");   // まだ1つも置いていない人には言わない
-      // v0.9.139 進み具合の棒と「0/2 済」をやめて、この1行にまとめた
+      // v0.9.141 進み具合の棒と「0/2 済」をやめて、この1行にまとめた
       parts.push(allDone ? "今日の締切はぜんぶ終わった！" : todayAll.length > tDone ? `今日の締切 ${tDone ? "あと" : ""}${todayAll.length - tDone}件` : late ? "今日の残りの締切なし" : "今日の締切なし");
       g.append(el("b", "", hi), el("span", "", parts.join("・")));
       box.append(g);
     }
-    const ask = breakAsk(now); if (ask) box.append(ask);
+    const ask = pushAsk() || breakAsk(now); if (ask) box.append(ask);
     const back = backDay(), t1 = new Date(now); t1.setDate(t1.getDate() + 1);
     const rest = back > dayKey(t1);   // 始まる日の前の日からは、いつもの「次は明日」
     if (rest) {
@@ -2943,6 +2943,16 @@
     back.append(sh); document.body.append(back);
   }
 
+  // 通知を使っているのに、このスマホには届かないとき（許可が切れた・データを引き継いだ直後など）：ホームで相棒が知らせる（v0.9.141）
+  // 「このままでいい」を押したら、もう一度届くようになるまで出さない
+  function pushAsk() {
+    if (EMBED || !API || !notifyOn() || store.get("pushAsk", 0) || !("Notification" in window && "PushManager" in window) || (Notification.permission === "granted" && pushHere !== false)) return null;
+    const c = el("div", "card break-ask push-ask"), tx = el("div"), row = el("div", "break-btns"), y = el("button", "", "通知をオンにする"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
+    y.addEventListener("click", () => { setTab("tabNt"); const b = [...$("tabNt").querySelectorAll("button")].find((x) => x.textContent === "通知を許可する"); if (b) b.click(); });
+    n.addEventListener("click", () => { store.set("pushAsk", 1); renderHome(); });
+    row.append(y, n); tx.append(el("p", "", buddyOff() ? "このスマホには、いま通知が届きません。" : "このスマホには、いま通知が届かないよ"), row); c.append(mascot("worry", 48), tx);
+    return c;
+  }
   // 休みが近づいたら、ホームで相棒が一度だけ聞く。出席の通知を使っていて、まだ止めていない人だけ
   function breakAsk(now) {
     const p = (srv && srv.prefs) || {}, k = K.breakOf(now);
@@ -3028,7 +3038,7 @@
           const sub = await newPush(await navigator.serviceWorker.ready);
           if (!opts.some(([k]) => p[k]) && !(p.my || []).length) srv.prefs = Object.assign({}, p, { day1: true, h3: true });
           await call("PUT", "/me", { push: sub.toJSON(), prefs: srv.prefs });
-          srv.push = pushHere = true; saveSrv(); store.set("pushEp", sub.endpoint); lastSync = ""; srvSync(); drawBell();
+          srv.push = pushHere = true; saveSrv(); store.set("pushEp", sub.endpoint); store.del("pushAsk"); lastSync = ""; srvSync(); drawBell();
           renderNotify();
         } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; b.disabled = false; }
       });
@@ -3149,6 +3159,7 @@
   // 通知の画面を開いている間に、許可や届け先が変わったら書き直す（スマホの設定で許可して戻ってきたときなど）
   const ntState = () => perm() + (pushHere === false ? "/届かない" : "");
   const freshNt = () => { if (!$("tabNt").hidden && ntSeen !== ntState()) renderNotify(); };
+  const freshAsk = () => { if (data && !!pushAsk() !== !!$("tabHome").querySelector(".push-ask")) renderHome(); };   // ホームの「通知が届かない」の札（v0.9.141）
   async function keepPush(lost) {
     if (DEMO || !srv || !srv.nt || !srv.push) return;
     try {
@@ -3159,9 +3170,9 @@
       if (sub && lost && (!was || sub.endpoint === was)) { await sub.unsubscribe(); sub = null; }   // 送れないと分かった届け先は使い回さない（前に送った届け先が分からないときも）
       if (!sub) { pushHere = false; sub = await newPush(reg); }
       if (lost || sub.endpoint !== store.get("pushEp", "")) { pushHere = false; await call("PUT", "/me", { push: sub.toJSON() }); store.set("pushEp", sub.endpoint); }
-      pushHere = true;
+      pushHere = true; store.del("pushAsk");
     } catch (e) { /* 電波がないときなど。次に開いたときにもう一度 */ }
-    finally { drawBell(); freshNt(); }
+    finally { drawBell(); freshNt(); freshAsk(); }
   }
   // 受け取りの準備：Service Worker の版と、通知の宛先がサーバーと同じか。違えば登録し直す
   async function checkPush(out) {

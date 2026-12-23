@@ -751,7 +751,7 @@ export function plan(user, now, sentKeys) {
   // 出席：授業が始まる5分前〜20分後に1回。Moodle に出席の画面がある授業だけ（v0.9.51）
   let att = null;
   const today = `${j.y}-${String(j.m).padStart(2, "0")}-${String(j.d).padStart(2, "0")}`;
-  const newYear = (j.m === 12 && j.d >= 29) || (j.m === 1 && j.d <= 3);   // 年末年始は授業がない（v0.9.139）
+  const newYear = (j.m === 12 && j.d >= 29) || (j.m === 1 && j.d <= 3);   // 年末年始は授業がない（v0.9.141）
   if (p.att && !newYear && !(isDay(p.back) && today < p.back)) {
     const mins = j.h * 60 + j.mi;
     const tt = JSON.parse(user.ntt || "[]").filter((x) => x.w === j.dow && mins >= x.s - 5 && mins <= x.s + 20);

@@ -429,7 +429,7 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 .item{padding:10px 14px}
 .sec{margin:18px 4px 6px}
 #tabHome .home-now{padding:14px 16px}
-/* v0.9.139 時間割：空いたマスは薄くして、授業を目立たせる。授業名の字も少し大きく */
+/* v0.9.141 時間割：空いたマスは薄くして、授業を目立たせる。授業名の字も少し大きく */
 #tabTT .grid td{background:color-mix(in srgb,var(--soft) 42%,var(--card))}
 #tabTT .grid .slot{opacity:.7}
 #tabTT .grid .cls{padding:5px 3px}
