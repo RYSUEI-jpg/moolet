@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.136"
+  const APP_VERSION = "0.9.137"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -385,12 +385,6 @@
     ]);
     if (ev.status !== "fulfilled") throw ev.reason;
     const rawEv = (ev.value.events || []).filter((e) => e.timesort > now - OVERDUE_S);
-    // 時間割の候補用：授業ごとに、締切・開始の時刻を覚えておく（スマホの中だけ。v0.9.53）
-    const seen = store.get("seen", {});
-    const note = (cid, t) => { if (!cid || !t) return; const a = seen[cid] || (seen[cid] = []); if (!a.includes(t)) a.push(t); if (a.length > 80) a.splice(0, a.length - 80); };
-    rawEv.forEach((e) => note(e.course && e.course.id, e.timesort));
-    if (up.status === "fulfilled") (up.value.events || []).forEach((e) => note(e.course && e.course.id, e.timestart));
-    store.set("seen", seen);
     const allCourses = all.status === "fulfilled" ? all.value.courses || [] : [];
 
     const events = rawEv.map((e) => ({
@@ -413,9 +407,10 @@
     }
     events.sort((a, b) => a.due - b.due);
 
-    // 今学期 = 締切のある授業と同じカテゴリ。ほかは検索して置ける
-    const cats = new Set(rawEv.map((e) => e.course && e.course.coursecategory).filter(Boolean));
-    if (!cats.size) allCourses.filter((c) => !c.hidden && c.enddate * 1000 > Date.now()).slice(0, 1).forEach((c) => cats.add(c.coursecategory));
+    // 今学期 = 締切のある授業と同じカテゴリ・名前が今の学期のカテゴリ・同じ学期に前に決めたカテゴリ（K.termCats、v0.9.137）。ほかは検索して置ける
+    const sure = data && (data.guess === false || (data.guess === undefined && data.events.length));   // 仮に選んだ分類は引き継がない
+    const prev = sure && termOfDate(new Date(data.fetchedAt || 0)) === curTerm() ? data.courses.map((c) => c.cat) : [];
+    const { cats, guess } = K.termCats(allCourses, rawEv.map((e) => e.course && e.course.coursecategory), prev, new Date());
     const courses = [], others = [];
     allCourses.forEach((c) => {
       const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", start: c.startdate || 0, end: c.enddate || 0,
@@ -428,7 +423,7 @@
       courses.push(...data.courses); others.push(...(data.others || []));
     }
     others.sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
-    data = { events, courses, others, fetchedAt: Date.now() };
+    data = { events, courses, others, guess, fetchedAt: Date.now() };
     store.set("data", data);
   }
 
@@ -678,7 +673,7 @@
       { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業か、次の授業が出ます。出席の画面がある授業は、右上の「出席」から出席できます。" },
       { q: "#topBuddy", pre: "tabHome", t: "相棒をなでてみよう", b: "光っている相棒をタップしてください。長押しすると、名前や性格を変えられます。", pet: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", pre: "tabTasks", t: "課題", b: "締切の近い順に並びます。提出したら「済」を押すと、一覧から外れます。" + (bell ? "締切の通知は、右上のベルから始められます。" : "") },
-      { q: "#tabTT .grid-card", pre: "tabTT", t: "時間割", b: "曜日と時限が分かる授業は自動で入ります。空いているマスを押すと、授業を入れられます。" },
+      { q: "#tabTT .grid-card", pre: "tabTT", t: "時間割", b: "空いているマスを押すと、授業を入れられます。" },
       { q: "#tabFr .sec, #tabFr .card, #tabFr .note", pre: "tabFr", t: "フレンド", b: "友だちと時間割を見せ合うと、同じ授業や空きコマが分かります。くわしい説明は、設定の「使い方」にあります。", last: true },
     ];
     const curTab = () => ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].find((t) => !$(t).hidden);
@@ -1333,23 +1328,17 @@
   // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
   setInterval(() => { if (!data || document.hidden || curView !== "app") return; drawDate(); if (!DEMO && !$("btnReload").disabled && !$("status").classList.contains("ng")) setStatus(fetchedText()); if (!$("tabHome").hidden) renderHome(); }, 60 * 1000);
 
-  function place(c) { const s = tt[c.id]; if (s === "none" || s === "shu") return null; return s || K.detectSlot(c); }
-  // 時間割の候補（v0.9.53）：その授業の締切・開始の時刻が、授業の時間（始まる15分前〜終わって60分後）に
-  // 2回以上同じ曜日・時限で重なっていたら、そこを候補にする（リアクションペーパーや小テストは授業中が締切のことが多い）
-  function guessSlot(c) {
-    const ts = (store.get("seen", {})[c.id] || []), cnt = {};
-    let hit = 0;
-    ts.forEach((t) => {
-      const d = new Date(t * 1000), wd = d.getDay() - 1, m = d.getHours() * 60 + d.getMinutes();
-      if (wd < 0 || wd > 5) return;
-      const p = periods.findIndex(([a, b]) => m >= toMin(a) - 15 && m <= toMin(b) + 60);
-      if (p < 0) return;
-      hit++; const k = wd + ":" + (p + 1); cnt[k] = (cnt[k] || 0) + 1;
-    });
-    const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
-    if (!best || best[1] < 2 || best[1] < hit * 0.6) return null;
-    const [d, p] = best[0].split(":").map(Number);
-    return { d, p, n: best[1] };
+  function place(c) { const s = tt[c.id]; if (s === "none" || s === "shu") return null; return s || null; }
+  // v0.9.137 授業名から曜日・時限を読んで自動で置くのをやめた（代表）。前の版で自動で入っていた授業は、消えないように1回だけ「置いた」ことにする
+  function keepAuto() {
+    if (store.get("ttFix")) return;
+    if (data) {
+      data.courses.concat((data.others || []).filter((c) => termKeys(c)[0] < curTerm())).forEach((c) => {
+        if (!tt[c.id]) { const q = K.detectSlot(c); if (q) tt[c.id] = q; }
+      });
+      store.set("tt", tt);
+    }
+    store.set("ttFix", 1); store.del("seen");
   }
   // 学期：「2026-1（前期）」「2026-2（後期）」。年度は4月はじまり。
   // Moodle の「始まる日」は学期とずれていることがあるので、授業が「終わる日」で決める。
@@ -1500,10 +1489,6 @@
       tt[c.id] = "shu"; saveTT(); close(); renderTT();
       cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
     });
-    // v0.9.100 Moodle から取れた授業の情報（曜日・時限の読み取りを直すための手がかり）
-    const info = el("details", "place-info");
-    info.append(el("summary", "", "Moodleから取れた情報を見る"), el("pre", "", [c.name, c.cat || "", (c.hint || "").replace(/\s+/g, " ").trim()].filter(Boolean).join("\n") || "（なし）"));
-    sh.append(info);
     sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
       el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
     back.append(sh); document.body.append(back); ok.focus();
@@ -1803,33 +1788,13 @@
       const sec = el("div", "sec tt-unplaced-sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
       sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${total - unplaced.length}/${total}つ置いた`));
       const list = el("div", "list");
-      const isFree = (g) => !ttCourses().some((x) => { const q = place(x); return q && q.d === g.d && q.p === g.p; });
-      const guesses = unplaced.map((c) => [c, guessSlot(c)]).filter(([, g]) => g && isFree(g));
       unplaced.forEach((c) => {
-        const g = guesses.find(([x]) => x === c), row = el("div", "item unplaced-row");
-        const b = el("button", "row-btn unplaced"); b.type = "button";
-        b.append(el("span", "t", c.name), el("span", "c", g ? `候補：${K.DAYS[g[1].d]}曜${g[1].p}限（締切の時刻から推測）` : "押して曜日と時限を選ぶ"));
-        b.addEventListener("click", () => openPlace(c, g && g[1]));
-        row.append(b);
-        if (g) {
-          const ok = el("button", "ghost guess-ok", "置く"); ok.type = "button";
-          ok.setAttribute("aria-label", `${c.name}を${K.DAYS[g[1].d]}曜${g[1].p}限に置く`);
-          ok.addEventListener("click", () => { tt[c.id] = { d: g[1].d, p: g[1].p }; saveTT(); renderTT(); cheer(`${K.DAYS[g[1].d]}曜${g[1].p}限に置いたよ`, "happy", () => { delete tt[c.id]; saveTT(); renderTT(); }); });
-          row.append(ok);
-        }
-        list.append(row);
+        const row = el("div", "item unplaced-row"), b = el("button", "row-btn unplaced"); b.type = "button";
+        b.append(el("span", "t", c.name), el("span", "c", "押して曜日と時限を選ぶ"));
+        b.addEventListener("click", () => openPlace(c));
+        row.append(b); list.append(row);
       });
       box.append(sec);
-      if (guesses.length > 1) {
-        const all = el("button", "ghost guess-all", `候補の${guesses.length}つをまとめて置く`); all.type = "button";
-        all.addEventListener("click", () => {
-          const prev = {}; const used = new Set();
-          guesses.forEach(([c, g]) => { const k = g.d + ":" + g.p; if (used.has(k)) return; used.add(k); prev[c.id] = tt[c.id]; tt[c.id] = { d: g.d, p: g.p }; });
-          saveTT(); renderTT();
-          cheer(`${Object.keys(prev).length}つ置いたよ。ちがったら授業を押して直してね`, "happy", () => { Object.keys(prev).forEach((k) => { if (prev[k] === undefined) delete tt[k]; else tt[k] = prev[k]; }); saveTT(); renderTT(); });
-        });
-        box.append(all);
-      }
       box.append(list);
     }
     if (past) {
@@ -1875,7 +1840,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "ttFix", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1890,6 +1855,7 @@
       + (other ? "\n\n※ 別の大学のMoodleで書き出したデータです。授業が合わないかもしれません。" : "")
       + (j.srv && !(srv && srv.id === j.srv.id) ? "\n\nフレンド・通知のつながりも、このデータのものに切り替わります。" : "");
     if (!confirm(msg)) return;
+    store.del("ttFix");   // 前の版で書き出したものなら、読み込んだあとに keepAuto が動く
     Object.entries(j.data).forEach(([k, v]) => { if (XFER_KEYS.includes(k)) localStorage.setItem(PFX + k, JSON.stringify(v)); });
     if (j.srv && j.srv.id && j.srv.secret) localStorage.setItem(PFX + "srv", JSON.stringify(j.srv));
     sessionStorage.setItem("moolet-imported", "1");
@@ -3493,7 +3459,7 @@
     const list = [
       ["データサイエンス演習", "月1限"], ["統計学Ⅱ", "月3限"], ["経営戦略論", "火2限"], ["英語コミュニケーションB", "水1限"],
       ["マーケティング論", "水4限"], ["情報処理応用", "木2限"], ["会計学基礎", "金3限"], ["ゼミナールⅡ", "金5限"],
-      ["キャリアデザイン", ""],   // 授業名に曜日・時限がない授業（締切の時刻から候補が出る）
+      ["キャリアデザイン", ""],   // まだ置いていない授業
     ];
     const courses = list.map(([n, h], i) => ({ id: 9001 + i, name: n, url: site + "/course/" + (i + 1), cat: "demo", start: 0, end: 0, hint: h }));
     const tasks = [
@@ -3506,12 +3472,7 @@
     const att = {};
     [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
     att[courses[4].id] = { url: null, at: Date.now(), past: "水 14:50", open: [{ id: "m1", title: "第10回 事後学修課題", url: site + "/mod/feedback/1" }] };
-    // キャリアデザイン：過去2回の木曜4限の終わりごろに締切があった、ことにする
-    const thu = [], d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    for (let k = 1; thu.length < 2 && k < 30; k++) { const d = new Date(d0); d.setDate(d0.getDate() - k); if (d.getDay() === 4) thu.push(d); }
-    const p4 = toMin((periods[3] || ["14:40", "16:10"])[1]);
-    const seen = { [courses[8].id]: thu.map((d) => Math.floor(d.getTime() / 1000) + p4 * 60 + 20 * 60) };
-    return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att, seen };
+    return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att };
   }
   let enterDemo = () => {};
   function setupDemo() {
@@ -3530,7 +3491,7 @@
     enterDemo = () => {
       const d = demoData();
       auth = d.auth; data = d.data; att = d.att;
-      store.set("auth", auth); store.set("data", data); store.set("att", att); store.set("seen", d.seen);
+      store.set("auth", auth); store.set("data", data); store.set("att", att); store.del("ttFix"); keepAuto();
       show("app"); setTab("tabHome"); render(); setStatus("デモ中");
     };
     // デモの中の Moodle へのリンクは開かない
@@ -3592,6 +3553,7 @@
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest("a.back")) { e.preventDefault(); history.length > 1 ? history.back() : (location.hash = ""); }
   });
+  keepAuto();
   if (DEMO) setupDemo();
   drawDate();
   if (route()) { /* 説明を先に見せる */ }

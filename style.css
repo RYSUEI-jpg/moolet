@@ -675,8 +675,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .unplaced-row .row-btn{flex:1;min-width:0;background:none;color:inherit;text-align:left;padding:10px 14px;display:grid;font-weight:400;border-radius:0}
 .unplaced-row .t{font-weight:700}
 .unplaced-row .c{font-size:var(--fs-sm);color:var(--muted)}
-.guess-ok{flex:none;margin:0 10px 0 0;min-height:44px;padding:0 16px}
-.guess-all{display:block;width:100%;margin:0 0 10px;min-height:44px}
 /* v0.9.55 自分で決めた時刻 */
 .my-times{margin:10px 0 6px;padding:12px 0 0;border-top:1px solid var(--line)}
 .my-h{display:block;font-size:var(--fs-body)}
@@ -845,7 +843,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .home-attbtn:active{transform:scale(.96)}
 .home-now .home-cls:not(.static){padding-right:84px}
 #tabFr .rank-lv{color:var(--muted);font-weight:500;font-size:var(--fs-xs)}
-.place-info{margin:-4px 0 8px;font-size:var(--fs-xs);color:var(--muted)}.place-info pre{white-space:pre-wrap;word-break:break-all;max-height:30vh;overflow:auto;background:var(--soft);padding:8px;border-radius:8px;font-size:var(--fs-xs)}
 /* v0.9.102 友だちの昔とった授業 */
 .fr-past{margin:10px 0;font-size:var(--fs-sm)}
 .fr-past summary{cursor:pointer;font-weight:600;padding:6px 0}

@@ -194,6 +194,17 @@
     return { y, h };
   }
 
+  // 今学期の授業の分類（v0.9.137）。締切のある授業の分類だけで決めると、締切のない時期に時間割から授業が消える。
+  // evCats：締切のある授業の分類、prev：同じ学期に前に決めた分類、guess：手がかりがなく1つだけ仮に選んだか
+  function termCats(all, evCats, prev, now) {
+    const m = now.getMonth(), y = m >= 3 ? now.getFullYear() : now.getFullYear() - 1, h = m >= 3 && m <= 8 ? 1 : 2;
+    const cats = new Set([...evCats, ...(prev || [])].filter(Boolean));
+    all.forEach((c) => { const k = catTerm(c.coursecategory); if (k && k.y === y && k.h === h) cats.add(c.coursecategory); });
+    if (cats.size) return { cats, guess: false };
+    all.filter((c) => !c.hidden && c.enddate * 1000 > now.getTime()).slice(0, 1).forEach((c) => cats.add(c.coursecategory));
+    return { cats, guess: true };
+  }
+
   const courseColor = (id) => PALETTE[Math.abs(Number(id) || 0) % PALETTE.length];
 
   // 残りは1つの単位で：1時間未満は分、48時間未満は時間、それ以上は日（v0.9.53、表記ゆれをなくした）
@@ -403,6 +414,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, termCats,
   };
 })(globalThis);
