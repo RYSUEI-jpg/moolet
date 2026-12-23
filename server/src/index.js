@@ -756,7 +756,9 @@ export function plan(user, now, sentKeys) {
   let att = null;
   const today = `${j.y}-${String(j.m).padStart(2, "0")}-${String(j.d).padStart(2, "0")}`;
   const newYear = (j.m === 12 && j.d >= 29) || (j.m === 1 && j.d <= 3);   // 年末年始は授業がない（v0.9.141）
-  if (p.att && !newYear && !(isDay(p.back) && today < p.back)) {
+  // 学期が替わってから一度も開いていない人の時間割は、前の学期のまま。終わった授業の出席を知らせ続けない（4/1 と 9/15 で替わる。v0.9.141）
+  const md = j.m * 100 + j.d, term0 = Date.UTC(md >= 401 ? j.y : j.y - 1, md >= 401 && md < 915 ? 3 : 8, md >= 401 && md < 915 ? 1 : 15) - 9 * H;
+  if (p.att && !newYear && !(user.updated < term0) && !(isDay(p.back) && today < p.back)) {
     const mins = j.h * 60 + j.mi;
     const tt = JSON.parse(user.ntt || "[]").filter((x) => x.w === j.dow && mins >= x.s - 5 && mins <= x.s + 20);
     for (const x of tt) {
@@ -786,7 +788,7 @@ const TTL_DAY = 12 * 3600, TTL_ATT = 90 * 60;   // 朝のまとめ・決めた�
 export async function tick(env) {
   if (env.STOP === "1") return;
   const now = Date.now();
-  const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push FROM users WHERE push IS NOT NULL").all()).results;
+  const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push, updated FROM users WHERE push IS NOT NULL").all()).results;
   for (const u of users) {
     try {
       const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
@@ -799,7 +801,7 @@ export async function tick(env) {
         const ks = keys.filter((k) => kind(k) === i);
         if (!ks.length) continue;
         if (m) {
-          const { ttl, ...body } = m, st = await sendPush(sub, body, env, ttl).catch(() => 599);
+          const { ttl, ...body } = m, st = await sendPush(sub, body, env, ttl).catch((e) => { console.log("push", u.id, e.message); return 599; });
           if (st === 404 || st === 410) { gone = true; break; }
           if (st >= 300) continue;   // 次の回にもう一度
         }
