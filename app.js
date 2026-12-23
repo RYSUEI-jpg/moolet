@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.138"
+  const APP_VERSION = "0.9.139"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -271,7 +271,8 @@
     }
   }).observe(document.body, { childList: true });
   {
-    let inner = null;   // 高さを固定した画面の、動く中身（v0.9.120）
+    let inner = null;   // 画面の中で別に動く所（授業を選ぶ一覧・色の一覧・グループ・チャット）。送ってある間は、下へ引いても画面を閉じず、一覧を戻す（v0.9.139）
+    const mover = (n, s) => { for (; n && n !== s; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
     const scrolled = (s) => s.scrollTop > 0 || (inner && inner.scrollTop > 0);
     let sh = null, back = null, y0 = 0, dy = 0, fromTop = false, h = 1, pts = [];
     document.addEventListener("touchstart", (e) => {
@@ -279,7 +280,7 @@
       if (!s || s.closest(".sheet-back").dataset.closing) return;
       // 取っ手のあたりを触ったか、いちばん上まで巻き戻っているときだけ引っぱれる
       const top = s.getBoundingClientRect().top, ty = e.touches[0].clientY;
-      fromTop = ty - top < 48; inner = e.target.closest(".sheet-scroll");
+      fromTop = ty - top < 48; inner = mover(e.target, s);
       if (!fromTop && scrolled(s)) return;
       sh = s; back = s.closest(".sheet-back"); y0 = ty; dy = 0; h = s.offsetHeight || 1; pts = [[ty, e.timeStamp]];
     }, { passive: true });
@@ -682,7 +683,7 @@
     // v0.9.108 5画面だけ（前は約20）。残りは「使い方」に。pet＝相棒をタップ、pre＝見せる前に開く画面
     const bell = $("btnNt").offsetParent !== null;
     const STEPS = [
-      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業か、次の授業が出ます。出席の画面がある授業は、右上の「出席」から出席できます。" },
+      { q: "#tabHome .home-now", pre: "tabHome", t: "ようこそ！ここがホーム", b: "いまの授業か、次の授業が出ます。出席の画面がある授業は、右上の「出席」でMoodleの出席画面が開きます。" },
       { q: "#topBuddy", pre: "tabHome", t: "相棒をなでてみよう", b: "光っている相棒をタップしてください。長押しすると、名前や性格を変えられます。", pet: true },
       { q: "#tabTasks .next-wrap, #tabTasks .empty, #tabTasks", pre: "tabTasks", t: "課題", b: "締切の近い順に並びます。提出したら「済」を押すと、一覧から外れます。" + (bell ? "締切の通知は、右上のベルから始められます。" : "") },
       { q: "#tabTT .grid-card", pre: "tabTT", t: "時間割", b: "空いているマスを押すと、授業を入れられます。" },
@@ -1505,7 +1506,7 @@
     });
     sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
       el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
-    back.append(sh); document.body.append(back); ok.focus();
+    back.append(sh); document.body.append(back); ok.focus({ preventScroll: true });
   }
   function openPicker(d, p, term) {
     const past = term && term !== curTerm();
@@ -1536,7 +1537,7 @@
       if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : placed.size ? "今学期の授業はぜんぶ置いてあります。" : "今学期の授業が、まだMoodleにありません。"));
       hits.forEach((c) => {
         const b = el("button", "pick-row"); b.type = "button";
-        b.append(el("span", "t", c.name), el("span", "c", c.cat || ""));
+        b.append(el("span", "t", c.name), el("span", "c", DEMO ? "" : c.cat || ""));
         b.addEventListener("click", () => {
           if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); checkAttendance(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
           ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
@@ -1693,7 +1694,7 @@
     } else sh.append(nk, open, cl, rm);
     back.append(sh);
     document.body.append(back);
-    cl.focus();
+    cl.focus({ preventScroll: true });   // 押したら上（授業名）から見えるように。下の「閉じる」まで動かさない（v0.9.139）
   }
 
   let unMore = false;
@@ -2061,7 +2062,7 @@
       } catch (e) { msg.className = "msg ng"; msg.textContent = "写真を読めませんでした。もう一度撮ってください。"; }
       ph.disabled = false;
     });
-    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, ph, fi, cl); back.append(sh); document.body.append(back); cl.focus();
+    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, ph, fi, cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
     const fail = (t) => { if (!on) return; stop(); v.hidden = true; again.hidden = false; ph.textContent = "写真を撮って読み取る"; msg.className = "msg ng"; msg.textContent = t; };
     const other = "下の「写真を撮って読み取る」なら、許可がなくても使えます。";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail("この開き方ではカメラを使えません。" + other);
@@ -3357,7 +3358,7 @@
     setStatus("更新中…");
     $("topBuddy").classList.add("loading");
     const lna = await lnaState();
-    if (lna === "prompt" && !store.get("lnaHint")) {
+    if (lna === "prompt" && !store.get("lnaHint") && store.get("tour", 0)) {   // はじめの案内と重なると読めないので、案内を見終えた次のときに
       store.set("lnaHint", 1);
       cheer("大学のWi-Fiだと「ローカルネットワーク」の確認が出ることがあるよ。大学のMoodleにつなぐだけだから「許可する」で大丈夫", "wink");
     }
