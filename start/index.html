@@ -3,188 +3,378 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Moolet｜Moodleの締切と時間割が、開いてすぐ見えるアプリ</title>
-<meta name="description" content="大学のMoodleの締切・時間割・出席を、スマホで開いてすぐ見られる無料アプリ。友だちとの空きコマも分かります。学生が作った非公式アプリです。">
-<meta property="og:title" content="Moolet｜次の締切まで、あと何時間？">
-<meta property="og:description" content="大学のMoodleの締切と時間割が、開いてすぐ見えるアプリ。無料、ストア不要。学生が作った非公式アプリです。">
+<title>Moolet｜出席画面まで、ひと押し。Moodleがすぐ開くアプリ</title>
+<meta name="description" content="大学のMoodleの出席画面が1回押すだけで開き、締切と時間割もすぐ見られる無料アプリ。友だちとの空きコマも分かります。学生が作った非公式アプリです。">
+<meta property="og:title" content="Moolet｜出席画面まで、ひと押し。">
+<meta property="og:description" content="Moodleの出席画面が、1回押すだけで開きます。締切と時間割も、開いてすぐ。無料、ストア不要。学生が作った非公式アプリです。">
 <meta property="og:image" content="https://moolet.pages.dev/icon-m-512.png">
 <meta property="og:url" content="https://moolet.pages.dev/start/">
-<meta name="theme-color" content="#2b7a57">
+<meta name="theme-color" content="#fbf8f1">
 <link rel="canonical" href="https://moolet.pages.dev/start/">
 <link rel="icon" href="../icon-m-192.png">
 <style>
-/* 色：緑（アイコン）を地に大きく使う。字はその濃い緑、柿色は締切だけ */
-:root{--green:#2b7a57;--deep:#174a34;--leaf:#e4f0e8;--white:#fff;--kaki:#b8431f;--soft:#4c6658;--pw:300px;--ph:560px;color-scheme:light}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{margin:0;background:var(--white);color:var(--deep);font:400 17px/1.85 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
-a{color:inherit}
-:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:6px}
-h1,h2,h3{font-weight:800;line-height:1.3;margin:0;text-wrap:balance;word-break:auto-phrase}
-p{margin:0}
+/* やわらかい時間割：角の丸いマスに丸い字。地は生成りと薄緑、濃い緑の面は1か所だけ。弾むのは相棒と出席ボタンだけ */
+@font-face{font-family:"Zen Maru";src:url(../vendor/zen-maru-start.woff2) format("woff2");font-weight:900;font-display:swap}
+:root{--ink:#20382d;--sub:#5b6d63;--bg:#fbf8f1;--pane:#eef4ea;--cell:#f3efe4;--mint:#dcebdd;--line:#e3e2d6;--green:#2b7a57;--ease:cubic-bezier(.22,1,.36,1);--pop:cubic-bezier(.3,1.35,.5,1);--maru:"Zen Maru","Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;color-scheme:light}
+*,*:before,*:after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.8 "Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden;overflow-x:clip}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px;border-radius:12px}
+h1,h2,p{margin:0}
+h2{font-family:var(--maru);font-weight:900;font-size:clamp(36px,10.4vw,72px);line-height:1.25;letter-spacing:.01em;font-feature-settings:"palt";text-align:center;text-wrap:balance;word-break:auto-phrase}
+h2 span{display:block}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.sub{color:var(--sub);font-size:clamp(17px,4.4vw,20px);line-height:1.75;margin:12px auto 0;max-width:24em;text-align:center;text-wrap:balance;word-break:auto-phrase}
 .inapp{display:none;background:#fff3d6;color:#5b4308;padding:12px 20px;font-size:15px;font-weight:700;text-align:center}.inapp.on{display:block}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:58px;padding:0 30px;border-radius:16px;font-size:18px;font-weight:800;text-decoration:none}
-.link{display:inline-flex;align-items:center;min-height:48px;font-weight:700;text-underline-offset:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 32px;border-radius:28px;background:var(--green);color:#fff;font-size:18px;font-weight:700;text-decoration:none;transition:transform .15s}
+.btn:active{transform:scale(.96)}
+.link{display:inline-flex;align-items:center;min-height:56px;color:var(--green);font-weight:700;text-underline-offset:6px;text-decoration-thickness:1.5px}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:64px;padding:0 20px;gap:12px;max-width:1200px;margin:0 auto}
+.logo{height:22px;width:auto;display:block;color:var(--green)}
+.top button{min-height:44px;padding:0 16px;background:var(--mint);border:0;border-radius:22px;font-size:14px;font-weight:700}.top button[hidden]{display:none}
 
-/* 上：緑の地に、本物のアプリが動くスマホを1台。下は緑の端で切る */
-.top{background:var(--green);color:var(--white);overflow:hidden}
-.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-.logo{height:26px;width:auto;display:block}
-.bar{padding:24px 0 0}
-.hero{padding:44px 0 0}
-.hero h1{font-size:clamp(40px,11.5vw,72px);line-height:1.18;letter-spacing:-.02em}
-.hero p{margin:18px 0 26px;font-size:17px;max-width:24em}
-.hero .btn{background:var(--white);color:var(--green);width:100%}
-.free{margin:12px 0 0!important;font-size:15px!important;text-align:center;max-width:none!important}
-.phone{position:relative;width:min(326px,84vw);height:470px;margin:40px auto 0;border-radius:40px 40px 0 0;background:#0f2f21;padding:9px 9px 0}
-.screen{position:relative;width:100%;height:100%;border-radius:32px 32px 0 0;overflow:hidden;background:#f7f2e8}
-.screen iframe{position:absolute;left:0;top:0;border:0;width:390px;height:720px;transform-origin:0 0;pointer-events:none}
-/* 機能：見出し→短い説明→その部分だけを実物の大きさで */
-.feats{display:grid;gap:72px;padding-top:72px;padding-bottom:0}
-.feat h2{font-size:28px}
-.feat p{margin-top:10px;max-width:26em}
-.view{position:relative;margin-top:22px;background:var(--leaf);border-radius:26px;padding:16px;overflow:hidden}
-.view iframe{display:block;width:100%;height:400px;border:0;background:transparent;color-scheme:light}
-.view.crop{padding-bottom:0}.view.crop:after{content:"";position:absolute;left:0;right:0;bottom:0;height:56px;background:linear-gradient(transparent,var(--leaf));pointer-events:none}
-.still iframe{pointer-events:none}
-.nt{display:grid;gap:10px}
-.nt div{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:start;background:var(--white);border-radius:18px;padding:14px 16px;font-size:15px;line-height:1.6}
-.nt img{border-radius:10px;display:block}.nt b{display:block;font-size:16px}.nt span span{color:var(--soft)}
+/* 1 マス目の見出し */
+.board{container-type:inline-size;max-width:1200px;margin:0 auto}
+.grid{--n:4;--g:7px;--p:16px;--w:100vw;--u:calc((var(--w) - var(--p)*2 - var(--g)*(var(--n) - 1))/var(--n));position:relative;display:grid;grid-template-columns:repeat(var(--n),1fr);grid-auto-rows:var(--u);gap:var(--g);padding:0 var(--p)}
+@supports (width:1cqw){.grid{--w:100cqw}}
+.ch,.hole{border-radius:calc(var(--u)*.24);background:var(--cell);transition:scale .25s var(--ease)}
+.ch{display:grid;place-items:center;font-family:var(--maru);font-weight:900;font-size:calc(var(--u)*.7);line-height:1;overflow:hidden;background:#fff}
+.ch.k{background:var(--mint);color:var(--green)}
+.ch b{font-weight:inherit;display:block}
+.js .ch b{transform:translateY(24px);opacity:0}.js .on .ch b{transform:none;opacity:1;transition:transform .6s var(--ease),opacity .4s;transition-delay:calc(var(--i)*50ms + .1s)}
+.hole{position:relative;overflow:hidden;cursor:pointer;padding:0;border:0}
+.hole .bud{position:absolute;left:50%;margin-left:calc(var(--u)*-.35);bottom:calc(var(--u)*-.05);width:calc(var(--u)*.7);transform:translateY(118%);transition:transform .5s var(--pop)}
+.hole.up .bud{transform:none}.hole.up .bud.hop{animation:hop .62s var(--pop)}
+.maru{place-self:center;width:94%;height:94%;border-radius:50%;border:0;padding:0;background:var(--green);color:#fff;font-family:var(--maru);font-weight:900;font-size:calc(var(--u)*.27);transition:transform .15s}
+.maru:active,.pushed .maru{transform:scale(.92)}
+.js .maru{scale:0}.js .on .maru{scale:1;transition:scale .5s var(--pop) .75s,transform .15s}
+.pushed .ch{animation:wave .5s var(--ease) calc((10 - var(--i))*45ms)}
+@keyframes wave{45%{transform:scale(.94);background:var(--mint)}}
+.lead{padding:24px 20px 0;text-align:center}
+.lead p{font-size:18px;line-height:1.75;text-wrap:balance;word-break:auto-phrase}
+.lead div{display:flex;flex-wrap:wrap;justify-content:center;gap:0 20px;margin-top:16px}
+.lead small{display:block;margin-top:4px;color:var(--sub);font-size:14px}
 
-.sec{padding:76px 0 0}
-.sec h2{font-size:30px}
-.sec>.wrap>p{margin-top:14px;max-width:34em}
-/* パスワードの行き先の図 */
-.route{margin:28px 0 0;padding:0;list-style:none;display:grid;gap:0;max-width:620px}
-.route li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:14px;padding:18px 0;border-bottom:2px solid var(--leaf)}
-.route b{font-size:18px;line-height:1.5}
-.route span{font-weight:800;font-size:16px;white-space:nowrap}
-.yes{color:var(--green)}.no{color:var(--kaki)}
-.note{font-size:15px;color:var(--soft)}
-.how{margin:28px 0 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:26px}
-.how li{counter-increment:n;display:grid;grid-template-columns:52px 1fr;align-items:start}
-.how li:before{content:counter(n);font-size:40px;font-weight:800;line-height:1;color:var(--green)}
-.how b{font-size:19px;line-height:1.5;display:block}
-.qa{margin-top:18px}
-.qa details{border-bottom:2px solid var(--leaf)}
-.qa summary{min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:700;cursor:pointer;list-style:none}
+/* 2 スマホ：濃い緑はここだけ */
+.show{background:var(--green);color:#fff;border-radius:44px;margin:72px 10px 0;padding:64px 0 0;overflow:hidden}
+.show .bud{--c:#fff}.show .bud .w{stroke:#20382d}.show .bud .ln{stroke:#fff}
+.show .sub{color:#d9ebdf}
+.again{position:relative;z-index:4;display:block;width:100%;min-height:56px;background:var(--green);border:0;color:#fff;font-size:15px;font-weight:700}
+.act{padding:112px 0 0}
+.pane{background:var(--pane);border-radius:36px;margin-top:36px}
+
+/* 3 締切：奥から相棒が走ってきて、画面にぶつかり、落ちて、通知の上に着地する */
+.crash{position:relative;overflow:hidden;padding-bottom:20px}
+.far{position:relative;height:100vh;height:100svh;padding-top:13vh}
+.far h2 i{font-style:normal;display:inline-block;white-space:nowrap}.far h2 b{display:inline-block;font-weight:inherit}
+.dude{position:absolute;z-index:3;left:50%;top:52vh;top:52svh;width:200px;margin:-107px 0 0 -100px;pointer-events:none;will-change:transform}
+.dude .bud{width:100%}
+.dude .legs{animation:waddle .26s ease-in-out infinite alternate;transform-origin:50% 100%}
+.dude.stop .legs{animation:none}
+@keyframes waddle{from{transform:rotate(-9deg) translateY(0)}to{transform:rotate(9deg) translateY(-7%)}}
+.dude .ow{display:none}.dude.hit .ow{display:block}.dude.hit .open,.dude.hit .shut,.dude.hit .joy{display:none}
+.peta{position:absolute;z-index:4;left:50%;top:30vh;top:30svh;margin-left:70px;font-family:var(--maru);font-weight:900;font-size:34px;color:var(--green);opacity:0;transform:rotate(12deg);pointer-events:none}
+.js .dude{visibility:hidden}.js .go .dude{visibility:visible}
+.pops{position:relative;display:grid;gap:10px;max-width:420px;margin:150px auto 0;padding:0 20px}
+.pops .note{border-radius:22px;box-shadow:0 8px 24px rgba(32,56,45,.08)}
+.js .pops .note{opacity:0;transform:translateY(24px) scale(.97)}.js .pops .note.on{opacity:1;transform:none;transition:transform .5s var(--pop),opacity .3s}
+
+/* 4 空きコマ */
+.free .board{margin-top:34px;max-width:760px}
+.tt.grid{--n:5;grid-template-columns:2.4em repeat(5,1fr);grid-template-rows:2em;--u:calc((var(--w) - var(--p)*2 - var(--g)*5 - 2.4em)/5)}
+.tt b{display:grid;place-items:center;font-size:15px;font-weight:700;color:var(--sub)}
+.tt i{font-style:normal;display:grid;place-items:center;font-family:var(--maru);font-weight:900;font-size:calc(var(--u)*.25);position:relative;overflow:hidden;border-radius:calc(var(--u)*.24);background:var(--cell)}
+.tt i.a:before,.tt i.p:before{content:"";position:absolute;inset:0;background:var(--green);opacity:0;border-radius:inherit}
+.tt i.p:before{background:#c5dfca}
+.tt i span{position:relative}.tt i.a{color:#fff}
+.js .tt i span{opacity:0}.tt.in i:before{opacity:1;transition:opacity .5s calc(var(--i)*70ms)}
+.js .tt.in i span{opacity:1;transition:opacity .4s calc(var(--i)*70ms + .2s)}
+.tt .bud{position:absolute;left:50%;margin-left:calc(var(--u)*-.37);bottom:calc(var(--u)*-.05);width:calc(var(--u)*.74)}.tt .nap .bud{--c:#fff}.tt .nap .z{fill:#fff}.tt .nap .ln{stroke:#20382d}
+
+/* 5 パスワード */
+.lock{padding:44px 20px 48px;text-align:center}
+.poke{display:block;width:150px;margin:0 auto;padding:0;border:0;background:none}
+.poke .bud{width:100%}
+.dots{display:flex;align-items:center;justify-content:center;height:64px;max-width:340px;margin:-6px auto 0;position:relative;background:#fff;border-radius:22px;box-shadow:0 8px 24px rgba(32,56,45,.08);font-size:24px;letter-spacing:.24em;padding-left:.24em}
+.who{list-style:none;margin:18px auto 0;padding:4px 22px;max-width:640px;background:#fff;border-radius:26px}
+.who li{display:flex;justify-content:space-between;align-items:center;min-height:58px;font-weight:700}.who li+li{border-top:1px solid var(--line)}.who b{color:var(--sub)}.who .y{color:var(--green)}
+.fine{font-size:15px;color:var(--sub);max-width:36em;margin:26px auto 0}
+
+.how{list-style:none;counter-reset:n;margin:34px auto 0;padding:0;display:grid;gap:10px;max-width:640px}
+.how li{counter-increment:n;display:grid;grid-template-columns:52px 1fr;gap:16px;align-items:center;background:#fff;border-radius:26px;padding:16px 20px 16px 16px;color:var(--sub);line-height:1.6;font-size:16px}
+.how li:before{content:counter(n);display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:var(--mint);font-family:var(--maru);font-weight:900;font-size:26px;color:var(--green)}
+.how b{display:block;font-size:18px;color:var(--ink)}
+.bye{text-align:center}.bye .btn{margin-top:22px}
+.bye .board{margin-top:48px;max-width:760px}.five.grid{--n:5;padding-bottom:28px}
+/* 相棒 */
+.bud{display:block;overflow:visible;width:120px}
+.mm{fill:var(--c,var(--green))}.ac{fill:var(--c,var(--green))}.st{fill:none;stroke:var(--c,var(--green));stroke-width:34;stroke-linecap:round}
+.w{fill:#fff;stroke:var(--ink);stroke-width:14}.pu{fill:var(--ink);transition:transform .25s ease-out}
+.ln{fill:none;stroke:var(--ink);stroke-width:30;stroke-linecap:round;display:none}
+.sleep .open,.shut2 .open,.joy2 .open,.peek .e0 .open{display:none}
+.sleep .shut,.shut2 .shut,.peek .e0 .shut,.joy2 .joy,.worry .brow{display:block}
+.z{font:700 170px/1 sans-serif;fill:var(--sub)}
+.e .open{transform-box:fill-box;transform-origin:50% 50%;animation:blink 4.4s infinite}
+.two .open{animation-delay:-1.3s}.cast .bud:nth-child(2n) .open{animation-delay:-2.2s}.cast .bud:nth-child(3) .open{animation-delay:-.9s}
+@keyframes blink{0%,93%,100%{transform:none}96%{transform:scaleY(.06)}}
+.bud{transform-origin:50% 100%}.bud g,.bud .mm{transform-origin:404px 0}
+.bud.hop{animation:hop .62s cubic-bezier(.3,1.5,.5,1)}
+.sleep.bud .mm,.sleep.bud .ac,.sleep.bud .e{animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{transform:scaleY(.955)}}
+.z{animation:zz 3.2s ease-in-out infinite}
+@keyframes zz{0%{opacity:0;transform:none}30%{opacity:1}100%{opacity:0;transform:translate(70px,-150px)}}
+.worry .brow,.worry .open{animation:fret 1.5s ease-in-out infinite}
+@keyframes fret{0%,60%,100%{transform:none}68%,84%{transform:translateX(-9px)}76%,92%{transform:translateX(9px)}}
+
+.scene{position:relative;width:300px;margin:112px auto 0}
+.scene .bud{position:absolute;left:50%;top:-88px;width:128px;margin-left:-64px;transition:transform .8s var(--ease)}
+.phone{position:relative;height:400px;padding:8px 8px 0;border-radius:46px 46px 0 0;background:#1c1f1d;text-align:left}
+.scr{position:relative;height:100%;border-radius:38px 38px 0 0;overflow:hidden;background:#f7f2e8;color:#2a2520;font-size:12px;line-height:1.5}
+.app,.mdl{position:absolute;inset:0;padding:22px 16px;transition:transform .55s var(--ease)}
+.app .d{font-size:11px;color:#6d655b}.app .lg{height:17px;color:#2a2520;margin:4px 0 18px}
+.cd{position:relative;background:#fffdf8;border:1px solid #e6decf;border-radius:20px;padding:16px 14px}
+.cd i,.ls i{font-style:normal;color:#6d655b;display:block}
+.cd b{display:block;font-size:19px;line-height:1.35;margin-top:2px}
+.att{position:absolute;right:12px;top:14px;width:74px;height:74px;border-radius:50%;border:0;padding:0;background:var(--green);color:#fff;font-weight:700;font-size:17px;transition:transform .16s}
+.cd .nx{display:flex;gap:12px;border-top:1px solid #e6decf;margin-top:18px;padding-top:11px}
+.app h3{font-size:13px;margin:20px 2px 8px}
+.ls{background:#fffdf8;border:1px solid #e6decf;border-radius:18px}
+.ls div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 14px}.ls div+div{border-top:1px solid #e6decf}
+.ls b{font-size:13px;display:block}.ls em{font-style:normal;font-weight:700;color:#b93a25;white-space:nowrap}
+.mdl{background:#fff;padding:0;transform:translateX(101%);color:#1c1f1d}
+.mdl .bar{display:flex;align-items:center;height:52px;padding:8px 16px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:700}
+.mdl .in{padding:22px 18px}.mdl .in b{display:block;font-size:20px;line-height:1.4}.mdl .in i{font-style:normal;color:var(--sub);font-size:13px}
+.here{margin-top:26px!important;padding:18px;border-radius:18px;background:#eef4ea;color:#20382d;font-size:15px;line-height:1.7;font-weight:700;text-align:center}
+.tip{position:absolute;z-index:5;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(28,31,29,.3);opacity:0;pointer-events:none;transition:transform .75s var(--ease),opacity .25s}
+.tip.on{opacity:1}.tip:after{content:"";position:absolute;inset:0;border-radius:50%}
+.tip.tap:after{animation:ring .5s ease-out;background:rgba(28,31,29,.35)}
+@keyframes ring{to{transform:scale(2.1);opacity:0}}
+.hit .att{transform:scale(.88)}
+.open2 .app{transform:translateX(-26%)}.open2 .mdl{transform:none}
+@keyframes hop{0%{transform:none}22%{transform:scale(1.08,.88)}55%{transform:translateY(-30px) scale(.96,1.05)}100%{transform:none}}
+.note{position:relative;z-index:2;display:grid;grid-template-columns:42px 1fr;gap:13px;text-align:left;background:#fff;border-radius:22px;padding:15px 17px;font-size:15px;line-height:1.55;box-shadow:0 10px 34px rgba(28,31,29,.09)}
+.note img{display:block;border-radius:11px}.note b{display:flex;justify-content:space-between}.note time{font-weight:400;font-size:14px;color:var(--sub)}
+.qa{margin:34px auto 0;max-width:720px;text-align:left}
+.qa details{border-top:1px solid var(--line)}.qa details:last-child{border-bottom:1px solid var(--line)}
+.qa summary{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:14px;font-weight:700;cursor:pointer;list-style:none}
 .qa summary::-webkit-details-marker{display:none}
-.qa summary:after{content:"";flex:none;width:11px;height:11px;border-right:2.5px solid var(--green);border-bottom:2.5px solid var(--green);transform:translateY(-3px) rotate(45deg);transition:transform .2s}
+.qa summary:after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-3px) rotate(45deg);transition:transform .2s}
 .qa details[open] summary:after{transform:translateY(3px) rotate(225deg)}
-.qa details p{padding:0 0 20px;max-width:36em}
-/* 終わり：大きな M の谷間から、目がのぞく */
-.end{margin-top:88px;background:var(--leaf);overflow:hidden;text-align:center}
-.end .wrap{padding-top:64px}
-.end h2{font-size:30px;margin-bottom:24px}
-.end .btn{background:var(--green);color:var(--white)}
-.big{display:block;width:min(560px,92vw);margin:34px auto -9%}
-.big .e{transition:transform .25s ease-out}
-footer{background:var(--deep);color:#dcebe2;font-size:14px;line-height:1.8;padding:26px 0 calc(30px + env(safe-area-inset-bottom))}
-footer nav{display:flex;flex-wrap:wrap;gap:4px 22px;margin-bottom:10px}footer nav a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+.qa details p{padding:0 0 22px;color:var(--sub)}
+footer{position:relative;background:var(--pane);color:var(--sub);font-size:14px;line-height:1.75;padding:20px 0 calc(28px + env(safe-area-inset-bottom))}
+footer nav{display:flex;flex-wrap:wrap;gap:2px 22px;margin-bottom:6px}footer nav a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink)}
 
-@media (min-width:860px){
-  .cols{display:grid;grid-template-columns:1fr 360px;gap:0 72px;align-items:end}
-  .hero{padding:0 0 110px;align-self:center}
-  .hero .btn{width:auto}.free{text-align:left}
-  .phone{height:min(620px,78svh);margin-top:36px}
-  .feats{grid-template-columns:1fr 1fr;gap:96px 56px;padding-top:110px}
-  .feat h2{font-size:32px}
-  .sec{padding-top:120px}.sec h2,.end h2{font-size:42px}
-  .how{grid-template-columns:repeat(3,1fr);gap:40px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.k-neko{--c:#d0702a}.k-me{--c:#4f9a34}.k-m{--c:#2b7a57}.k-tuno{--c:#cf4f78}.k-yoru{--c:#4a4f9c}
+
+@media (min-width:820px){
+  .grid{--n:8;--g:12px;--p:32px}.tt.grid,.five.grid{--p:20px}.tt.grid{--n:5}
+  .ch,.hole,.maru{grid-area:var(--d)!important}.five .hole{grid-area:auto!important}
+  .top{padding:0 32px;min-height:80px}.lead{padding-top:36px}.lead p{font-size:21px}
+  .show{margin:100px 24px 0;padding-top:90px;border-radius:60px}.show .cols{display:grid;grid-template-columns:1fr 340px;gap:40px;align-items:end}.show .say{align-self:center}.show h2,.show .sub{text-align:left;margin-left:0}
+  .scene{width:340px;margin:50px 0 0}.phone{height:520px}.scr{font-size:13px}
+  .act{padding-top:170px}.lock{padding:64px 20px 70px}.poke{width:190px}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.big .e,.qa summary:after{transition:none}}
+/* 「動きを減らす」の人：大きく動くものを止め、その場の切り替わりは残す。上のボタンで動きを付けられる */
+.calm .js-none{display:none}
+.calm .app,.calm .mdl{transform:none!important;transition:opacity .35s}.calm .mdl{opacity:0}.calm .open2 .mdl{opacity:1}
+.calm .tip{transition:opacity .25s}
+.calm .ch b,.calm .on .ch b{transform:none!important;transition:none}.calm .pushed .ch{animation:none}
+.calm .hole .bud{transform:none;opacity:0;transition:opacity .35s}.calm .hole.up .bud{opacity:1}
+.calm .bud.hop,.calm .hole.up .bud.hop{animation:nod .5s ease-in-out}@keyframes nod{50%{transform:translateY(-6px)}}
+.calm .far{height:auto;padding-top:112px}.calm .dude{visibility:visible;position:relative;left:auto;top:auto;width:130px;margin:34px auto -14px;transform:none!important}.calm .legs{animation:none!important}.calm .peta{display:none}
+.calm .pops{margin-top:0}.calm .pops .note{transform:none}
+.calm .worry .brow,.calm .worry .open{animation:none}
 </style>
 </head>
 <body>
+<script>document.documentElement.classList.add("js");if(matchMedia("(prefers-reduced-motion:reduce)").matches)document.documentElement.classList.add("calm")</script>
 <div class="inapp" id="inapp"><a href="?openExternalBrowser=1">ChromeかSafariで開き直す</a></div>
-<div class="top"><div class="wrap">
-  <div class="bar"><svg class="logo" role="img" aria-label="Moolet" xmlns="http://www.w3.org/2000/svg" viewBox="28 -730 3162 750"><title>Moolet</title><path fill="currentColor" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8ZM1089 18Q1043 18 996.0 -0.5Q949 -19 909.5 -53.5Q870 -88 846.5 -136.5Q823 -185 823 -245Q823 -300 844.0 -348.0Q865 -396 901.5 -432.5Q938 -469 985.5 -490.0Q1033 -511 1087 -511Q1161 -511 1221.0 -475.5Q1281 -440 1317.0 -380.0Q1353 -320 1353 -246Q1353 -183 1329.0 -134.0Q1305 -85 1266.0 -51.0Q1227 -17 1180.5 0.5Q1134 18 1089 18ZM1087 -165Q1102 -165 1121.5 -172.5Q1141 -180 1155.5 -198.0Q1170 -216 1170 -247Q1170 -272 1159.5 -290.0Q1149 -308 1130.0 -318.0Q1111 -328 1086 -328Q1064 -328 1046.0 -317.5Q1028 -307 1017.0 -288.5Q1006 -270 1006 -246Q1006 -216 1020.0 -198.0Q1034 -180 1053.0 -172.5Q1072 -165 1087 -165ZM1647 18Q1601 18 1554.0 -0.5Q1507 -19 1467.5 -53.5Q1428 -88 1404.5 -136.5Q1381 -185 1381 -245Q1381 -300 1402.0 -348.0Q1423 -396 1459.5 -432.5Q1496 -469 1543.5 -490.0Q1591 -511 1645 -511Q1719 -511 1779.0 -475.5Q1839 -440 1875.0 -380.0Q1911 -320 1911 -246Q1911 -183 1887.0 -134.0Q1863 -85 1824.0 -51.0Q1785 -17 1738.5 0.5Q1692 18 1647 18ZM1645 -165Q1660 -165 1679.5 -172.5Q1699 -180 1713.5 -198.0Q1728 -216 1728 -247Q1728 -272 1717.5 -290.0Q1707 -308 1688.0 -318.0Q1669 -328 1644 -328Q1622 -328 1604.0 -317.5Q1586 -307 1575.0 -288.5Q1564 -270 1564 -246Q1564 -216 1578.0 -198.0Q1592 -180 1611.0 -172.5Q1630 -165 1645 -165ZM2167 9Q2121 9 2086.5 5.0Q2052 1 2028.0 -11.0Q2004 -23 1989.0 -45.5Q1974 -68 1967.0 -104.5Q1960 -141 1960 -196V-639Q1960 -662 1964.0 -682.5Q1968 -703 1987.0 -716.5Q2006 -730 2051 -730Q2096 -730 2114.5 -716.5Q2133 -703 2137.0 -682.0Q2141 -661 2141 -638V-207Q2141 -192 2141.5 -183.5Q2142 -175 2144.5 -171.0Q2147 -167 2152.5 -166.5Q2158 -166 2168 -166Q2181 -166 2195.5 -162.5Q2210 -159 2220.5 -141.5Q2231 -124 2231 -81Q2231 -36 2220.5 -17.0Q2210 2 2195.0 5.5Q2180 9 2167 9ZM2524 20Q2449 20 2397.0 -4.5Q2345 -29 2313.0 -68.5Q2281 -108 2266.0 -154.0Q2251 -200 2251 -243Q2251 -322 2286.0 -382.0Q2321 -442 2383.0 -476.0Q2445 -510 2525 -510Q2587 -510 2631.0 -490.0Q2675 -470 2702.5 -439.0Q2730 -408 2743.0 -373.0Q2756 -338 2756 -308Q2756 -251 2728.0 -221.0Q2700 -191 2656 -191H2443Q2447 -175 2459.5 -163.5Q2472 -152 2491.0 -145.5Q2510 -139 2532 -139Q2554 -139 2571.0 -141.5Q2588 -144 2600.5 -148.0Q2613 -152 2623.5 -156.0Q2634 -160 2642.5 -162.5Q2651 -165 2659 -165Q2677 -165 2692.0 -153.0Q2707 -141 2719 -117Q2726 -104 2729.0 -92.5Q2732 -81 2732 -71Q2732 -41 2707.5 -21.0Q2683 -1 2637.0 9.5Q2591 20 2524 20ZM2443 -285H2555Q2569 -285 2575.5 -291.0Q2582 -297 2582 -309Q2582 -322 2574.5 -331.0Q2567 -340 2554.0 -344.5Q2541 -349 2523 -349Q2499 -349 2481.0 -339.5Q2463 -330 2453.5 -315.5Q2444 -301 2443 -285ZM3073 9Q3020 9 2981.0 -3.0Q2942 -15 2916.5 -40.0Q2891 -65 2878.5 -103.0Q2866 -141 2866 -192V-580Q2866 -603 2870.0 -622.5Q2874 -642 2893.0 -654.5Q2912 -667 2957 -667Q3001 -667 3020.0 -653.5Q3039 -640 3043.0 -619.0Q3047 -598 3047 -576V-201Q3047 -190 3048.5 -182.5Q3050 -175 3053.0 -171.0Q3056 -167 3061.0 -165.0Q3066 -163 3074 -163Q3100 -163 3120.5 -159.0Q3141 -155 3152.5 -138.0Q3164 -121 3164 -81Q3164 -36 3150.0 -17.0Q3136 2 3115.0 5.5Q3094 9 3073 9ZM2845 -493H2962L3100 -498Q3122 -498 3142.5 -494.0Q3163 -490 3176.5 -471.0Q3190 -452 3190 -406Q3190 -364 3176.5 -345.0Q3163 -326 3142.5 -321.0Q3122 -316 3099 -316L2972 -319H2841Q2807 -321 2794.0 -341.0Q2781 -361 2781 -407Q2781 -450 2797.0 -471.5Q2813 -493 2845 -493Z"/></svg></div>
-  <div class="cols">
-    <header class="hero">
-      <h1>次の締切まで、あと何時間？</h1>
-      <p>Mooletは、大学のMoodleの締切と時間割が、開いてすぐ見えるスマホアプリです。</p>
-      <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
-      <p class="free">無料。ストアからのダウンロードはいりません。</p>
-    </header>
-    <div class="phone" aria-hidden="true"><div class="screen"><iframe id="app" src="../?demo&amp;embed=home" title="Mooletのホーム画面" tabindex="-1" inert></iframe></div></div>
-  </div>
-</div></div>
-
+<div class="top"><svg class="logo" role="img" aria-label="Moolet" xmlns="http://www.w3.org/2000/svg" viewBox="28 -730 3162 750"><title>Moolet</title><path fill="currentColor" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8ZM1089 18Q1043 18 996.0 -0.5Q949 -19 909.5 -53.5Q870 -88 846.5 -136.5Q823 -185 823 -245Q823 -300 844.0 -348.0Q865 -396 901.5 -432.5Q938 -469 985.5 -490.0Q1033 -511 1087 -511Q1161 -511 1221.0 -475.5Q1281 -440 1317.0 -380.0Q1353 -320 1353 -246Q1353 -183 1329.0 -134.0Q1305 -85 1266.0 -51.0Q1227 -17 1180.5 0.5Q1134 18 1089 18ZM1087 -165Q1102 -165 1121.5 -172.5Q1141 -180 1155.5 -198.0Q1170 -216 1170 -247Q1170 -272 1159.5 -290.0Q1149 -308 1130.0 -318.0Q1111 -328 1086 -328Q1064 -328 1046.0 -317.5Q1028 -307 1017.0 -288.5Q1006 -270 1006 -246Q1006 -216 1020.0 -198.0Q1034 -180 1053.0 -172.5Q1072 -165 1087 -165ZM1647 18Q1601 18 1554.0 -0.5Q1507 -19 1467.5 -53.5Q1428 -88 1404.5 -136.5Q1381 -185 1381 -245Q1381 -300 1402.0 -348.0Q1423 -396 1459.5 -432.5Q1496 -469 1543.5 -490.0Q1591 -511 1645 -511Q1719 -511 1779.0 -475.5Q1839 -440 1875.0 -380.0Q1911 -320 1911 -246Q1911 -183 1887.0 -134.0Q1863 -85 1824.0 -51.0Q1785 -17 1738.5 0.5Q1692 18 1647 18ZM1645 -165Q1660 -165 1679.5 -172.5Q1699 -180 1713.5 -198.0Q1728 -216 1728 -247Q1728 -272 1717.5 -290.0Q1707 -308 1688.0 -318.0Q1669 -328 1644 -328Q1622 -328 1604.0 -317.5Q1586 -307 1575.0 -288.5Q1564 -270 1564 -246Q1564 -216 1578.0 -198.0Q1592 -180 1611.0 -172.5Q1630 -165 1645 -165ZM2167 9Q2121 9 2086.5 5.0Q2052 1 2028.0 -11.0Q2004 -23 1989.0 -45.5Q1974 -68 1967.0 -104.5Q1960 -141 1960 -196V-639Q1960 -662 1964.0 -682.5Q1968 -703 1987.0 -716.5Q2006 -730 2051 -730Q2096 -730 2114.5 -716.5Q2133 -703 2137.0 -682.0Q2141 -661 2141 -638V-207Q2141 -192 2141.5 -183.5Q2142 -175 2144.5 -171.0Q2147 -167 2152.5 -166.5Q2158 -166 2168 -166Q2181 -166 2195.5 -162.5Q2210 -159 2220.5 -141.5Q2231 -124 2231 -81Q2231 -36 2220.5 -17.0Q2210 2 2195.0 5.5Q2180 9 2167 9ZM2524 20Q2449 20 2397.0 -4.5Q2345 -29 2313.0 -68.5Q2281 -108 2266.0 -154.0Q2251 -200 2251 -243Q2251 -322 2286.0 -382.0Q2321 -442 2383.0 -476.0Q2445 -510 2525 -510Q2587 -510 2631.0 -490.0Q2675 -470 2702.5 -439.0Q2730 -408 2743.0 -373.0Q2756 -338 2756 -308Q2756 -251 2728.0 -221.0Q2700 -191 2656 -191H2443Q2447 -175 2459.5 -163.5Q2472 -152 2491.0 -145.5Q2510 -139 2532 -139Q2554 -139 2571.0 -141.5Q2588 -144 2600.5 -148.0Q2613 -152 2623.5 -156.0Q2634 -160 2642.5 -162.5Q2651 -165 2659 -165Q2677 -165 2692.0 -153.0Q2707 -141 2719 -117Q2726 -104 2729.0 -92.5Q2732 -81 2732 -71Q2732 -41 2707.5 -21.0Q2683 -1 2637.0 9.5Q2591 20 2524 20ZM2443 -285H2555Q2569 -285 2575.5 -291.0Q2582 -297 2582 -309Q2582 -322 2574.5 -331.0Q2567 -340 2554.0 -344.5Q2541 -349 2523 -349Q2499 -349 2481.0 -339.5Q2463 -330 2453.5 -315.5Q2444 -301 2443 -285ZM3073 9Q3020 9 2981.0 -3.0Q2942 -15 2916.5 -40.0Q2891 -65 2878.5 -103.0Q2866 -141 2866 -192V-580Q2866 -603 2870.0 -622.5Q2874 -642 2893.0 -654.5Q2912 -667 2957 -667Q3001 -667 3020.0 -653.5Q3039 -640 3043.0 -619.0Q3047 -598 3047 -576V-201Q3047 -190 3048.5 -182.5Q3050 -175 3053.0 -171.0Q3056 -167 3061.0 -165.0Q3066 -163 3074 -163Q3100 -163 3120.5 -159.0Q3141 -155 3152.5 -138.0Q3164 -121 3164 -81Q3164 -36 3150.0 -17.0Q3136 2 3115.0 5.5Q3094 9 3073 9ZM2845 -493H2962L3100 -498Q3122 -498 3142.5 -494.0Q3163 -490 3176.5 -471.0Q3190 -452 3190 -406Q3190 -364 3176.5 -345.0Q3163 -326 3142.5 -321.0Q3122 -316 3099 -316L2972 -319H2841Q2807 -321 2794.0 -341.0Q2781 -361 2781 -407Q2781 -450 2797.0 -471.5Q2813 -493 2845 -493Z"/></svg><button type="button" id="motion" hidden>動きをつける</button></div>
+<header class="board">
+  <h1 class="vh">出席画面まで、ひと押し。</h1>
+  <div class="grid" id="board"><span class="ch k" aria-hidden="true" style="--i:0;grid-area:1/1;--d:1/1"><b>出</b></span><span class="ch k" aria-hidden="true" style="--i:1;grid-area:1/2;--d:1/2"><b>席</b></span><span class="ch k" aria-hidden="true" style="--i:2;grid-area:1/3;--d:1/3"><b>画</b></span><span class="ch k" aria-hidden="true" style="--i:3;grid-area:1/4;--d:1/4"><b>面</b></span><button type="button" class="hole" tabindex="-1" aria-hidden="true" style="grid-area:2/1;--d:1/7"><svg class="bud k-me look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path class="st" d="M404 -560 L404 -800"/><path d="M404 -790 C340 -880 240 -860 230 -810 C300 -770 370 -770 404 -790 Z M404 -790 C470 -880 570 -860 580 -810 C510 -770 440 -770 404 -790 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><span class="ch " aria-hidden="true" style="--i:4;grid-area:2/2;--d:1/5"><b>ま</b></span><span class="ch " aria-hidden="true" style="--i:5;grid-area:2/3;--d:1/6"><b>で</b></span><button type="button" class="hole" tabindex="-1" aria-hidden="true" style="grid-area:2/4;--d:1/8"><svg class="bud k-neko look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path d="M40 -600 L90 -850 L250 -690 Z M770 -600 L720 -850 L560 -690 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><span class="ch " aria-hidden="true" style="--i:6;grid-area:3/1;--d:2/4"><b>ひ</b></span><span class="ch " aria-hidden="true" style="--i:7;grid-area:3/2;--d:2/5"><b>と</b></span><button type="button" class="hole" tabindex="-1" aria-hidden="true" style="grid-area:3/3;--d:2/1"><svg class="bud k-yoru look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path fill="#e8b931" d="M700 -870 A70 70 0 1 0 790 -760 A55 55 0 1 1 700 -870 Z"/><path fill="#e8b931" d="M110 -820 l14 30 32 4 -24 22 6 32 -28 -16 -28 16 6 -32 -24 -22 32 -4 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1" aria-hidden="true" style="grid-area:3/4;--d:2/2"><svg class="bud k-m look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1" aria-hidden="true" style="grid-area:4/1;--d:2/3"><svg class="bud k-tuno look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path class="st" d="M150 -640 L90 -800 M660 -640 L720 -800"/><circle cx="90" cy="-810" r="42"/><circle cx="720" cy="-810" r="42"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><span class="ch " aria-hidden="true" style="--i:8;grid-area:4/2;--d:2/6"><b>押</b></span><span class="ch " aria-hidden="true" style="--i:9;grid-area:4/3;--d:2/7"><b>し</b></span><button type="button" class="maru" id="maru" style="grid-area:4/4;--d:2/8">出席</button></div>
+  <div class="lead"><p>押すと、Moodleの出席画面が開きます。出席は、そこで自分で。締切と時間割も、開いてすぐ。</p><div><a class="btn" href="../?openExternalBrowser=1">無料ではじめる</a><a class="link" href="../?demo">見本でさわってみる</a></div><small>学生が作った、非公式のアプリです。</small></div>
+</header>
 <main>
-<div class="wrap feats">
-  <section class="feat"><h2>出したら「済」で消す</h2><p>締切の近い順に並びます。下の「済」を押してみてください。</p>
-    <div class="view crop"><iframe data-part="tasks" data-max="400" src="../?demo&amp;embed=tasks" title="課題の画面の見本" loading="lazy"></iframe></div></section>
-  <section class="feat"><h2>締切の前に、知らせる</h2><p>前の日の夜や3時間前など、いつ知らせるかを選べます。</p>
-    <div class="view nt" role="img" aria-label="通知の見本">
-      <div><img src="../icon-m-192.png" alt="" width="40" height="40"><span><b>明日締切：小テスト 第9回</b><span>統計学Ⅱ</span></span></div>
-      <div><img src="../icon-m-192.png" alt="" width="40" height="40"><span><b>あと3時間で締切：第10回 課題レポート</b><span>データサイエンス演習</span></span></div>
-    </div></section>
-  <section class="feat"><h2>みんな空いてるのは、いつ？</h2><p>友だちとグループを作ると、全員が空いているコマが分かります。</p>
-    <div class="view"><iframe data-part="group" src="../?demo&amp;embed=group" title="みんなの空きコマの見本" loading="lazy"></iframe></div></section>
-  <section class="feat"><h2>時間割に、課題が付く</h2><p>どの授業に課題が残っているかが、時間割の上で分かります。</p>
-    <div class="view still"><iframe data-part="tt" src="../?demo&amp;embed=tt" title="時間割の見本" loading="lazy" tabindex="-1" inert></iframe></div></section>
-</div>
-
-<section class="sec"><div class="wrap">
-  <h2>パスワードは、どこに行くの？</h2>
-  <p>大学のMoodleだけです。スマホから直接送り、Mooletは保存しません。</p>
-  <ul class="route">
-    <li><b>大学のMoodle</b><span class="yes">届く</span></li>
-    <li><b>Mooletの作者</b><span class="no">届かない</span></li>
-    <li><b>友だちやほかの利用者</b><span class="no">届かない</span></li>
-  </ul>
-  <p class="note">大学やMoodle社の公式アプリではありません。宮崎産業経営大学の学生が、授業「データサイエンス演習」で作りました。<a href="https://github.com/RYSUEI-jpg/moolet">プログラム</a>は全部公開しています。</p>
-</div></section>
-
-<section class="sec"><div class="wrap">
-  <h2>はじめ方</h2>
-  <ol class="how">
-    <li><div><b>「Mooletをはじめる」を押す</b></div></li>
-    <li><div><b>ホーム画面に入れる</b>押す場所は、次の画面で案内します。</div></li>
-    <li><div><b>いつものMoodleのIDで入る</b>新しいアカウントはいりません。</div></li>
-  </ol>
-  <p><a class="link" href="../?demo">先に、見本のデータでさわってみる</a></p>
-</div></section>
-
-<section class="sec"><div class="wrap">
-  <h2>気になること</h2>
-  <div class="qa">
+<section class="show" id="show"><div class="wrap cols"><div class="say"><h2><span>押すと、</span><span>すぐ開く。</span></h2><p class="sub">Moodleで授業をさがさなくていい。押しただけで出席にはなりません。</p></div><div class="scene" id="scene">
+    <svg class="bud look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg>
+    <div class="phone"><div class="scr">
+      <div class="app" id="app"><div class="d">12月23日（水）</div><svg class="lg" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="28 -730 3162 750"><title>Moolet</title><path fill="currentColor" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8ZM1089 18Q1043 18 996.0 -0.5Q949 -19 909.5 -53.5Q870 -88 846.5 -136.5Q823 -185 823 -245Q823 -300 844.0 -348.0Q865 -396 901.5 -432.5Q938 -469 985.5 -490.0Q1033 -511 1087 -511Q1161 -511 1221.0 -475.5Q1281 -440 1317.0 -380.0Q1353 -320 1353 -246Q1353 -183 1329.0 -134.0Q1305 -85 1266.0 -51.0Q1227 -17 1180.5 0.5Q1134 18 1089 18ZM1087 -165Q1102 -165 1121.5 -172.5Q1141 -180 1155.5 -198.0Q1170 -216 1170 -247Q1170 -272 1159.5 -290.0Q1149 -308 1130.0 -318.0Q1111 -328 1086 -328Q1064 -328 1046.0 -317.5Q1028 -307 1017.0 -288.5Q1006 -270 1006 -246Q1006 -216 1020.0 -198.0Q1034 -180 1053.0 -172.5Q1072 -165 1087 -165ZM1647 18Q1601 18 1554.0 -0.5Q1507 -19 1467.5 -53.5Q1428 -88 1404.5 -136.5Q1381 -185 1381 -245Q1381 -300 1402.0 -348.0Q1423 -396 1459.5 -432.5Q1496 -469 1543.5 -490.0Q1591 -511 1645 -511Q1719 -511 1779.0 -475.5Q1839 -440 1875.0 -380.0Q1911 -320 1911 -246Q1911 -183 1887.0 -134.0Q1863 -85 1824.0 -51.0Q1785 -17 1738.5 0.5Q1692 18 1647 18ZM1645 -165Q1660 -165 1679.5 -172.5Q1699 -180 1713.5 -198.0Q1728 -216 1728 -247Q1728 -272 1717.5 -290.0Q1707 -308 1688.0 -318.0Q1669 -328 1644 -328Q1622 -328 1604.0 -317.5Q1586 -307 1575.0 -288.5Q1564 -270 1564 -246Q1564 -216 1578.0 -198.0Q1592 -180 1611.0 -172.5Q1630 -165 1645 -165ZM2167 9Q2121 9 2086.5 5.0Q2052 1 2028.0 -11.0Q2004 -23 1989.0 -45.5Q1974 -68 1967.0 -104.5Q1960 -141 1960 -196V-639Q1960 -662 1964.0 -682.5Q1968 -703 1987.0 -716.5Q2006 -730 2051 -730Q2096 -730 2114.5 -716.5Q2133 -703 2137.0 -682.0Q2141 -661 2141 -638V-207Q2141 -192 2141.5 -183.5Q2142 -175 2144.5 -171.0Q2147 -167 2152.5 -166.5Q2158 -166 2168 -166Q2181 -166 2195.5 -162.5Q2210 -159 2220.5 -141.5Q2231 -124 2231 -81Q2231 -36 2220.5 -17.0Q2210 2 2195.0 5.5Q2180 9 2167 9ZM2524 20Q2449 20 2397.0 -4.5Q2345 -29 2313.0 -68.5Q2281 -108 2266.0 -154.0Q2251 -200 2251 -243Q2251 -322 2286.0 -382.0Q2321 -442 2383.0 -476.0Q2445 -510 2525 -510Q2587 -510 2631.0 -490.0Q2675 -470 2702.5 -439.0Q2730 -408 2743.0 -373.0Q2756 -338 2756 -308Q2756 -251 2728.0 -221.0Q2700 -191 2656 -191H2443Q2447 -175 2459.5 -163.5Q2472 -152 2491.0 -145.5Q2510 -139 2532 -139Q2554 -139 2571.0 -141.5Q2588 -144 2600.5 -148.0Q2613 -152 2623.5 -156.0Q2634 -160 2642.5 -162.5Q2651 -165 2659 -165Q2677 -165 2692.0 -153.0Q2707 -141 2719 -117Q2726 -104 2729.0 -92.5Q2732 -81 2732 -71Q2732 -41 2707.5 -21.0Q2683 -1 2637.0 9.5Q2591 20 2524 20ZM2443 -285H2555Q2569 -285 2575.5 -291.0Q2582 -297 2582 -309Q2582 -322 2574.5 -331.0Q2567 -340 2554.0 -344.5Q2541 -349 2523 -349Q2499 -349 2481.0 -339.5Q2463 -330 2453.5 -315.5Q2444 -301 2443 -285ZM3073 9Q3020 9 2981.0 -3.0Q2942 -15 2916.5 -40.0Q2891 -65 2878.5 -103.0Q2866 -141 2866 -192V-580Q2866 -603 2870.0 -622.5Q2874 -642 2893.0 -654.5Q2912 -667 2957 -667Q3001 -667 3020.0 -653.5Q3039 -640 3043.0 -619.0Q3047 -598 3047 -576V-201Q3047 -190 3048.5 -182.5Q3050 -175 3053.0 -171.0Q3056 -167 3061.0 -165.0Q3066 -163 3074 -163Q3100 -163 3120.5 -159.0Q3141 -155 3152.5 -138.0Q3164 -121 3164 -81Q3164 -36 3150.0 -17.0Q3136 2 3115.0 5.5Q3094 9 3073 9ZM2845 -493H2962L3100 -498Q3122 -498 3142.5 -494.0Q3163 -490 3176.5 -471.0Q3190 -452 3190 -406Q3190 -364 3176.5 -345.0Q3163 -326 3142.5 -321.0Q3122 -316 3099 -316L2972 -319H2841Q2807 -321 2794.0 -341.0Q2781 -361 2781 -407Q2781 -450 2797.0 -471.5Q2813 -493 2845 -493Z"/></svg>
+        <div class="cd"><i>今日の時間割</i><i>いま・2限</i><b>経営戦略論</b><button type="button" class="att" id="att">出席</button>
+          <div class="nx"><i>4限</i><i>14:50</i><span>マーケティング論</span></div></div>
+        <h3>近い締切</h3>
+        <div class="ls"><div><span><b>第10回 課題レポート</b><i>データサイエンス演習</i></span><em>あと4時間</em></div>
+          <div><span><b>小テスト 第9回</b><i>統計学Ⅱ</i></span><em>明日</em></div>
+          <div><span><b>リアクションペーパー</b><i>経営戦略論</i></span><em>12/25</em></div></div>
+      </div>
+      <div class="mdl" id="mdl" aria-hidden="true"><div class="bar">Moodle</div><div class="in"><i>経営戦略論</i><b>第11回の出席</b><p class="here">ここからは、<br>いつもどおり。</p></div></div>
+    </div><div class="tip" id="tip"></div></div>
+    <button type="button" class="again" id="again">動きを止める</button>
+  </div></div></section>
+<section class="crash" id="crash"><div class="far" id="far"><h2 aria-label="締切の前に、そっと。"><i><b>締</b><b>切</b><b>の</b><b>前</b><b>に</b><b>、</b></i><i><b>そ</b><b>っ</b><b>と</b><b>。</b></i></h2><p class="sub">前の日の夜や、3時間前に。相棒が教えます。</p>
+  <div class="peta" id="peta" aria-hidden="true">ぺたっ</div><div class="dude" id="dude"><div class="legs"><svg class="bud look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><g class="ow"><path class="ln" style="display:inline" d="M222 -735 L345 -680 L222 -625"/><path class="ln" style="display:inline" d="M586 -735 L463 -680 L586 -625"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></div></div></div>
+  <div class="pops" id="pops"><div class="note" role="img" aria-label="通知の見本"><img src="../icon-m-192.png" alt="" width="42" height="42"><div><b>相棒<time>21:00</time></b>締切近いぞ！<br>明日締切：小テスト 第9回</div></div><div class="note" role="img" aria-label="通知の見本"><img src="../icon-m-192.png" alt="" width="42" height="42"><div><b>相棒<time>12:00</time></b>締切近いぞ！<br>あと3時間で締切：第10回 課題レポート</div></div></div></section>
+<section class="act free"><div class="wrap"><h2>空きコマも、わかる。</h2><p class="sub">友だちとグループを作ると、全員が空いている所が見えます。</p></div>
+  <div class="board"><div class="grid tt" id="tt" role="img" aria-label="みんなの空きコマの見本"><b></b><b>月</b><b>火</b><b>水</b><b>木</b><b>金</b><b>1限</b><i class="a" style="--i:0"><span>全員</span></i><i class="" style="--i:1"></i><i class="p" style="--i:2"><span>2人</span></i><i class="a" style="--i:3"><span>全員</span></i><i class="p" style="--i:4"><span>2人</span></i><b>2限</b><i class="" style="--i:1"></i><i class="a" style="--i:2"><span>全員</span></i><i class="a" style="--i:3"><span>全員</span></i><i class="" style="--i:4"></i><i class="a" style="--i:5"><span>全員</span></i><b>3限</b><i class="a" style="--i:2"><span>全員</span></i><i class="p" style="--i:3"><span>2人</span></i><i class="a nap" style="--i:4"><svg class="bud k-neko sleep " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path d="M40 -600 L90 -850 L250 -690 Z M770 -600 L720 -850 L560 -690 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/><text class="z" x="770" y="-820">z</text></svg></i><i class="" style="--i:5"></i><i class="a" style="--i:6"><span>全員</span></i><b>4限</b><i class="p" style="--i:3"><span>2人</span></i><i class="a" style="--i:4"><span>全員</span></i><i class="" style="--i:5"></i><i class="a" style="--i:6"><span>全員</span></i><i class="p" style="--i:7"><span>2人</span></i></div></div></section>
+<section class="act"><div class="wrap"><h2>パスワードは、見てません。</h2><p class="sub">スマホから、大学のMoodleへ直接送ります。</p>
+  <div class="pane lock" id="dark"><button type="button" class="poke" id="poke" aria-label="相棒をつつく"><svg class="bud shut2 " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><span class="dots" id="dots" aria-hidden="true">••••••••</span></div><ul class="who" aria-label="パスワードの行き先"><li>大学のMoodle<b class="y">届く</b></li><li>Mooletの作者<b>届かない</b></li><li>友だち・ほかの人<b>届かない</b></li></ul><p class="fine">通知・フレンド・チャットを使うときだけ、締切や時間割など必要なものを作者のサーバーに置きます。<a href="../privacy/">くわしく</a></p><p class="fine">大学やMoodle社の公式アプリではありません。宮崎産業経営大学の学生が、授業「データサイエンス演習」で作りました。<a href="https://github.com/RYSUEI-jpg/moolet">プログラム</a>は全部公開しています。</p></div></section>
+<section class="act"><div class="wrap"><h2>はじめ方は、3つだけ。</h2><ol class="how"><li><div><b>「はじめる」を押す</b>ストアは使いません。</div></li><li><div><b>ホーム画面に入れる</b>押す場所は、次の画面で案内します。</div></li><li><div><b>いつものMoodleのIDで入る</b>新しいアカウントはいりません。</div></li></ol></div></section>
+<section class="act"><div class="wrap"><h2>気になること</h2><div class="qa">
+    <details><summary>押しただけで出席になる？</summary><p>なりません。Moodleの出席の画面が開くので、そこでいつもどおり出席してください。Moodleのログインを求められることもあります。出席の画面がない授業では、ボタンは出ません。</p></details>
     <details><summary>お金はかかる？</summary><p>かかりません。広告もありません。</p></details>
     <details><summary>友だちに何が見える？</summary><p>フレンドを始めて、承認した相手にだけ、時間割と昔とった授業などが見えます。課題や締切、出席は見えません。</p></details>
     <details><summary>ほかの大学でも使える？</summary><p>Moodleを使っている大学なら、使えることがあります。大学独自のログイン画面を通る大学では使えません。</p></details>
     <details><summary>やめたくなったら？</summary><p>設定の「ログアウトしてデータを消す」で、スマホとサーバーの両方から消えます。</p></details>
     <details><summary>大学のWi-Fiで確認が出た</summary><p>「ローカルネットワーク」の確認は、「許可する」で大丈夫です。大学のWi-Fiでは、大学のMoodleが学内の住所に見えるためです。</p></details>
-  </div>
-</div></section>
-
-<section class="end"><div class="wrap">
-  <h2>次の締切、見てみる？</h2>
-  <a class="btn" href="../?openExternalBrowser=1">Mooletをはじめる</a>
-  <svg class="big" viewBox="0 -760 810 770" aria-hidden="true"><defs><clipPath id="v"><path d="M150 -1000V-650L404 -396L660 -650V-1000Z"/></clipPath></defs><g clip-path="url(#v)"><circle cx="330" cy="-600" r="66" fill="#fff"/><circle cx="478" cy="-600" r="66" fill="#fff"/><g class="e" id="eyes"><circle cx="330" cy="-590" r="31" fill="#174a34"/><circle cx="478" cy="-590" r="31" fill="#174a34"/></g></g><path fill="#2b7a57" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg>
-</div></section>
+  </div></div></section>
+<section class="act bye"><div class="wrap"><h2>じゃ、次の授業で。</h2><a class="btn" href="../?openExternalBrowser=1">無料ではじめる</a></div>
+  <div class="board"><div class="grid five" id="cast"><button type="button" class="hole" tabindex="-1"><svg class="bud k-neko look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path d="M40 -600 L90 -850 L250 -690 Z M770 -600 L720 -850 L560 -690 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1"><svg class="bud k-me look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path class="st" d="M404 -560 L404 -800"/><path d="M404 -790 C340 -880 240 -860 230 -810 C300 -770 370 -770 404 -790 Z M404 -790 C470 -880 570 -860 580 -810 C510 -770 440 -770 404 -790 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1"><svg class="bud k-m look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1"><svg class="bud k-tuno look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path class="st" d="M150 -640 L90 -800 M660 -640 L720 -800"/><circle cx="90" cy="-810" r="42"/><circle cx="720" cy="-810" r="42"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button><button type="button" class="hole" tabindex="-1"><svg class="bud k-yoru look " viewBox="-20 -900 850 910" aria-hidden="true"><g class="ac"><path fill="#e8b931" d="M700 -870 A70 70 0 1 0 790 -760 A55 55 0 1 1 700 -870 Z"/><path fill="#e8b931" d="M110 -820 l14 30 32 4 -24 22 6 32 -28 -16 -28 16 6 -32 -24 -22 32 -4 Z"/></g><g class="e e0"><g class="open"><circle class="w" cx="292" cy="-680" r="92"/><circle class="pu" cx="292" cy="-666" r="44"/></g><path class="ln shut" d="M222 -680 Q292 -620 362 -680"/><path class="ln joy" d="M222 -660 Q292 -755 362 -660"/><path class="ln brow" d="M232 -800 L367 -830"/></g><g class="e e1"><g class="open"><circle class="w" cx="516" cy="-680" r="92"/><circle class="pu" cx="516" cy="-666" r="44"/></g><path class="ln shut" d="M446 -680 Q516 -620 586 -680"/><path class="ln joy" d="M446 -660 Q516 -755 586 -660"/><path class="ln brow" d="M441 -830 L576 -800"/></g><path class="mm" d="M118 8Q74 8 55.0 -5.0Q36 -18 32.0 -39.0Q28 -60 28 -84V-600Q28 -622 32.0 -642.5Q36 -663 55.0 -676.5Q74 -690 120 -690Q151 -690 165.5 -686.0Q180 -682 186.5 -676.0Q193 -670 200 -662L407 -396H401L607 -661Q617 -672 625.5 -678.0Q634 -684 648.5 -687.0Q663 -690 690 -690Q735 -690 754.0 -676.5Q773 -663 777.0 -642.0Q781 -621 781 -598V-82Q781 -60 777.0 -39.0Q773 -18 754.0 -5.0Q735 8 689 8Q644 8 625.0 -5.5Q606 -19 602.0 -40.5Q598 -62 598 -84V-368L481 -209Q477 -204 469.0 -194.0Q461 -184 446.0 -176.0Q431 -168 404 -168Q377 -168 361.5 -176.0Q346 -184 338.0 -193.5Q330 -203 326 -209L210 -367V-82Q210 -60 206.0 -39.0Q202 -18 183.0 -5.0Q164 8 118 8Z"/></svg></button></div></div></section>
 </main>
 <footer><div class="wrap"><nav><a href="../privacy/">プライバシーポリシー</a><a href="../contact/">問い合わせ</a><a href="../delete/">データの削除</a></nav>
 個人が作った非公式アプリです。大学・Moodle社とは関係ありません。Moodleは Moodle Pty Ltd の登録商標です。</div></footer>
-<script>
-(function () {
-  if (/\bLine\/|Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|musical_ly|BytedanceWebview|KAKAOTALK/i.test(navigator.userAgent)) document.getElementById("inapp").classList.add("on");
-  // 上のスマホ：390px の画面を、枠の幅に縮める
-  var f = document.getElementById("app");
-  function fit() { var b = f.parentNode, k = b.clientWidth / 390; f.style.transform = "scale(" + k + ")"; f.style.height = Math.max(720, Math.ceil(b.clientHeight / k) + 90) + "px"; }   // 下のタブは枠の外へ
-  fit(); addEventListener("resize", fit);
-  // 切り取った画面：中身の高さに合わせる（data-max はそこで切る）
-  addEventListener("message", function (e) {
-    if (e.origin !== location.origin || !e.data || !e.data.h) return;
-    var p = document.querySelector('[data-part="' + e.data.moolet + '"]'); if (!p) return;
-    p.style.height = Math.min(e.data.h, +p.dataset.max || 9999) + "px";
+<script>(function () {
+  var $ = function (id) { return document.getElementById(id); }, all = function (q) { return [].slice.call(document.querySelectorAll(q)); };
+  if (/\bLine\/|Instagram|FBAN|FBAV|FB_IAB|Twitter|TikTok|musical_ly|BytedanceWebview|KAKAOTALK/i.test(navigator.userAgent)) $("inapp").classList.add("on");
+
+  function hop(b) { b.classList.remove("hop"); void b.getBoundingClientRect(); b.classList.add("hop"); }
+  function mood(b, m) { b.classList.remove("joy2", "shut2", "peek"); if (m) b.classList.add(m); }
+  // 見えている間だけ動かす場面。start で始め、離れたら end で片づける
+  function act(el, start, end, at) {
+    var ts = [], on = false, api = {
+      later: function (f, ms) { ts.push(setTimeout(f, ms)); }, clear: function () { ts.forEach(clearTimeout); ts = []; } };
+    new IntersectionObserver(function (es) {
+      var v = es[es.length - 1].isIntersecting; if (v === on) return; on = v;
+      if (v) start(api); else { api.clear(); if (end) end(api); }
+    }, { threshold: at || .35 }).observe(el);
+    return api;
+  }
+
+  // 相棒の目：指やマウスの方を見る。しばらく何もなければ、きょろきょろする
+  var busy = 0;
+  function look(b, x, y) {
+    var r = b.getBoundingClientRect(), px = 0, py = 20;
+    if (x != null) { var dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * .24), d = Math.hypot(dx, dy) || 1, m = Math.min(1, d / 110) * 34; px = dx / d * m; py = dy / d * m; }
+    gaze(b, px, py);
+  }
+  function gaze(b, px, py) { [].forEach.call(b.querySelectorAll(".pu"), function (p) { p.style.transform = "translate(" + px + "px," + py + "px)"; }); }
+  addEventListener("pointermove", function (e) { busy = Date.now(); all(".bud").forEach(function (b) { if (b !== hb || !playing) look(b, e.clientX, e.clientY); }); }, { passive: true });
+  setInterval(function () {
+    if (document.hidden || Date.now() - busy < 2500) return;
+    all(".bud").forEach(function (b) { if (b !== hb || !playing) { var a = [[-30, 6], [30, 6], [0, 26], [0, 0], [-22, 22], [22, 22]][Math.random() * 6 | 0]; gaze(b, a[0], a[1]); } });
+  }, 1700);
+
+  // 1 出席：指が押す → Moodle の画面 → 選んで送信 → 相棒が喜ぶ。見えている間くり返す（ボタンで止められる）
+  var sc = $("scene"), hb = sc.querySelector(".bud"), tip = $("tip"), playing = false, stopped = false, hero;
+  function to(el) {
+    var a = el.getBoundingClientRect(), p = tip.offsetParent.getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2;
+    tip.style.transform = "translate(" + (x - p.left) + "px," + (y - p.top) + "px)"; look(hb, x, y);
+  }
+  function tap() { tip.classList.remove("tap"); void tip.offsetWidth; tip.classList.add("tap"); }
+  function reset() { hero.clear(); sc.classList.remove("hit", "open2"); tip.classList.remove("on", "tap"); mood(hb); $("app").inert = false; }
+  function open() { sc.classList.remove("hit"); sc.classList.add("open2"); $("app").inert = true; hop(hb); }
+  function finish(t) {
+    hero.later(function () { tip.classList.remove("on"); mood(hb, "joy2"); hop(hb); }, t);
+    hero.later(function () { mood(hb); }, t + 1500);
+    hero.later(function () { if (!stopped) run(); }, t + 3300);
+  }
+  function run() {
+    reset(); playing = true; look(hb, null);
+    hero.later(function () { to($("again")); }, 300);
+    hero.later(function () { tip.classList.add("on"); to($("att")); }, 800);
+    hero.later(function () { tap(); sc.classList.add("hit"); }, 1700);
+    hero.later(open, 1880);
+    finish(2500);
+  }
+  hero = act(sc, function () { if (!stopped) run(); }, function () { playing = false; reset(); }, .3);
+  $("att").addEventListener("click", function () { hero.clear(); playing = true; tip.classList.remove("on"); sc.classList.add("hit"); hero.later(open, 150); finish(1000); });
+  $("again").addEventListener("click", function () { stopped = !stopped; this.textContent = stopped ? "もう一度見る" : "動きを止める"; if (stopped) { hero.clear(); playing = false; tip.classList.remove("on"); } else run(); });
+
+  // 2 マス目：字がせり上がり、空いたマスから相棒が顔を出す
+  var bd = $("board"), hs = all("#board .hole"), root = document.documentElement;
+  act(bd, function (a) {
+    bd.classList.add("on"); var last = -1;
+    (function pop() {
+      a.later(function () {
+        var k; do { k = Math.random() * hs.length | 0; } while (k === last); last = k; var h = hs[k];
+        h.classList.add("up"); a.later(function () { h.classList.remove("up"); }, 1900); pop();
+      }, last < 0 ? 1500 : 1050);
+    })();
+  }, function () { hs.forEach(function (h) { h.classList.remove("up"); }); }, .15);
+  $("maru").addEventListener("click", function () {
+    bd.classList.add("pushed"); hs.forEach(function (h) { h.classList.add("up"); hop(h.firstChild); });
+    setTimeout(function () { bd.classList.remove("pushed"); $("show").scrollIntoView({ behavior: root.classList.contains("calm") ? "auto" : "smooth" }); }, 950);
   });
-  // 最後の M：指やマウスの方を見る
-  var eyes = document.getElementById("eyes"), big = eyes.ownerSVGElement;
-  addEventListener("pointermove", function (e) {
-    var r = big.getBoundingClientRect(); if (r.top > innerHeight) return;
-    var x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height * .2), d = Math.hypot(x, y) || 1, m = Math.min(1, d / 160) * 26;
-    eyes.style.transform = "translate(" + x / d * m + "px," + y / d * m + "px)";
-  }, { passive: true });
+
+  // 3 締切：走ってくる → ぶつかる → ずり落ちる → ページごと下へ → 通知の上に着地
+  var cr = $("crash"), dude = $("dude"), db = dude.querySelector(".bud"), ps = all(".pops .note").reverse(), anims = [], roll = 0, touched = 0, held = false;
+  ["touchstart", "touchend", "touchcancel"].forEach(function (n) { addEventListener(n, function (e) { held = e.touches.length > 0; }, { passive: true }); });
+  ["wheel", "touchstart", "touchmove", "keydown"].forEach(function (n) { addEventListener(n, function () { touched = Date.now(); cancelAnimationFrame(roll); }, { passive: true }); });
+  function play(el, frames, ms, ease) { var a = el.animate(frames, { duration: ms, easing: ease || "linear", fill: "forwards" }); anims.push(a); return a; }
+  function T(y, sx, sy, rot) { return { transform: "translateY(" + y + "px) rotate(" + (rot || 0) + "deg) scale(" + sx + "," + (sy == null ? sx : sy) + ")" }; }
+  function clean() { cancelAnimationFrame(roll); anims.forEach(function (a) { a.cancel(); }); anims = []; cr.classList.remove("go"); dude.classList.remove("hit", "stop"); mood(db); ps.forEach(function (n) { n.classList.remove("on"); }); }
+  // 落ちる相棒を追って、ページを下へ動かす。落ちる瞬間に触っている人と、途中で触った人の分は動かさない（ここへ来るまでのスクロールは数えない）
+  function follow(dy, ms) {
+    var y0 = scrollY, t0 = performance.now(), born = Date.now();
+    (function step(t) {
+      if (touched > born) return;
+      var k = Math.max(0, Math.min(1, (t - t0) / ms)); scrollTo(0, y0 + dy * (k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)); if (k < 1) roll = requestAnimationFrame(step);
+    })(t0);
+  }
+  act($("far"), function (a) {
+    if (root.classList.contains("calm")) { cr.classList.add("go"); ps.forEach(function (n, i) { a.later(function () { n.classList.add("on"); hop(db); }, 500 + i * 900); }); return; }
+    if (cr.classList.contains("go")) return;
+    var H = innerHeight, big = Math.min(2.1, root.clientWidth / 200 * .98), go = function (f, ms) { setTimeout(function () { if (cr.classList.contains("go")) f(); }, ms); };
+    cr.classList.add("go"); gaze(db, 0, 16);
+    play(dude, [T(-H * .09, .12), Object.assign(T(-H * .05, .34), { offset: .45 }), Object.assign(T(0, big * .66), { offset: .85 }), T(0, big)], 1700, "cubic-bezier(.5,0,.9,.6)");
+    go(function () {   // ぺたっ
+      dude.classList.add("hit", "stop");
+      play(dude, [T(0, big), T(0, big * 1.14, big * .8), T(0, big * 1.05, big * .93), T(0, big * 1.08, big * .9)], 420, "ease-out");
+      play($("far"), [{ transform: "none" }, { transform: "translate(5px,-7px)" }, { transform: "translate(-5px,5px)" }, { transform: "translate(3px,-2px)" }, { transform: "none" }], 320);
+      play($("peta"), [{ opacity: 0, transform: "rotate(12deg) scale(.4)" }, { opacity: 1, transform: "rotate(12deg) scale(1.15)", offset: .25 }, { opacity: 1, transform: "rotate(12deg) scale(1)", offset: .8 }, { opacity: 0, transform: "rotate(12deg) scale(1)" }], 1100);
+      all(".far h2 b").forEach(function (b, i) { play(b, [{ transform: "none" }, { transform: "translateY(-" + (14 + i % 3 * 7) + "px) rotate(" + (i % 2 ? 9 : -9) + "deg)", offset: .35 }, { transform: "none" }], 620, "cubic-bezier(.3,1.35,.5,1)"); });
+    }, 1700);
+    go(function () { play(dude, [T(0, big * 1.08, big * .9), T(H * .1, big * 1.02, big * 1.04, -3)], 900, "cubic-bezier(.6,0,.8,.5)"); }, 2420);   // ずるずる
+    go(function () {   // 落ちる。ページも一緒に
+      var far = $("far").getBoundingClientRect(), first = $("pops").firstElementChild.getBoundingClientRect(), end = .52, land = first.top - (far.top + H * .52 + 107 * end) + 8;
+      play(dude, [T(H * .1, big * 1.02, big * 1.04, -3), Object.assign(T(land * .55, big * .75, big * .8, 14), { offset: .55 }), T(land, end, end, 0)], 820, "cubic-bezier(.5,0,.9,.7)");
+      var target = first.top + $("pops").offsetHeight / 2 - H * .56; if (!held && Date.now() - touched > 300 && target > 0) follow(target, 1050);
+    }, 3320);
+    go(function () {   // 着地
+      var end = .52, y = $("pops").firstElementChild.getBoundingClientRect().top - ($("far").getBoundingClientRect().top + H * .52 + 107 * end) + 8;
+      dude.classList.remove("hit");
+      play(dude, [T(y + 6, end * 1.25, end * .7), T(y - 34, end * .95, end * 1.08), T(y, end * 1.1, end * .9), T(y, end)], 560, "ease-out");
+      mood(db, "joy2"); ps.forEach(function (n, i) { setTimeout(function () { n.classList.add("on"); }, i * 420); }); setTimeout(function () { mood(db); }, 1300);
+    }, 4140);
+  }, null, .6);
+  new IntersectionObserver(function (es) { if (!es[es.length - 1].isIntersecting) clean(); }).observe(cr);
+
+  act($("tt"), function () { $("tt").classList.add("in"); }, function () { $("tt").classList.remove("in"); }, .2);
+
+  // 「動きを減らす」の人だけに、動きをつけるボタンを出す
+  var mo = $("motion"); mo.hidden = !root.classList.contains("calm");
+  mo.addEventListener("click", function () { var c = root.classList.toggle("calm"); mo.textContent = c ? "動きをつける" : "動きを減らす"; clean(); bd.classList.remove("on"); void bd.offsetWidth; bd.classList.add("on"); });
+
+  // 4 パスワード：打ち始めると目をつぶる。打ち終わると、こっそり片目をあける
+  var lo = $("dark"), lk = $("poke").querySelector(".bud"), dots = $("dots"), lock;
+  function peek() { lock.later(function () { mood(lk, "peek"); }, 0); lock.later(function () { mood(lk, "shut2"); }, 900); }
+  function type() {
+    lock.clear(); mood(lk); dots.textContent = "";
+    lock.later(function () { mood(lk, "shut2"); }, 900);
+    for (var i = 1; i <= 8; i++) (function (n) { lock.later(function () { dots.textContent = "••••••••".slice(0, n); }, 1000 + n * 170); })(i);
+    lock.later(peek, 3600); lock.later(type, 7600);
+  }
+  lock = act(lo, function () { lo.classList.add("in"); type(); }, function () { dots.textContent = "••••••••"; mood(lk, "shut2"); }, .3);
+  $("poke").addEventListener("click", function () { hop(lk); peek(); });
+
+  // 5 見送り：順番に出てきて、ぴょん
+  var cs = $("cast"), five = [].slice.call(cs.children);
+  function wave(a) { five.forEach(function (h, i) { a.later(function () { hop(h.firstChild); }, i * 130); }); a.later(function () { wave(a); }, 3000); }
+  act(cs, function (a) { five.forEach(function (h, i) { a.later(function () { h.classList.add("up"); }, 150 + i * 140); }); a.later(function () { wave(a); }, 1700); }, function () { five.forEach(function (h) { h.classList.remove("up"); }); }, .3);
+  // どの相棒も、押すと喜ぶ
+  all(".bud").forEach(function (b) { if (b === lk) return; b.addEventListener("click", function () { if (!b.classList.contains("sleep")) { mood(b, "joy2"); setTimeout(function () { mood(b); }, 1100); } hop(b); }); });
+
 })();
 </script>
 </body>

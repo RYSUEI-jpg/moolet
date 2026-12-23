@@ -965,5 +965,5 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .embed-group .sheet-back{position:static;display:block;background:none;animation:none}
 .embed-group .sheet.grp-sheet{height:auto;max-height:none;max-width:none;padding:0;background:none;animation:none;overflow:visible;transform:none!important}
 .embed-group .grp-sheet>:not(.sheet-scroll){display:none}.embed-group .sheet-scroll{overflow:visible;padding:0}
-.embed-group .gq-leg{margin-top:0}
+.embed-group .gq-leg{margin-top:0}.embed-group :is(.grp-wait,.grp-detail){display:none}
 .embed-solo .cheer{top:auto!important;bottom:64px;animation-name:cheer-in}.embed-solo .cheer::before{display:none}
