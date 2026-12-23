@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.141"
+  const APP_VERSION = "0.9.142"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -2985,7 +2985,8 @@
   // 休みに入るころ、ホームで相棒が一度だけ聞く。時間割に授業を入れている人みんなに（v0.9.141。前は出席の通知を使う人だけ）
   function breakAsk(now) {
     const k = K.breakOf(now), at = notifyOn() && (srv.prefs || {}).att;
-    if (DEMO || EMBED || !k || backDay() || store.get("breakAsk", "") === k.key || !ttCourses().some((c) => { const q = place(c); return q && q.d >= 0 && q.p >= 1; })) return null;
+    const demo = DEMO && !/[?&]yasumi/.test(location.search);   // yasumi はお試し用だけ（本番に出す前に、この行を消して下を DEMO に戻す）
+    if (demo || EMBED || !k || backDay() || store.get("breakAsk", "") === k.key || !ttCourses().some((c) => { const q = place(c); return q && q.d >= 0 && q.p >= 1; })) return null;
     const c = el("div", "card break-ask"), tx = el("div"), m = mascot("look", 48);
     tx.append(el("p", "brk-q", buddyOff() ? `そろそろ${k.name}です。\n次の授業はいつからですか？${at ? "\nそれまで、出席の通知を止めます。" : ""}` : `そろそろ${k.name}だね。\n次の授業はいつから？${at ? "\nそれまで、出席の通知は止めておくよ" : ""}`));
     const row = el("div", "break-btns"), y = el("button", "", "日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
@@ -3593,7 +3594,6 @@
   }
   let enterDemo = () => {};
   function setupDemo() {
-    if (/[?&]yasumi/.test(location.search)) srv = { id: "demo", prefs: { back: "2027-01-08" } };   // お試し用だけ（本番に出す前に消す）
     // 上に「デモ中」の帯。最初からやり直せる
     const bar = el("div", "demo-bar");
     bar.append(el("span", "", "デモ中（自分のデータとは別です）"));
