@@ -44,10 +44,12 @@ function cleanDL(dl) {
     .filter((x) => x.title && x.due > 0);
 }
 const PERSONAS = ["yasashii", "tomo", "koibito", "tsundere", "omome", "shachiku", "shitsuji", "kansai"];
+const isDay = (v) => typeof v === "string" && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v);
 function cleanPrefs(p) {
   p = p || {};
   return { day1: !!p.day1, h3: !!p.h3, h1: !!p.h1, morning: !!p.morning, freq: p.freq !== false,
     att: !!p.att, voice: p.voice !== false,                       // 出席の通知／相棒の口調で届く
+    ...(isDay(p.back) ? { back: p.back } : {}),                    // 長い休み：この日の授業から、また出席を知らせる（v0.9.134）
     my: cleanMy(p.my),                                             // 自分で決めた時刻（0時からの分、3つまで。v0.9.55）
     bn: str(p.bn, 10).trim(), ps: PERSONAS.includes(p.ps) ? p.ps : "tomo" };   // 相棒の名前と性格
 }
@@ -748,7 +750,8 @@ export function plan(user, now, sentKeys) {
   if (msg) msg = voiced(p, hits.length ? "d" : "m", msg);
   // 出席：授業が始まる5分前〜20分後に1回。Moodle に出席の画面がある授業だけ（v0.9.51）
   let att = null;
-  if (p.att) {
+  const today = `${j.y}-${String(j.m).padStart(2, "0")}-${String(j.d).padStart(2, "0")}`;
+  if (p.att && !(isDay(p.back) && today < p.back)) {
     const mins = j.h * 60 + j.mi;
     const tt = JSON.parse(user.ntt || "[]").filter((x) => x.w === j.dow && mins >= x.s - 5 && mins <= x.s + 20);
     for (const x of tt) {

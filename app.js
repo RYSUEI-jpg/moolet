@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.133"
+  const APP_VERSION = "0.9.134"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1205,6 +1205,7 @@
       }
       box.append(g);
     }
+    const ask = breakAsk(now); if (ask) box.append(ask);
     if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       // v0.9.89 「今日の時間割」に統合：次（いま）の授業だけ大きく、ほかは下に小さく
@@ -2928,6 +2929,43 @@
     back.append(sh); document.body.append(back);
   }
 
+  // 休みが近づいたら、ホームで相棒が一度だけ聞く。出席の通知を使っていて、まだ止めていない人だけ
+  function breakAsk(now) {
+    const p = (srv && srv.prefs) || {}, k = K.breakOf(now);
+    if (EMBED || !k || !srv || !srv.nt || !srv.push || !p.att || (p.back && p.back > todayKey()) || store.get("breakAsk", "") === k.key) return null;
+    const c = el("div", "card break-ask"), tx = el("div"), m = mascot("look", 48);
+    tx.append(el("p", "", buddyOff() ? `${k.name}の間、出席の通知を止めますか？課題の通知はそのままです。` : `そろそろ${k.name}だね。休みの間、出席の通知は止めておく？課題の通知はそのままだよ`));
+    const row = el("div", "break-btns"), y = el("button", "", "止める日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
+    y.addEventListener("click", () => { setTab("tabNt"); const b = document.querySelector(".nt-break"); if (b) { b.scrollIntoView({ block: "center" }); const i = b.querySelector("input"); if (i) i.focus({ preventScroll: true }); } });
+    n.addEventListener("click", () => { store.set("breakAsk", k.key); renderHome(); });
+    row.append(y, n); tx.append(row); c.append(m, tx);
+    return c;
+  }
+  // 長い休み（v0.9.134）：次に授業が始まる日まで、出席の通知だけ止める。締切の通知はそのまま。その日になったら自動で戻る
+  function attBreak(msg) {
+    const box = el("div", "nt-break"), p = srv.prefs || {}, on = p.back && p.back > todayKey();
+    const save = async (v) => {
+      const was = srv.prefs; srv.prefs = Object.assign({}, was, { back: v }); saveSrv();
+      try { await call("PUT", "/me", { prefs: srv.prefs }); renderNotify(); }
+      catch (e) { srv.prefs = was; saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
+    };
+    if (on) {
+      const d = new Date(p.back + "T00:00:00"), b = el("button", "ghost", "今すぐ戻す"); b.type = "button";
+      b.addEventListener("click", () => save(""));
+      box.append(el("p", "", `休み中です。${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）の授業から、また知らせます。`), b);
+      return box;
+    }
+    const key = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+    const i = el("input"), b = el("button", "ghost", "止める"), l = el("label", "", "長い休みの間は止める（次に授業が始まる日）");
+    i.type = "date"; i.min = key(1); i.max = key(120); b.type = "button";
+    b.addEventListener("click", () => {
+      if (!i.value || i.value < i.min || i.value > i.max) { msg.textContent = "明日から120日以内で、次に授業が始まる日を選んでください"; msg.className = "msg ng"; return i.focus(); }
+      save(i.value);
+    });
+    const row = el("div", "nt-break-row"); row.append(i, b); l.append(row); box.append(l);
+    return box;
+  }
+
   // ベルのボタンから開く「締切の通知」のページ
   function renderNotify() {
     const box = $("tabNt");
@@ -2991,7 +3029,7 @@
         const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
         i.addEventListener("change", async () => {
           srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); }
+          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); if (k === "att") renderNotify(); }
           catch (e) {   // 保存できなかったら元にもどす（v0.9.52）
             i.checked = !i.checked; srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
             msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng";
@@ -3003,6 +3041,7 @@
           list.append(el("p", "muted small nt-sub", tg.length
             ? `対象：${tg.length}件（${tg.map(([, q]) => DN[(q.d + 1) % 7] + q.p).join("・")}）`
             : "対象の授業がまだありません"));
+          if (p.att) list.append(attBreak(msg));
         }
       });
       const t = el("button", "ghost", "試しに1通送る"); t.type = "button";

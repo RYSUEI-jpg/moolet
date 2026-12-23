@@ -104,3 +104,14 @@ test("0:00 締切は前の日の夜：前日の21時は27時間前、表示は24
   assert.match(r.msg.body, /12\/21（月）24:00 まで/);
   assert.match(plan(u, at(2026, 12, 20, 8, 0), new Set()).msg.title, /今日・明日の締切 1件/);
 });
+
+test("長い休み：出席だけ止まり、締切は届く。授業が始まる日から戻る", () => {
+  const u = (back) => ({ prefs: JSON.stringify({ att: true, h3: true, voice: false, back }), dl: JSON.stringify([{ id: 7, title: "レポート", due, course: "" }]),
+    ntt: JSON.stringify([{ w: 1, s: 1260, cid: 3, name: "統計学", url: "https://moodle.example/a" }]) });
+  const t = at(2026, 12, 21, 21, 0);   // 月曜21時：授業の始まりで、締切の3時間前
+  assert.ok(plan(u(undefined), t, new Set()).att);
+  const r = plan(u("2026-12-22"), t, new Set());
+  assert.equal(r.att, null); assert.ok(r.msg);
+  assert.ok(plan(u("2026-12-21"), t, new Set()).att);        // 始まる日の当日は届く
+  assert.ok(plan(u("変な値"), t, new Set()).att);
+});

@@ -218,6 +218,8 @@ button.danger{color:#c62828}
 .icon-btn.on{color:var(--accent)}
 .icon-btn.on svg{fill:currentColor}
 #tabNt .rm,#tabFr .rm{display:block;margin:24px auto 0}
+.break-ask{display:flex;align-items:flex-start;gap:12px}.break-ask>div{flex:1;min-width:0}.break-ask p{margin:2px 0 10px;line-height:1.6}.break-btns{display:flex;flex-wrap:wrap;gap:8px}.break-btns button{margin:0;padding:0 14px;min-height:44px;font-size:var(--fs-sm)}
+.nt-break{margin:0 0 10px 28px}.nt-break p{margin:0 0 8px}.nt-break label{font-weight:400}.nt-break-row{display:flex;gap:8px;margin-top:6px}.nt-break-row input{flex:1;min-width:0}.nt-break button{flex:none;margin:0}
 .nt-btns{display:flex;flex-wrap:wrap;gap:8px}
 .nt-diag{text-align:left;margin:10px 0 0}
 .help-list{padding:4px 16px}

@@ -392,8 +392,17 @@
     return btoa(s);
   }
 
+  // 長い休みの声かけの時期（v0.9.134）。多くの大学の休みの、だいたい1週間前から休みの途中まで。学校ごとに日はちがうので、止める日は本人が選ぶ
+  function breakOf(d) {
+    const md = (d.getMonth() + 1) * 100 + d.getDate(), y = d.getFullYear();
+    if (md >= 1215 || md <= 103) return { key: (md <= 103 ? y - 1 : y) + "-winter", name: "冬休み" };
+    if (md >= 125 && md <= 320) return { key: y + "-spring", name: "春休み" };
+    if (md >= 725 && md <= 910) return { key: y + "-summer", name: "夏休み" };
+    return null;
+  }
+
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf,
   };
 })(globalThis);
