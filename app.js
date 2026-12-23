@@ -3144,7 +3144,8 @@
       if (!canPush()) { pushHere = null; store.del("pushEp"); return; }   // 許可し直したら、届け先を必ず送り直す
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
-      if (sub && lost && sub.endpoint === store.get("pushEp", "")) { await sub.unsubscribe(); sub = null; }   // 送れないと分かった届け先は使い回さない
+      const was = store.get("pushEp", "");
+      if (sub && lost && (!was || sub.endpoint === was)) { await sub.unsubscribe(); sub = null; }   // 送れないと分かった届け先は使い回さない（前に送った届け先が分からないときも）
       if (!sub) { pushHere = false; sub = await newPush(reg); }
       if (lost || sub.endpoint !== store.get("pushEp", "")) { pushHere = false; await call("PUT", "/me", { push: sub.toJSON() }); store.set("pushEp", sub.endpoint); }
       pushHere = true;
