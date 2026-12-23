@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.137"
+  const APP_VERSION = "0.9.138"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -175,10 +175,11 @@
     if (text != null) e.textContent = text;
     return e;
   };
+  let shut = false;   // ログアウト・引き継ぎで中身を入れ替えたあと、読み込み中だったものが前の分を書き戻さないように（v0.9.138）
   const mem = {};   // 紹介サイトの中では保存しない（同じページに何枚も並ぶので、混ざらないように）
   const store = EMBED ? { get: (k, d) => (k in mem ? JSON.parse(mem[k]) : d), set: (k, v) => { mem[k] = JSON.stringify(v); }, del: (k) => { delete mem[k]; } } : {
-    get: (k, d) => { try { const v = localStorage.getItem(PFX + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set: (k, v) => { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) {} },
+    get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(PFX + k)); return v == null ? d : v; } catch (e) { return d; } },   // 中身が null でも、初めの値に戻す
+    set: (k, v) => { if (shut) return; try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) {} },
     del: (k) => localStorage.removeItem(PFX + k),
   };
   const ATT_WORDS = /出席|出欠|点呼|受講(確認|登録|報告)|リアクション\s*ペーパー|コメント\s*シート|ミニッツ\s*ペーパー|attendance|roll\s*call|check-?in/i;
@@ -386,11 +387,12 @@
     if (ev.status !== "fulfilled") throw ev.reason;
     const rawEv = (ev.value.events || []).filter((e) => e.timesort > now - OVERDUE_S);
     const allCourses = all.status === "fulfilled" ? all.value.courses || [] : [];
+    allCourses.forEach((c) => { c.fullname = K.plain(c.fullname); c.coursecategory = K.plain(c.coursecategory); });
 
     const events = rawEv.map((e) => ({
-      id: e.id, title: e.activityname || e.name, due: e.timesort,
+      id: e.id, title: K.plain(e.activityname || e.name), due: e.timesort,
       url: e.url || (e.action && e.action.url) || auth.site + "/my/",
-      course: e.course ? { id: e.course.id, name: e.course.fullname } : null,
+      course: e.course ? { id: e.course.id, name: K.plain(e.course.fullname) } : null,
     }));
     // タイムラインに出ない締切（カレンダーにだけ出るもの）を足す
     if (up.status === "fulfilled") {
@@ -398,19 +400,19 @@
       const haveKey = new Set(events.map((e) => (e.course && e.course.id) + ":" + e.title));
       (up.value.events || []).forEach((e) => {
         const due = e.timesort || e.timestart;
-        const title = e.activityname || e.name;
+        const title = K.plain(e.activityname || e.name);
         if (!e.modulename || have.has(e.id) || !(due > now) || !/due|close|expectcompletionon/.test(e.eventtype || "")) return;
         if (haveKey.has((e.course && e.course.id) + ":" + title)) return;
         events.push({ id: e.id, title, due, extra: true, url: e.url || auth.site + "/calendar/view.php?view=upcoming",
-          course: e.course ? { id: e.course.id, name: e.course.fullname } : null });
+          course: e.course ? { id: e.course.id, name: K.plain(e.course.fullname) } : null });
       });
     }
     events.sort((a, b) => a.due - b.due);
 
     // 今学期 = 締切のある授業と同じカテゴリ・名前が今の学期のカテゴリ・同じ学期に前に決めたカテゴリ（K.termCats、v0.9.137）。ほかは検索して置ける
     const sure = data && (data.guess === false || (data.guess === undefined && data.events.length));   // 仮に選んだ分類は引き継がない
-    const prev = sure && termOfDate(new Date(data.fetchedAt || 0)) === curTerm() ? data.courses.map((c) => c.cat) : [];
-    const { cats, guess } = K.termCats(allCourses, rawEv.map((e) => e.course && e.course.coursecategory), prev, new Date());
+    const prev = sure && termOfDate(new Date(data.fetchedAt || 0)) === curTerm() ? data.courses.map((c) => K.plain(c.cat)) : [];
+    const { cats, guess } = K.termCats(allCourses, rawEv.map((e) => e.course && K.plain(e.course.coursecategory)), prev, new Date());
     const courses = [], others = [];
     allCourses.forEach((c) => {
       const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", start: c.startdate || 0, end: c.enddate || 0,
@@ -449,11 +451,15 @@
   async function checkAttendance() {
     if (DEMO) return;
     const OLD = 3 * 3600000;   // v0.9.132 新しく開いた課題も拾うので、1日→3時間
+    const wd = new Date().getDay() - 1, today = (c) => { const q = place(c); return !!q && q.d === wd; };
     let changed = false;
-    for (const c of ttCourses()) {
-      if (!(att[c.id] && att[c.id].open && Date.now() - att[c.id].at < OLD) && await findAtt(c)) changed = true;
+    // 今日の授業から先に調べて、すぐ画面に出す（ホームの出席ボタンを待たせない。v0.9.138）
+    for (const some of [today, (c) => !today(c)]) {
+      for (const c of ttCourses().filter(some)) {
+        if (!attBusy.has(c.id) && !(att[c.id] && att[c.id].open && Date.now() - att[c.id].at < OLD) && await findAtt(c)) changed = true;
+      }
+      if (changed) { changed = false; render(); }
     }
-    if (changed) render();
   }
 
 
@@ -505,7 +511,6 @@
     $("viewApp").hidden = view !== "app";
     $("tabs").hidden = view !== "app";
     drawTopBuddy();   // 更新ボタンは、相棒を消した人とパソコンでだけ出す（v0.9.52）
-    drawTopBuddy();
     $("btnSet").hidden = view !== "app";
     $("btnProf").hidden = view !== "app";
     $("btnNt").hidden = view !== "app" || !API;
@@ -580,6 +585,7 @@
   });
   $("inappSkip").addEventListener("click", () => { inappSkip = true; $("inapp").hidden = true; show(curView); });
   let lastTab = "tabHome";                    // 設定を閉じたときに戻る先
+  let loading = false;                         // Moodle から読み込み中
   function setTab(id) {
     if (!["tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].includes(id)) lastTab = id;
     ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].forEach((t) => { $(t).hidden = t !== id; });
@@ -590,10 +596,11 @@
     $("btnNt").setAttribute("aria-pressed", String(id === "tabNt"));
     $("btnProf").setAttribute("aria-pressed", String(id === "tabProf"));
     window.scrollTo(0, 0);
+    if (!data && ["tabHome", "tabTasks", "tabTT"].includes(id)) $(id).replaceChildren(notYet());
     if (id === "tabHome" && data) renderHome();
     if (id === "tabTT") renderTT();
     if (id === "tabFr") renderFriends(true);
-    if (id === "tabSet" && data) renderSettings();
+    if (id === "tabSet") renderSettings();
     if (id === "tabNt") renderNotify();
     if (id === "tabHelp") renderHelp();
     if (id === "tabProf") renderProfile();
@@ -601,6 +608,12 @@
     drawA2HS("app");
   }
 
+  // まだ一度も読めていないとき：真っ白にせず、いまの様子と「もう一度」を出す（v0.9.138）
+  function notYet() {
+    const w = loading ? emptyBuddy("Moodleから読み込んでいます", "", "look", 84) : emptyBuddy("Moodleにつながりませんでした", "少し待ってから、もう一度試してください。", "worry", 84);
+    if (!loading) { const b = el("button", "ghost home-go", "もう一度読み込む"); b.type = "button"; b.addEventListener("click", () => refresh()); w.append(b); }
+    return w;
+  }
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
   // 期限切れ（7日以内・済にしていないもの）。Moodle のタイムラインは提出済みを出さないので、残っているのは未提出のはず
   const overdue = () => (data ? data.events.filter((e) => !done[e.id] && e.due <= Date.now() / 1000 && e.due > Date.now() / 1000 - OVERDUE_S) : []);
@@ -609,8 +622,8 @@
   function undatedTasks() {
     if (!data) return [];
     const have = new Set(data.events.map((e) => (e.course && e.course.id) + ":" + e.title)), far = Math.floor(Date.now() / 1000) + 120 * 86400;
-    return ttCourses().flatMap((c) => ((att[c.id] || {}).open || []).filter((m) => !have.has(c.id + ":" + m.title))
-      .map((m) => ({ id: m.id, title: m.title, url: m.url, due: far, past: att[c.id].past, course: { id: c.id, name: c.name } })));
+    return ttCourses().flatMap((c) => ((att[c.id] || {}).open || []).filter((m) => !have.has(c.id + ":" + K.plain(m.title)))
+      .map((m) => ({ id: m.id, title: K.plain(m.title), url: m.url, due: far, past: att[c.id].past, course: { id: c.id, name: c.name } })));
   }
 
   const DOW = ["日", "月", "火", "水", "木", "金", "土"];
@@ -620,7 +633,7 @@
   function fetchedText() {
     if (!data) return "";
     const m = Math.round((Date.now() - data.fetchedAt) / 60000);
-    return m < 1 ? "いま更新しました" : m < 60 ? `${m}分前に更新` : `${Math.floor(m / 60)}時間前に更新`;
+    return m < 1 ? "いま更新しました" : K.agoText(m * 60) + "に更新";
   }
   function drawDate() {
     const d = new Date();
@@ -642,11 +655,10 @@
     renderTasks(live(), Date.now() / 1000);
     renderHome();
     renderTT();
-    renderSettings();
     srvSync();
     drawBell();
     if (addGo) { addGo = false; setTab("tabFr"); }   // QRコードから開いた
-    if (!polled) { polled = true; pollReqs(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
+    if (!polled) { polled = true; pollReqs(); dropSrvIfUnused(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
     if (!EMBED && !store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, 500);
     else setTimeout(askAtt, 800);
     if (sessionStorage.getItem("moolet-imported")) { sessionStorage.removeItem("moolet-imported"); setTimeout(() => cheer("データを引き継いだよ。おかえり！", "happy"), 900); }
@@ -756,7 +768,7 @@
     const age = Date.now() - q.at;
     if (q.day !== todayKey() || age > 3 * 3600e3) { store.del("attAsk"); return; }
     if (age < 4000) return;   // 開いてすぐ戻ったときは聞かない（まだ送っていない）
-    const c = data && data.courses.find((x) => x.id === q.cid);
+    const c = ttCourses().find((x) => x.id === q.cid);   // ゼミなど、今学期の分類の外から置いた授業も（v0.9.138）
     if (!c) { store.del("attAsk"); return; }
     const x = cnt[c.id] || { dates: [], adj: 0 };
     if (x.dates.includes(todayKey())) { store.del("attAsk"); return; }
@@ -862,7 +874,7 @@
   const udAll = new Set();   // 残りも開いた授業
   let taskFilter = null;   // v0.9.76 授業で絞り込み（授業id）。アプリを開き直すと「すべて」に戻る
   function renderTasks(ev, now) {
-    const box = $("tabTasks");
+    const box = $("tabTasks"), doneOpen = !!box.querySelector(".done-box[open]");   // 続けて戻せるように、開いたままにする
     box.textContent = "";
     const ud0 = undatedTasks();
     const dl = data.events.filter((e) => done[e.id] && e.due > now).sort((a, b) => a.due - b.due).concat(ud0.filter((e) => done[e.id]));
@@ -971,7 +983,7 @@
     }
     // 済にした課題：たたんだ一覧で1件ずつ戻せる（よその課題アプリの「完了済み」）。全部戻すボタンもその中に（v0.9.76）
     if (doneN) {
-      const det = el("details", "done-box");
+      const det = el("details", "done-box"); det.open = doneOpen;
       det.append(el("summary", "", `済にした課題（${doneN}件）`));
       const ul = el("div", "list");
       dl.forEach((e) => {
@@ -1189,7 +1201,7 @@
       const hi = h < 5 ? "夜ふかしだね" : h < 11 ? "おはよう" : h < 18 ? "こんにちは" : "こんばんは";
       const g = el("div", "home-greet");
       const parts = [];
-      parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");
+      if (rows.length || ttCourses().some((c) => place(c))) parts.push(rows.length ? (leftC ? `授業あと${leftC}コマ` : "今日の授業はおしまい") : "今日は授業なし");   // まだ1つも置いていない人には言わない
       parts.push(todayAll.length ? `今日の締切 ${todayAll.length}件` : late ? "今日の残りの締切なし" : "今日の締切なし");
       g.append(el("b", "", hi), el("span", "", parts.join("・")));
       if (todayAll.length) {
@@ -1325,10 +1337,12 @@
       else box.append(s2, list);
     }
   }
-  // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す
-  setInterval(() => { if (!data || document.hidden || curView !== "app") return; drawDate(); if (!DEMO && !$("btnReload").disabled && !$("status").classList.contains("ng")) setStatus(fetchedText()); if (!$("tabHome").hidden) renderHome(); }, 60 * 1000);
+  // 開いたままでも「いまの授業」が進むよう、1分ごとに描き直す。アプリに戻ってきたときも、すぐ今の時刻に合わせる（v0.9.138）
+  const tick = () => { if (!data || document.hidden || curView !== "app") return; drawDate(); if (!DEMO && !$("btnReload").disabled && !$("status").classList.contains("ng")) setStatus(fetchedText()); if (!$("tabHome").hidden) renderHome(); };
+  setInterval(tick, 60 * 1000);
 
-  function place(c) { const s = tt[c.id]; if (s === "none" || s === "shu") return null; return s || null; }
+  // 表に無いマス（前の版の6限など）に入っている授業は、置いていない扱いにする（表からも一覧からも見えなくなるので。v0.9.138）
+  function place(c) { const s = tt[c.id]; return s && s.d >= 0 && s.d <= 5 && s.p >= 1 && s.p <= MAXP ? s : null; }
   // v0.9.137 授業名から曜日・時限を読んで自動で置くのをやめた（代表）。前の版で自動で入っていた授業は、消えないように1回だけ「置いた」ことにする
   function keepAuto() {
     if (store.get("ttFix")) return;
@@ -1519,12 +1533,12 @@
       const hits = !q ? pool.filter((c) => past ? termKeys(c).includes(term) : (!c.end || c.end > nowS))
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
-      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。"));
+      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : placed.size ? "今学期の授業はぜんぶ置いてあります。" : "今学期の授業が、まだMoodleにありません。"));
       hits.forEach((c) => {
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", c.cat || ""));
         b.addEventListener("click", () => {
-          if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
+          if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); checkAttendance(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
           ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
           tt[c.id] = { d, p }; saveTT(); close(); renderTT(); checkAttendance();
         });
@@ -1598,7 +1612,7 @@
         b.href = a.url; b.target = "_blank"; b.rel = "noopener";
         b.addEventListener("click", () => goAtt(c));
         attBox.append(b);
-      } else if (a || attBusy.has(c.id)) {
+      } else if (a || !attFail.has(c.id)) {
         // v0.9.104 出席の画面がない授業・探している途中は何も出さない
       } else {
         const n = el("div", "note note-ng");
@@ -1858,6 +1872,7 @@
     store.del("ttFix");   // 前の版で書き出したものなら、読み込んだあとに keepAuto が動く
     Object.entries(j.data).forEach(([k, v]) => { if (XFER_KEYS.includes(k)) localStorage.setItem(PFX + k, JSON.stringify(v)); });
     if (j.srv && j.srv.id && j.srv.secret) localStorage.setItem(PFX + "srv", JSON.stringify(j.srv));
+    shut = true;
     sessionStorage.setItem("moolet-imported", "1");
     location.reload();
   }
@@ -1906,6 +1921,7 @@
     picSync();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
+      if (!srv) return;   // 待っている間に、やめた・消えた
       const ttOut = !srv.fr ? [] : ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
@@ -1923,7 +1939,7 @@
       }
       const key = JSON.stringify(body);
       if (key === lastSync) return;
-      try { await call("PUT", "/me", body); lastSync = key; } catch (e) { /* 次の機会に */ }
+      try { const r = await call("PUT", "/me", body); lastSync = key; if (srv && r.code && r.code !== srv.code) { srv.code = r.code; saveSrv(); } } catch (e) { /* 次の機会に */ }
     }, 800);
   }
 
@@ -1947,7 +1963,7 @@
   // 通知もフレンドも使わなくなったら、サーバーの枠ごと消す
   async function dropSrvIfUnused() {
     if (!srv || srv.fr || srv.nt || srv.ch) return;
-    try { await call("DELETE", "/me"); } catch (e) { /* 消えていれば 401 */ }
+    try { await call("DELETE", "/me"); } catch (e) { if (srv) return; /* 消せなかったら、次に開いたときにもう一度（もう消えていれば 401 で、srv は空になっている） */ }
     srv = null; store.del("srv");
   }
 
@@ -1963,7 +1979,7 @@
     ni.addEventListener("input", () => { go.disabled = !ni.value.trim(); }); cl.addEventListener("click", close);
     go.addEventListener("click", async () => {
       go.disabled = true; msg.textContent = ""; msg.className = "msg";
-      try { await ensureSrv(); await call("PUT", "/me", { name: ni.value.trim() }); srv.name = ni.value.trim(); srv.fr = true; saveSrv(); lastSync = ""; srvSync(); close(); after && after(); }
+      try { await ensureSrv(); const r = await call("PUT", "/me", { name: ni.value.trim() }); if (r.code) srv.code = r.code; srv.name = ni.value.trim(); srv.fr = true; saveSrv(); lastSync = ""; srvSync(); close(); after && after(); }
       catch (e) { msg.textContent = e.message; msg.className = "msg ng"; go.disabled = false; }
     });
     sh.append(el("h2", "sheet-title", "フレンドを始める"), el("p", "muted", "承認した友だちに、時間割・昔とった授業・仲良し度が見えます。グループの人には時間割が見えます。"), nl, go, msg, cl);
@@ -2113,7 +2129,7 @@
     stop.addEventListener("click", async () => {
       if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
       try {
-        await call("DELETE", "/friends");
+        const r = await call("DELETE", "/friends"); if (r.code) srv.code = r.code;   // コードは作り直される
         srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); store.del("picSent"); pics = {}; store.del("pics"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
         await dropSrvIfUnused(); lastSync = ""; renderSettings(); drawBell(); cheer("フレンドをやめました");
       } catch (e) { oops(e); }
@@ -2387,7 +2403,7 @@
     if (DEMO || !API) return;
     try { chatInfo = await call("GET", "/chat/info"); store.set("chatInfo", chatInfo); } catch (e) { /* 前回のまま */ }
   }
-  let chatLast = [], chatAt = 0;   // 時間割は何度も描き直すので、一覧は30秒覚えておく
+  let chatLast = [], chatAt = 0, chatDraw = null;   // 時間割は何度も描き直すので、一覧は30秒覚えておく
   function chatSection(box) {
     const wrap = el("div", "chat-sec"); box.append(wrap);
     let all = false;
@@ -2410,10 +2426,11 @@
       wrap.append(ul);
     };
     const load = async () => {
-      if (chatInfo && chatInfo.show && chatIn() && data) try { chatLast = await call("POST", "/chat/rooms", { site: chatSite(), cids: ttCourses(curTerm()).map((c) => c.id).slice(0, 40) }); chatAt = Date.now(); } catch (e) { /* 一覧だけ出す */ }
-      if (wrap.isConnected) draw();
+      if (chatInfo && chatInfo.show && chatIn() && data) try { chatLast = await call("POST", "/chat/rooms", { site: chatSite(), cids: ttCourses(curTerm()).map((c) => c.id).slice(0, 40) }); } catch (e) { /* 一覧だけ出す */ }
+      if (chatDraw) chatDraw();   // 待っている間に時間割が描き直されていたら、新しいほうへ
     };
-    draw(); if (Date.now() - chatAt > 30000) loadChatInfo().then(load);
+    chatDraw = () => { if (wrap.isConnected) draw(); };
+    draw(); if (Date.now() - chatAt > 30000) { chatAt = Date.now(); loadChatInfo().then(load); }
   }
   // 参加する前の確認。サーバーに自分の枠がなければ作る
   function joinChat(after) {
@@ -2592,9 +2609,11 @@
     if (ch) { savePics(); after(); }
   }
   // あとからフレンドを始めた人の写真を送る
+  let picTried = "";   // 断られた写真を、画面を描くたびに送り直さない（v0.9.138）
   async function picSync() {
-    if (DEMO || !srv || !srv.fr || !myPic() || store.get("picSent", "") === srv.id) return;
-    try { await call("PUT", "/me/pic", { d: myPic() }); store.set("picSent", srv.id); } catch (e) { /* 次の機会に */ }
+    if (DEMO || !srv || !srv.fr || !myPic() || store.get("picSent", "") === srv.id || picTried === srv.id) return;
+    picTried = srv.id;
+    try { await call("PUT", "/me/pic", { d: myPic() }); store.set("picSent", srv.id); } catch (e) { if (e.net) picTried = ""; /* 次の機会に */ }
   }
   // 写真を動かして丸に合わせる。決めたら縮めた JPEG（base64）を渡す
   function openCrop(file, use) {
@@ -3279,7 +3298,7 @@
     // アカウント
     const acc = el("div", "card");
     acc.append(el("h2", "", "アカウント"),
-      el("p", "muted", `${auth.sitename || auth.site} にログイン中`));
+      el("p", "muted", `${K.plain(auth.sitename) || auth.site} にログイン中`));
     const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
     out2.type = "button";
     out2.addEventListener("click", async () => {
@@ -3288,6 +3307,7 @@
         try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
       }
+      shut = true;
       Object.keys(localStorage).filter((k) => k.startsWith(PFX)).forEach((k) => localStorage.removeItem(k));
       if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
       location.reload();
@@ -3328,8 +3348,10 @@
   }
   const LNA_DENIED = "Moodleにつながらなかった。大学のWi-Fiなら、Chromeの「ローカルネットワーク」がブロックになっているかも。アドレスバー左のアイコン →「権限」で許可に戻せるよ";   // 「ブロック」と返すだけのブラウザもあるので言い切らない
   async function refresh() {
-    if (termsOld()) return;
+    if (termsOld() || loading) return;
     if (DEMO) { if (data) render(); setStatus("デモ中"); return; }
+    loading = true;
+    if (!data) blank();
     $("btnReload").disabled = true;
     $("btnReload").classList.add("spin");
     setStatus("更新中…");
@@ -3354,11 +3376,15 @@
         cheer(navigator.onLine === false ? "電波がないみたい。つながったらもう一度" : denied ? LNA_DENIED : "Moodleにつながらなかった。少ししてもう一度", "worry", () => refresh(), "もう一度");
         if (data) { renderTasks(live(), Date.now() / 1000); renderHome(); }
       }
+    } finally {
+      loading = false;
+      $("btnReload").disabled = false;
+      $("btnReload").classList.remove("spin");
+      $("topBuddy").classList.remove("loading");
+      if (auth && !data) blank();
     }
-    $("btnReload").disabled = false;
-    $("btnReload").classList.remove("spin");
-    $("topBuddy").classList.remove("loading");
   }
+  const blank = () => ["tabHome", "tabTasks", "tabTT"].forEach((id) => $(id).replaceChildren(notYet()));
 
   /* ---------- 起動 ---------- */
   $("loginForm").addEventListener("submit", async (e) => {
@@ -3418,8 +3444,10 @@
   $("btnProf").addEventListener("click", () => setTab($("tabProf").hidden ? "tabProf" : lastTab));
   document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
-    if (!document.hidden) pollReqs();
+    if (document.hidden) return;
+    tick();
+    if (auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
+    pollReqs();
   });
   // 通知を押して開いたとき：目当ての画面へ
   const openFromNotice = (h) => { if (h === "fr" && data) setTab("tabFr"); };

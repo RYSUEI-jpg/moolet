@@ -205,6 +205,10 @@
     return { cats, guess: true };
   }
 
+  // Moodle は名前の & や < を &amp; &lt; の形で返す。画面には元の字で出す（v0.9.138）
+  const plain = (s) => String(s == null ? "" : s).replace(/&(?:(amp|lt|gt|quot|nbsp)|#(\d{1,6})|#x([0-9a-f]{1,5}));/gi,
+    (m, n, d, x) => (n ? { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " }[n.toLowerCase()] : String.fromCodePoint(d ? +d : parseInt(x, 16))));
+
   const courseColor = (id) => PALETTE[Math.abs(Number(id) || 0) % PALETTE.length];
 
   // 残りは1つの単位で：1時間未満は分、48時間未満は時間、それ以上は日（v0.9.53、表記ゆれをなくした）
@@ -414,6 +418,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, termCats,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, termCats, plain,
   };
 })(globalThis);

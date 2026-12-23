@@ -1,6 +1,6 @@
 // 画面の部品だけを保存して、電波が弱くても開けるようにする。Moodle とのやりとりは保存しない。
-const CACHE = "kym-app-v0.9.137";
-const FILES = ["./", "index.html", "style.css?v=0.9.137", "lib.js?v=0.9.137", "talk.js?v=0.9.137", "app.js?v=0.9.137", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
+const CACHE = "kym-app-v0.9.138";
+const FILES = ["./", "index.html", "style.css?v=0.9.138", "lib.js?v=0.9.138", "talk.js?v=0.9.138", "app.js?v=0.9.138", "manifest.webmanifest", "icon-m-192.png", "icon-m-512.png"];
 // 新しい版は、古い版が閉じるのを待たずにすぐ入れ替わる（通知を受け取る部分を古いまま残さない）
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil(
@@ -36,7 +36,9 @@ self.addEventListener("notificationclick", (e) => {
     // 開いている画面があれば、そこで目当ての画面（例：フレンド）に切り替える
     // Moodle の出席の画面など、外のページはそのまま開く
     if (/^https?:/.test(url) && !url.startsWith(self.location.origin)) return clients.openWindow(url);
-    for (const w of ws) if ("focus" in w) { if (url.includes("#")) w.postMessage({ open: url.split("#")[1] }); return w.focus(); }
+    // アプリの画面だけ（同じ住所の紹介ページや、その中の見本は選ばない。v0.9.138）
+    const w = ws.find((x) => { const p = new URL(x.url); return "focus" in x && /^\/(index\.html)?$/.test(p.pathname) && !/[?&](demo|embed)\b/.test(p.search); });
+    if (w) { if (url.includes("#")) w.postMessage({ open: url.split("#")[1] }); return w.focus(); }
     return clients.openWindow(e.notification.data && e.notification.data.url || "./");
   }));
 });
