@@ -378,8 +378,22 @@
     return { open, past: past.length > 1 && past.every((p) => p === past[0]) ? past[0] : "" };
   }
 
+  // JPEG（base64）から、位置情報などの付け足し（APP1・APP3〜15・コメント）を取り除く。iPhone は縮めた写真にも付ける（v0.9.133）
+  function bareJpeg(b64) {
+    const b = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), out = [b[0], b[1]];
+    let i = 2;
+    while (i + 4 <= b.length && b[i] === 0xff && b[i + 1] !== 0xda) {
+      const m = b[i + 1], n = 2 + b[i + 2] * 256 + b[i + 3];
+      if (!((m >= 0xe1 && m <= 0xef && m !== 0xe2) || m === 0xfe)) for (let k = i; k < i + n; k++) out.push(b[k]);
+      i += n;
+    }
+    for (; i < b.length; i++) out.push(b[i]);
+    let s = ""; out.forEach((x) => { s += String.fromCharCode(x); });
+    return btoa(s);
+  }
+
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg,
   };
 })(globalThis);

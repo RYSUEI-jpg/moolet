@@ -218,9 +218,61 @@ async function wipeUser(env, id) {
     env.DB.prepare("DELETE FROM inbox WHERE uid = ?").bind(id),
     env.DB.prepare("DELETE FROM msgs WHERE uid = ?").bind(id),
     env.DB.prepare("DELETE FROM reports WHERE uid = ?").bind(id),
+    env.DB.prepare("DELETE FROM pics WHERE uid = ?").bind(id),
+    env.DB.prepare("DELETE FROM picrep WHERE uid = ? OR src = ?").bind(id, id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(id),
   ]);
   await dropEmptyGroups(env);
+}
+
+/* ---------- 写真のアイコン（v0.9.133） ----------
+   見せるのは承認した友だちだけ。グループ・申請中・授業チャットには渡さない */
+const PIC_MAX = 40000, PIC_KEEP = 30 * 24 * H;
+// JPEG で、縦横が256以下のものだけ通す。位置情報などの付け足し（APP1〜・コメント）が残っていたら断る
+export function cleanPic(d) {
+  if (typeof d !== "string" || d.length < 100 || d.length > PIC_MAX || !/^[A-Za-z0-9+/]+={0,2}$/.test(d)) return "";
+  let b;
+  try { b = Uint8Array.from(atob(d), (c) => c.charCodeAt(0)); } catch (e) { return ""; }
+  if (b[0] !== 0xff || b[1] !== 0xd8 || b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9) return "";
+  let i = 2, size = false;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return "";
+    const m = b[i + 1], len = b[i + 2] * 256 + b[i + 3];
+    if ((m >= 0xe1 && m <= 0xef && m !== 0xe2) || m === 0xfe || len < 2) return "";   // e2＝色の情報は残してよい
+    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) {
+      const h = b[i + 5] * 256 + b[i + 6], w = b[i + 7] * 256 + b[i + 8];
+      if (!h || !w || h > 256 || w > 256) return "";
+      size = true;
+    }
+    if (m === 0xda) return size ? d : "";
+    i += 2 + len;
+  }
+  return "";
+}
+async function pic(req, env, me, body, now) {
+  if (req.method === "DELETE") {
+    await env.DB.prepare("DELETE FROM pics WHERE uid = ?").bind(me.id).run();
+    return json({ ok: true }, 200, req, env);
+  }
+  if (req.method !== "PUT") return ng("見つかりません", 404, req, env);
+  if (!me.name) return ng("先にフレンドを始めてください", 400, req, env);
+  const d = cleanPic(body.d);
+  if (!d) return ng("この写真は使えませんでした。別の写真で試してください", 400, req, env);
+  const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM picrep WHERE uid = ? AND at > ?").bind(me.id, now - PIC_KEEP).first();
+  if (n.n >= HIDE_AT) return ng("通報があったため、しばらく写真を使えません", 403, req, env);
+  await env.DB.prepare("INSERT INTO pics (uid, d, at) VALUES (?, ?, ?) ON CONFLICT (uid) DO UPDATE SET d = excluded.d, at = excluded.at").bind(me.id, d, now).run();
+  return json({ ok: true, pv: now }, 200, req, env);
+}
+// 友だちの写真を見る・通報する
+async function friendPic(req, env, me, other, report, now) {
+  if (!await env.DB.prepare("SELECT 1 FROM friends WHERE a = ? AND b = ?").bind(me.id, other).first()) return ng("見つかりません", 404, req, env);
+  if (report) {
+    await env.DB.prepare("INSERT INTO picrep (uid, src, at) VALUES (?, ?, ?) ON CONFLICT (uid, src) DO UPDATE SET at = excluded.at").bind(other, me.id, now).run();
+    await env.DB.prepare("DELETE FROM pics WHERE uid = ?1 AND (SELECT COUNT(*) FROM picrep WHERE uid = ?1 AND at > ?2) >= ?3").bind(other, now - PIC_KEEP, HIDE_AT).run();
+    return json({ ok: true }, 200, req, env);
+  }
+  const p = await env.DB.prepare("SELECT d, at FROM pics WHERE uid = ?1 AND NOT EXISTS (SELECT 1 FROM picrep WHERE uid = ?1 AND src = ?2)").bind(other, me.id).first();
+  return p ? json({ d: p.d, pv: p.at }, 200, req, env) : ng("見つかりません", 404, req, env);
 }
 
 /* ---------- 授業チャット（v0.9.122） ----------
@@ -353,6 +405,7 @@ export async function sweep(env, now) {
   for (const r of old) await wipeUser(env, r.id);
   await env.DB.prepare("DELETE FROM inbox WHERE kind = 'ask' AND created < ?").bind(now - KEEP_ASK).run();
   try { await env.DB.prepare("DELETE FROM hits WHERE at < ?").bind(now - 24 * H).run(); } catch (e) { console.log("hits", e.message); }
+  await env.DB.prepare("DELETE FROM picrep WHERE at < ? AND NOT EXISTS (SELECT 1 FROM pics p WHERE p.uid = picrep.uid)").bind(now - PIC_KEEP).run();
   // チャット：期間が終わって7日たったら全部消す
   const t = chatTime(env, now);
   if (t.to && now >= t.to + CHAT_KEEP) await env.DB.prepare("DELETE FROM msgs WHERE at < ?").bind(t.to).run();
@@ -399,6 +452,10 @@ async function api(req, env) {
 
   if (path === "/api/chat" || path.startsWith("/api/chat/")) return chat(req, env, me, url, body, now);
 
+  if (path === "/api/me/pic") return pic(req, env, me, body, now);
+  const pm = /^\/api\/friends\/([a-z0-9]+)\/pic(\/report)?$/.exec(path);
+  if (pm && req.method === (pm[2] ? "POST" : "GET")) return friendPic(req, env, me, pm[1], !!pm[2], now);
+
   if (path === "/api/me") {
     if (req.method === "GET") return json(pubMe(me), 200, req, env);
     if (req.method === "PUT") {
@@ -443,8 +500,10 @@ async function api(req, env) {
 
   if (path === "/api/friends" && req.method === "GET") {
     const rs = await env.DB.prepare(
-      "SELECT u.id, u.name, u.tt, u.updated, u.pet, u.past FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created").bind(me.id).all();
-    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated, pet: petOf(u), past: (() => { try { return JSON.parse(u.past || "[]"); } catch { return []; } })() })), 200, req, env);
+      `SELECT u.id, u.name, u.tt, u.updated, u.pet, u.past,
+         (SELECT p.at FROM pics p WHERE p.uid = u.id AND NOT EXISTS (SELECT 1 FROM picrep r WHERE r.uid = u.id AND r.src = f.a)) AS pv
+       FROM friends f JOIN users u ON u.id = f.b WHERE f.a = ? ORDER BY f.created`).bind(me.id).all();
+    return json(rs.results.map((u) => ({ id: u.id, name: u.name, tt: JSON.parse(u.tt), updated: u.updated, pet: petOf(u), ...(u.pv ? { pv: u.pv } : {}), past: (() => { try { return JSON.parse(u.past || "[]"); } catch { return []; } })() })), 200, req, env);
   }
   // コードを入れると申請になる。相手が承認したら友だち。相手からも申請が来ていれば、その場で友だち
   if (path === "/api/friends" && req.method === "POST") {
@@ -510,6 +569,7 @@ async function api(req, env) {
       env.DB.prepare("DELETE FROM friends WHERE a = ? OR b = ?").bind(me.id, me.id),
       env.DB.prepare("UPDATE users SET name = '', tt = '[]', past = '[]', pet = '{}', code = ?, updated = ? WHERE id = ?").bind(code, now, me.id),
       env.DB.prepare("DELETE FROM gmembers WHERE user = ?").bind(me.id),
+      env.DB.prepare("DELETE FROM pics WHERE uid = ?").bind(me.id),
       env.DB.prepare("DELETE FROM freq WHERE src = ? OR dst = ?").bind(me.id, me.id),
     ]);
     await dropEmptyGroups(env);

@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.132"
+  const APP_VERSION = "0.9.133"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1069,7 +1069,7 @@
     // アイコン（v0.9.131）：押すと選ぶ画面
     const ic = el("button", "icon-edit"); ic.type = "button"; ic.setAttribute("aria-label", "アイコンを変える");
     const icName = () => (srv && srv.fr && srv.name) || prof.name || "？";
-    const drawIc = () => ic.replaceChildren(avatar(icName(), false, myIcon()), el("span", "", "変える"));
+    const drawIc = () => ic.replaceChildren(avatar(icName(), false, myIcon(), myPic()), el("span", "", "変える"));
     ic.addEventListener("click", () => openIcon(icName(), drawIc));
     drawIc();
     const nh = el("div", "icon-head"), nt = el("div");
@@ -1865,7 +1865,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1914,6 +1914,7 @@
       const dm = /msg\/(\d+)$/.exec(path); if (method === "PUT" && dm) { const m = demoMsgs.find((x) => x.id === +dm[1]); if (m) { m.body = body.body; m.ed = true; } return { ok: true }; }
       if (method === "DELETE" && dm) { demoMsgs = demoMsgs.filter((m) => m.id !== +dm[1]); return { ok: true }; }
     }
+    if (path === "/me/pic") return { ok: true };
     if (method === "GET" && path === "/friends") return friends;
     if (method === "GET" && path === "/friends/requests") return reqs;
     if (method === "GET" && path === "/groups") return groups;
@@ -1926,6 +1927,7 @@
   function srvSync() {
     if (termsOld()) return;
     if (!srv || !API || !data) return;
+    picSync();
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
       const ttOut = !srv.fr ? [] : ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
@@ -2269,7 +2271,7 @@
         const same = new Set(fr.tt.map((x) => x.cid)), both = [...new Set(Object.values(mine).map((x) => x.cid))].filter((c) => same.has(c)).length;
         const st = nowOf(fr);
         b.classList.add("has-av");
-        const tx = el("span", "grp-tx"); b.append(avatar(fr.name, false, fr.pet && fr.pet.i), tx);
+        const tx = el("span", "grp-tx"); b.append(avatar(fr.name, false, fr.pet && fr.pet.i, picOf(fr.id)), tx);
         tx.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
         if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         row.append(b, el("span", "chev", "›"));
@@ -2283,7 +2285,7 @@
       if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
       try {
         await call("DELETE", "/friends");
-        srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
+        srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); store.del("picSent"); pics = {}; store.del("pics"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
         await dropSrvIfUnused(); lastSync = ""; renderFriends();
       } catch (e) { oops(e); }
     });
@@ -2372,7 +2374,7 @@
     box.append(rank, more);
     if (addCode) { const c = addCode; addCode = ""; setTimeout(() => askAdd(c), 400); }
     if (fetchNow) {
-      try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); } catch (e) { /* 前回の一覧のまま */ }
+      try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); loadPics(drawList); } catch (e) { /* 前回の一覧のまま */ }
       try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
       try { setGroups(await call("GET", "/groups")); drawGroups(); }
       catch (e) { /* 前回の一覧のまま */ }
@@ -2584,11 +2586,81 @@
   const ICON_COLS = ["みどり", "オレンジ", "きいろ", "ピンク", "むらさき", "グレー"];
   const iconParts = (v) => { const m = /^([a-z]*)-([0-5])$/.exec(v || ""); return m && (!m[1] || BUDDY[m[1]]) ? { k: m[1], c: +m[2] } : { k: "", c: 0 }; };
   function myIcon() { return store.get("icon", ""); }
-  function avatar(name, group, icon) {
+  function avatar(name, group, icon, src) {
+    if (src) { const a = el("span", "av av-pic"), im = el("img"); im.src = PIC_HEAD + src; im.alt = ""; a.append(im); a.setAttribute("aria-hidden", "true"); return a; }
     const { k, c } = iconParts(icon), pic = k && !buddyOff();
     const a = el("span", "av" + (group ? " av-g" : "") + (c ? " av-c" + c : ""), pic ? "" : [...String(name || "？").trim()][0] || "？");
     if (pic) { const m = mascot("look", 28, k); m.classList.add("no-pet"); a.append(m); }
     a.setAttribute("aria-hidden", "true"); return a;
+  }
+  /* 写真のアイコン（v0.9.133）：スマホの中で160×160に縮めてから送る。見えるのは承認した友だちだけ。
+     友だちの分は pics（id → { v, d }）に覚えておき、変わったときだけ読み直す。グループでも友だちの分だけ出す。授業チャットには出さない */
+  const PIC_HEAD = "data:image/jpeg;base64,", isPic = (d) => typeof d === "string" && d.length <= 40000 && /^[A-Za-z0-9+/]+={0,2}$/.test(d);
+  let pics = store.get("pics", {});
+  function myPic() { const d = store.get("myPic", ""); return isPic(d) ? d : ""; }
+  function picOf(id) { return srv && id === srv.id ? myPic() : friends.some((f) => f.id === id) && pics[id] ? pics[id].d : ""; }
+  const savePics = () => { try { store.set("pics", pics); } catch (e) { /* 入りきらないときは、次も読み直す */ } };
+  let picBusy = false;
+  async function loadPics(after) {
+    if (DEMO || picBusy) return;
+    picBusy = true;
+    let ch = false;
+    Object.keys(pics).forEach((id) => { const f = friends.find((x) => x.id === id); if (!f || !f.pv) { delete pics[id]; ch = true; } });
+    for (const f of friends.filter((x) => x.pv && !(pics[x.id] && pics[x.id].v === x.pv))) {
+      try { const r = await call("GET", `/friends/${f.id}/pic`); if (isPic(r.d)) { pics[f.id] = { v: r.pv, d: r.d }; ch = true; } } catch (e) { /* 次の機会に */ }
+    }
+    picBusy = false;
+    if (ch) { savePics(); after(); }
+  }
+  // あとからフレンドを始めた人の写真を送る
+  async function picSync() {
+    if (DEMO || !srv || !srv.fr || !myPic() || store.get("picSent", "") === srv.id) return;
+    try { await call("PUT", "/me/pic", { d: myPic() }); store.set("picSent", srv.id); } catch (e) { /* 次の機会に */ }
+  }
+  // 写真を動かして丸に合わせる。決めたら縮めた JPEG（base64）を渡す
+  function openCrop(file, use) {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onerror = () => { URL.revokeObjectURL(url); cheer("この写真は開けませんでした。別の写真か、スクリーンショットで試してください", "worry"); };
+    im.onload = () => {
+      const S = 280, W = im.naturalWidth, H = im.naturalHeight, base = S / Math.min(W, H);
+      let z = 1, x = W / 2, y = H / 2;                 // 真ん中に来る写真の点
+      const back = el("div", "sheet-back"), sh = el("div", "sheet icon-sheet");
+      sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "写真を合わせる");
+      const cv = el("canvas", "crop"), dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = cv.height = S * dpr;
+      const paint = (c, size) => {
+        const k = base * z, half = S / 2 / k;
+        x = Math.max(half, Math.min(W - half, x)); y = Math.max(half, Math.min(H - half, y));
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, size, size); g.imageSmoothingQuality = "high";
+        g.drawImage(im, x - half, y - half, half * 2, half * 2, 0, 0, size, size);
+      };
+      const zoom = el("input"); zoom.type = "range"; zoom.min = 1; zoom.max = 4; zoom.step = 0.01; zoom.value = 1; zoom.setAttribute("aria-label", "大きさ");
+      const draw = () => paint(cv, S * dpr);
+      zoom.addEventListener("input", () => { z = +zoom.value; draw(); });
+      const pt = new Map();
+      const gap = () => { const [a, b] = [...pt.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+      cv.addEventListener("touchstart", (e) => e.stopPropagation(), { passive: true });   // 下に引いて閉じる動きと混ざらないように
+      cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); pt.set(e.pointerId, [e.clientX, e.clientY]); });
+      cv.addEventListener("pointermove", (e) => {
+        const p = pt.get(e.pointerId); if (!p) return;
+        const g0 = pt.size === 2 ? gap() : 0, k = base * z * cv.getBoundingClientRect().width / S * pt.size;
+        x -= (e.clientX - p[0]) / k; y -= (e.clientY - p[1]) / k; pt.set(e.pointerId, [e.clientX, e.clientY]);
+        if (g0) { z = Math.max(1, Math.min(4, z * gap() / g0)); zoom.value = z; }
+        draw();
+      });
+      ["pointerup", "pointercancel"].forEach((n) => cv.addEventListener(n, (e) => pt.delete(e.pointerId)));
+      const ok = el("button", "", "この写真にする"), cl = el("button", "ghost sheet-close", "やめる"), msg = el("p", "msg"); ok.type = cl.type = "button";
+      cl.addEventListener("click", () => back.remove());
+      ok.addEventListener("click", async () => {
+        const o = el("canvas"); o.width = o.height = 160; paint(o, 160);
+        let d = "";
+        for (const q of [0.85, 0.7, 0.5, 0.3]) { d = K.bareJpeg(o.toDataURL("image/jpeg", q).slice(PIC_HEAD.length)); if (d.length <= 30000) break; }
+        ok.disabled = true; msg.textContent = "";
+        try { await use(d); back.remove(); URL.revokeObjectURL(url); } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; ok.disabled = false; }
+      });
+      sh.append(el("h2", "sheet-title", "写真を合わせる"), cv, zoom, msg, ok, cl);
+      back.append(sh); document.body.append(back); draw(); ok.focus({ preventScroll: true });
+    };
+    im.src = url;
   }
   // アイコンを選ぶ。押したらすぐ決まる
   function openIcon(name, after) {
@@ -2596,7 +2668,20 @@
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "アイコン");
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const big = el("div", "icon-big"), pics = el("div", "icon-row"), cols = el("div", "icon-row");
+    const big = el("div", "icon-big"), pics = el("div", "icon-row"), cols = el("div", "icon-row"), pb = el("div", "pic-btns"), pn = el("p", "muted small pic-note"), pmsg = el("p", "msg");
+    const file = el("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true;
+    file.addEventListener("change", () => {
+      const f = file.files[0]; file.value = "";
+      if (f) openCrop(f, async (d) => {
+        if (srv && srv.fr) { await call("PUT", "/me/pic", { d }); store.set("picSent", srv.id); }
+        store.set("myPic", d); pmsg.textContent = ""; draw(); after();
+      });
+    });
+    const dropPic = async (b) => {
+      b.disabled = true;
+      try { if (srv && srv.fr) await call("DELETE", "/me/pic"); store.del("myPic"); store.del("picSent"); pmsg.textContent = ""; draw(); after(); }
+      catch (e) { b.disabled = false; pmsg.textContent = e.message; pmsg.className = "msg ng"; }
+    };
     const pick = (box, cls, label, on, v, inner) => {
       const b = el("button", cls); b.type = "button"; b.setAttribute("aria-label", label); b.setAttribute("aria-pressed", String(on)); b.append(inner);
       b.addEventListener("click", () => { const i = [...box.children].indexOf(b); store.set("icon", v); srvSync(); draw(); after(); box.children[i].focus({ preventScroll: true }); });
@@ -2604,13 +2689,18 @@
     };
     const draw = () => {
       const { k, c } = iconParts(myIcon());
-      big.replaceChildren(avatar(name, false, myIcon())); pics.textContent = ""; cols.textContent = "";
+      const on = !!myPic(), pk = el("button", "ghost", on ? "写真を選び直す" : "写真を使う"); pk.type = "button"; pk.addEventListener("click", () => file.click());
+      pb.replaceChildren(pk);
+      if (on) { const rm = el("button", "ghost", "写真をやめる"); rm.type = "button"; rm.addEventListener("click", () => dropPic(rm)); pb.append(rm); }
+      pn.textContent = on ? "写真は承認した友だちにだけ見えます。ほかの人には、頭文字か相棒が見えます。" : "写真は、承認した友だちにだけ見えます。自分が写っていない写真は、相手に聞いてから使ってください。";
+      pics.hidden = cols.hidden = on;
+      big.replaceChildren(avatar(name, false, myIcon(), myPic())); pics.textContent = ""; cols.textContent = "";
       if (!buddyOff()) ["", ...Object.keys(BUDDY)].forEach((x) => pick(pics, "icon-op", x ? BUDDY[x] : "名前の頭文字", x === k, `${x}-${c}`, avatar(name, false, `${x}-${c}`)));
       ICON_COLS.forEach((t, i) => pick(cols, "icon-op", "色：" + t, i === c, `${k}-${i}`, el("span", "icon-dot" + (i ? " av-c" + i : ""))));
     };
     draw();
     const ok = el("button", "sheet-close", "できた"); ok.type = "button"; ok.addEventListener("click", close);
-    sh.append(el("h2", "sheet-title", "アイコン"), big, pics, cols, ok);
+    sh.append(el("h2", "sheet-title", "アイコン"), big, pics, cols, pb, pn, pmsg, file, ok);
     back.append(sh); document.body.append(back); ok.focus({ preventScroll: true });
   }
   // 下から出る操作の一覧。items＝[文字, 押したとき, 赤くするか]
@@ -2624,12 +2714,12 @@
     b.addEventListener("contextmenu", (e) => e.preventDefault());
     b.addEventListener("click", () => { off(); if (held) { held = false; return; } open(); });
   }
-  function openMenu(name, sub, items, icon) {
+  function openMenu(name, sub, items, icon, src) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet act-sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", name);
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name, false, icon), tx); sh.append(hd);
+    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name, false, icon, src), tx); sh.append(hd);
     items.filter(Boolean).forEach(([t, fn, red]) => { const b = el("button", "act-btn" + (red ? " red" : ""), t); b.type = "button"; b.addEventListener("click", () => { close(); fn(); }); sh.append(b); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
@@ -2688,7 +2778,7 @@
         const upd = !inv && !me && m.updated ? `時間割の更新 ${dayOf(m.updated)}` : "";
         const t = el("span", "t", nmOf(m) + (me ? "（自分）" : "")); if (m.lead) t.append(el("span", "lead-tag", "リーダー"));
         const tx = el("span", "grp-tx"); tx.append(t, el("span", "c", [st.t, same(m) ? upd : ""].filter(Boolean).join("・")));   // 同じ名前の人がいるときは、見分けられるよう更新日も出す
-        b.append(avatar(nmOf(m), false, icOf(m)), tx); if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
+        b.append(avatar(nmOf(m), false, icOf(m), picOf(m.id)), tx); if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         const got = reqs.in.some((x) => x.id === m.id), sent = reqs.out.some((x) => x.id === m.id), blk = reqs.blocked.some((x) => x.id === m.id);
         const ask = !me && !inv && !isF(m) && !blk && !sent ? [got ? "友だち申請を承認する" : "友だち申請を送る", () => askFriend(m, got)] : null;
         const fr = friends.find((f) => f.id === m.id);
@@ -2701,7 +2791,7 @@
             if (!confirm(inv ? `${nmOf(m)}さんへの招待を取り消しますか？` : `${nmOf(m)}さんをグループから外しますか？\n相手には知らせません。友だちのつながりは残ります。もう一度招待すれば戻れます。`)) return;
             act("DELETE", `/groups/${g.id}/members/${m.id}`, null, inv ? "招待を取り消したよ" : `${nmOf(m)}さんを外したよ`); }, true] : null,
         ].filter(Boolean);
-        b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items, icOf(m)));
+        b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items, icOf(m), picOf(m.id)));
         row.append(b);
         if (ask) { const q = el("button", "ghost grp-ask", got ? "承認" : "友だち申請"); q.type = "button"; q.setAttribute("aria-label", `${nmOf(m)}さん：${ask[0]}`); q.addEventListener("click", () => { q.disabled = true; ask[1](); }); row.append(q); b.querySelectorAll(".fr-free-now").forEach((z) => z.remove()); }
         else row.append(el("span", "chev", "›"));
@@ -2770,6 +2860,8 @@
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", fr.name);
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const src = picOf(fr.id);
+    if (src) { const h = el("div", "icon-big"); h.append(avatar(fr.name, false, "", src)); sh.append(h); }
     sh.append(el("h2", "sheet-title", fr.name || "（名前なし）"));
     const mine = myCells(), theirs = {};
     fr.tt.forEach((x) => { theirs[x.d + "-" + x.p] = x; });
@@ -2823,7 +2915,16 @@
       catch (e) { oops(e); }
     });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(cl, rm);
+    sh.append(cl);
+    if (src) {
+      const rp = el("button", "plain danger rm", "写真を通報する"); rp.type = "button";
+      rp.addEventListener("click", async () => {
+        if (!confirm("この人の写真を通報しますか？\nあなたの画面には、この人の写真が出なくなります。3人に通報されると、写真は消えます。相手には知らせません。")) return;
+        try { await call("POST", `/friends/${fr.id}/pic/report`); delete pics[fr.id]; delete fr.pv; savePics(); store.set("friends", friends); close(); renderFriends(); cheer("通報しました"); } catch (e) { oops(e); }
+      });
+      sh.append(rp);
+    }
+    sh.append(rm);
     back.append(sh); document.body.append(back);
   }
 

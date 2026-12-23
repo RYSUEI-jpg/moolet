@@ -103,3 +103,17 @@ CREATE TABLE IF NOT EXISTS hits (
   n INTEGER NOT NULL,
   at INTEGER NOT NULL
 );
+
+-- 写真のアイコン（v0.9.133）。スマホの中で160×160に縮めた JPEG だけ。承認した友だちにだけ渡す
+CREATE TABLE IF NOT EXISTS pics (
+  uid TEXT PRIMARY KEY,
+  d TEXT NOT NULL,                -- base64
+  at INTEGER NOT NULL             -- 入れた時刻（変わったかの目印にも使う）
+);
+-- 写真の通報。uid＝写真の人、src＝通報した人。通報した人にはその人の写真を出さない。3人で写真を消し、30日は入れられない
+CREATE TABLE IF NOT EXISTS picrep (
+  uid TEXT NOT NULL,
+  src TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (uid, src)
+);
