@@ -686,10 +686,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .my-add input{width:auto;min-height:44px}
 .my-add .ghost{margin:0;min-height:44px}
 /* v0.9.57 フレンド：追加まわりは下にたたむ */
-.fr-more{margin:22px 0 0;border-top:1px solid var(--line);padding-top:4px}
-.fr-more>summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer;color:var(--accent)}
-.fr-more[open]>summary{margin-bottom:8px}
-.fr-more .fr-blocked{margin-top:10px}
 /* v0.9.60 ツアー中の長押しで文字選択やメニューを出さない */
 .tour{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
 /* v0.9.61 吹き出しの「もどす」をボタンらしく */
@@ -700,8 +696,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 
 /* v0.9.69 授業ごとの色：薄く塗って、左に濃い線 */
 .grid.pastel .cls{background:color-mix(in srgb,var(--cc,var(--card)) 11%,var(--card));border-color:color-mix(in srgb,var(--cc,var(--line)) 18%,var(--line))}
-.tt-opts{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
-.tt-opts .seg{display:inline-flex}
 .grid td.now .cls{box-shadow:0 0 0 2px var(--accent)}
 
 /* v0.9.73 空の画面の相棒 */
@@ -755,7 +749,6 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .xfer-card .fr-row{justify-content:flex-start}
 
 /* v0.9.79 土曜の列・集中講義 */
-.tt-sat{font-size:var(--fs-sm)}
 .shu-list{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .shu-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);
   background:var(--card);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
@@ -1006,6 +999,25 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .rank-head{display:flex;align-items:center}.rank-head b{flex:none;font-size:var(--fs-body)}
 .rank-head .chev{transition:transform .15s}.rank-head .chev.open{transform:rotate(90deg)}
 #tabFr .rank-row{min-height:42px}#tabFr .rank-row .rank-no{color:var(--muted)}#tabFr .rank-row .rank-no.no1{color:var(--accent)}
-#tabFr .fr-more{margin-top:12px;border-top:0}
 #tabFr .grp-inv{padding:12px 14px}#tabFr .grp-inv p{margin:0 0 4px;text-align:left}#tabFr .grp-inv .fr-row{justify-content:flex-start;margin-top:8px}#tabFr .grp-inv .fr-row .danger{margin-left:auto}
 #tabFr .side.fix{flex:none}
+/* v0.9.136 時間割の色の見本 */
+.tt-skin{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 14px}
+.skin{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:58px;padding:8px 4px 6px;border-radius:14px;background:var(--card);border:1.5px solid var(--line);color:var(--fg);font-size:var(--fs-xs);font-weight:600}
+.skin[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.skin-i{display:block;width:100%;max-width:52px;height:22px;border-radius:7px;border:1px solid var(--line);background:var(--card)}
+.skin-i.pastel{background:linear-gradient(90deg,#f8d5d5 0 33.4%,#d3e6f7 0 66.7%,#d5edd6 0)}
+.skin-i.rainbow{border-color:transparent;background:linear-gradient(90deg,#ff5f5f,#ffb02e,#ffe14d,#4fd06b,#43b4ff,#9a6bff)}
+.grid th.tt-corner{padding:0;height:0}.tt-color{display:grid;place-items:center;width:100%;min-width:40px;height:44px;min-height:0;margin:-8px 0;padding:0;background:none}
+.tt-color i{width:24px;height:24px;border-radius:50%;background:conic-gradient(#ff8f8f,#ffc36b,#ffe680,#8fdc9a,#7cc4f5,#b59af0,#ff8f8f)}
+/* 時間割の下の授業チャット */
+.chat-sec .sec{margin:10px 4px 2px;align-items:center;min-height:44px}
+#tabTT .chat-sec .list{box-shadow:none;border:1px solid var(--line);gap:0;border-radius:14px;overflow:hidden;background:var(--card)}
+#tabTT .chat-sec .item{padding:0 14px;border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;margin:0;background:none}
+#tabTT .chat-sec .list>:first-child{border-top:0}
+.chat-sec .item .row-btn{min-height:48px;gap:10px}
+.chat-sec .item .av{width:30px;height:30px;font-size:14px;border-radius:10px}
+.chat-sec .one{flex:0 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-sec .side{flex:1 1 0;min-width:5em;margin-left:auto;text-align:right;color:var(--muted);font-size:var(--fs-sm)}
+.per-lab{margin:12px 0 4px;font-weight:600}
+.fr-set .plain{min-height:44px}.fr-set .rm{display:block;margin:8px 0 0}.fr-set .item{padding:4px 0}.fr-blocked>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}

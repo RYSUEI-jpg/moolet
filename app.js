@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.135"
+  const APP_VERSION = "0.9.136"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -956,7 +956,7 @@
     // 締切の日付が載っていない課題（v0.9.132）：1つの授業につき3件まで。残りは押すと出る
     if (ud.length && !EMBED) {
       const sec = el("div", "sec"), ul = el("div", "list"), by = new Map();
-      sec.append(el("h2", "", "締切の日付がない課題"), el("span", "count", ud.length + "件"));
+      sec.append(el("h2", "", "その他の課題"), el("span", "count", ud.length + "件"));
       ud.forEach((e) => { if (!by.has(e.course.id)) by.set(e.course.id, []); by.get(e.course.id).push(e); });
       by.forEach((list, id) => {
         const rows = list.map((e) => {
@@ -972,7 +972,7 @@
           m.addEventListener("click", () => { udAll.add(id); render(); }); ul.append(m);
         }
       });
-      box.append(sec, ul, el("p", "muted small od-note", "Moodleに締切の日付が載っていません。授業のページで確かめてください。"));
+      box.append(sec, ul);
     }
     // 済にした課題：たたんだ一覧で1件ずつ戻せる（よその課題アプリの「完了済み」）。全部戻すボタンもその中に（v0.9.76）
     if (doneN) {
@@ -1418,21 +1418,26 @@
   // v0.9.81 時間割のカスタマイズ：表ぜんたいの色と、授業ごとの色
   function openCustom() {
     const back = el("div", "sheet-back"), sh = el("div", "sheet cust");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "時間割のカスタマイズ");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "時間割の色");
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     const draw = () => {
       sh.textContent = "";
-      sh.append(el("div", "grip"), el("h2", "", "時間割のカスタマイズ"), el("p", "muted", "マスの色"));
-      const seg = el("div", "seg"), cur = store.get("ttColor", "none");
-      [["none", "なし"], ["pastel", "淡い色"], ["rainbow", "🌈 虹色"]].forEach(([v, lab]) => {
-        const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(cur === v));
-        b.addEventListener("click", () => { store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy"); });
-        seg.append(b);
+      sh.append(el("div", "grip"), el("h2", "", "時間割の色"));
+      const skin = el("div", "tt-skin"), curC = store.get("ttColor", "none");
+      skin.setAttribute("role", "group"); skin.setAttribute("aria-label", "表ぜんたい");
+      [["none", "なし"], ["pastel", "淡い色"], ["rainbow", "虹色"]].forEach(([v, lab]) => {
+        const b = el("button", "skin"); b.type = "button"; b.dataset.v = v; b.setAttribute("aria-pressed", String(curC === v));
+        b.append(el("i", "skin-i " + v), el("span", "", lab));
+        b.addEventListener("click", () => {
+          store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy");
+          const n = sh.querySelector(`.skin[data-v="${v}"]`); if (n) n.focus({ preventScroll: true });
+        });
+        skin.append(b);
       });
-      sh.append(seg, el("p", "muted", "授業ごとの色"));
+      sh.append(skin, el("p", "muted", "授業ごとの色"));
       const list = el("div", "cust-list");
-      ttCourses().filter((c) => tt[c.id] !== "none").forEach((c) => {
+      ttCourses(viewTerm).filter((c) => place(c) || (tt[c.id] === "shu" && viewTerm === curTerm())).forEach((c) => {   // 画面に見えている授業だけ
         const row = el("div", "cust-row");
         row.append(el("span", "t", nick[c.id] || K.shortName(c.name)));
         const sw = el("div", "sw");
@@ -1440,7 +1445,7 @@
           const b = el("button", "swatch " + cls); b.type = "button"; b.setAttribute("aria-label", label);
           if (v && v !== "rainbow") b.style.background = v;
           b.setAttribute("aria-pressed", String((ccol[c.id] || "") === (v || "")));
-          b.addEventListener("click", () => { if (v) ccol[c.id] = v; else delete ccol[c.id]; store.set("ccol", ccol); renderTT(); draw(); });
+          b.addEventListener("click", () => { if (v) ccol[c.id] = v; else delete ccol[c.id]; store.set("ccol", ccol); renderTT(); sw.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });   // 描き直すと一覧が上に戻るので、印だけ替える
           sw.append(b);
         };
         mk("", "auto", "おまかせ");
@@ -1479,8 +1484,8 @@
       const before = JSON.stringify(tt);
       const undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
       if (taken) delete tt[taken.id];
-      tt[c.id] = { d, p: p + 1 }; if (d === 5) store.set("sat", true); saveTT(); close(); renderTT();
-      cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は入っていない授業へ` : ""), "happy", undo);
+      tt[c.id] = { d, p: p + 1 }; saveTT(); close(); renderTT();
+      cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は外したよ` : ""), "happy", undo);
     });
     const hide = el("button", "plain", "この授業は時間割に出さない"); hide.type = "button";
     hide.addEventListener("click", () => {
@@ -1514,24 +1519,27 @@
     const top = el("div", "picker-top");
     const cl = el("button", "plain", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     const pt = periods[p - 1] || [];
-    top.append(el("h2", "", `${K.DAYS[d]}曜 ${p}限` + (pt[0] ? `（${pt[0]}〜）` : "")), cl);
+    const slotName = `${K.DAYS[d]}曜 ${p}限` + (pt[0] ? `（${pt[0]}〜）` : "");
+    top.append(el("h2", "", slotName), cl);
     const inp = el("input");
     inp.type = "search"; inp.placeholder = "授業名で探す（ひらがなでもOK）";
     const list = el("div", "pick-rows");
+    let shu = false;   // v0.9.136 曜日のない授業（集中講義）として入れる
     const placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
     const nowS = Date.now() / 1000;
-    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id));
+    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && tt[c.id] !== "shu" && (past || !(c.end && c.end < nowS && termKeys(c)[0] < curTerm())));   // 終わった前の学期の授業は、入れても今の表に出ない
     const draw = () => {
       list.textContent = "";
       const q = norm(inp.value);
       const hits = !q ? pool.filter((c) => past ? termKeys(c).includes(term) : (!c.end || c.end > nowS))
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
-      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。前の学期の授業は名前で探せます。"));
+      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : "今学期の授業はぜんぶ置いてあります。"));
       hits.forEach((c) => {
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", c.cat || ""));
         b.addEventListener("click", () => {
+          if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
           ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
           tt[c.id] = { d, p }; saveTT(); close(); renderTT(); checkAttendance();
         });
@@ -1541,6 +1549,11 @@
     inp.addEventListener("input", draw);
     draw();
     sh.append(top, inp, list);
+    if (!past) {
+      const sb = el("button", "plain", "集中講義（曜日なし）として入れる"); sb.type = "button";
+      sb.addEventListener("click", () => { shu = !shu; top.firstChild.textContent = shu ? "集中講義に入れる授業" : slotName; sb.textContent = shu ? "曜日と時限に入れる" : "集中講義（曜日なし）として入れる"; });
+      sh.append(sb);
+    }
     back.append(sh);
     document.body.append(back);
   }
@@ -1569,13 +1582,13 @@
       const old = fl.filter((f) => !(f.tt || []).some((x) => x.cid === c.id) && (f.past || []).some((x) => x.cid === c.id || x.name === c.name)).map((f) => f.name || "（名前なし）");
       if (now.length || old.length) {
         const fb = el("div", "sheet-fr");
-        if (now.length) fb.append(el("p", "", "👥 いっしょに取っている友だち：" + now.join("、")));
-        if (old.length) fb.append(el("p", "", "🎓 昔とっていた友だち：" + old.join("、")));
+        if (now.length) fb.append(el("p", "", "いっしょに取っている友だち：" + now.join("、")));
+        if (old.length) fb.append(el("p", "", "昔とっていた友だち：" + old.join("、")));
         sh.append(fb);
       }
     }
 
-    if (chatInfo && chatInfo.show && ttCourses(curTerm()).some((x) => x.id === c.id)) { const cb = el("button", "ghost sheet-chat", "授業チャット"); cb.type = "button"; cb.addEventListener("click", () => openChat(c)); sh.append(cb); }
+    if (chatInfo && chatInfo.show && ttCourses(curTerm()).some((x) => x.id === c.id)) { const cb = el("button", "ghost sheet-chat", "授業チャット"); cb.type = "button"; cb.addEventListener("click", () => openChat(c, renderTT)); sh.append(cb); }
 
     // 時間割に出す名前（略称）
     const nk = el("label", "nick");
@@ -1684,6 +1697,7 @@
     cl.focus();
   }
 
+  let unMore = false;
   function renderTT() {
     let box = $("tabTT");
     if (!data) return;
@@ -1717,7 +1731,11 @@
 
     const wrap = el("div", "grid-card"), t = el("table", "grid " + store.get("ttColor", "none"));
     const hr = el("tr");
-    hr.append(el("th", "per", ""));
+    // v0.9.136 色の入口は、表の左上の空いた角に
+    const corner = el("th", "per tt-corner"), cb = el("button", "tt-color"); cb.type = "button";
+    cb.setAttribute("aria-label", "時間割の色を変える"); cb.setAttribute("aria-haspopup", "dialog");
+    cb.append(el("i")); cb.addEventListener("click", openCustom);
+    corner.append(cb); hr.append(corner);
     for (let d = 0; d < days; d++) {
       const th = el("th", d + 1 === today ? "today" : "");
       th.append(el("span", "", K.DAYS[d]));
@@ -1761,18 +1779,6 @@
     }
     wrap.append(t);
     box.append(wrap);
-    // v0.9.79 土曜の列を出す／しまう（土曜に授業があるときは出しっぱなし）
-    // v0.9.80 マスの色：なし（既定）／淡いパステル
-    const opts = el("div", "tt-opts");
-    const col = el("button", "plain tt-sat", "🎨 カスタマイズ"); col.type = "button";
-    col.addEventListener("click", openCustom);
-    opts.append(col);
-    if (!past && !hasSat) {
-      const sat = el("button", "plain tt-sat", days === 6 ? "土曜の列をしまう" : "＋ 土曜の列を出す"); sat.type = "button";
-      sat.addEventListener("click", () => { store.set("sat", days !== 6); renderTT(); });
-      opts.append(sat);
-    }
-    box.append(opts);
     // v0.9.79 集中講義（曜日・時限の決まっていない授業）
     const shu = past ? [] : ttCourses().filter((c) => tt[c.id] === "shu");
     if (shu.length) {
@@ -1781,7 +1787,7 @@
       const wrap2 = el("div", "shu-list");
       shu.forEach((c) => {
         const b = el("button", "shu-item"); b.type = "button";
-        b.style.setProperty("--cc", K.courseColor(c.id));
+        b.style.setProperty("--cc", ccol[c.id] && ccol[c.id] !== "rainbow" ? ccol[c.id] : K.courseColor(c.id));
         b.append(el("span", "t", nick[c.id] || K.shortName(c.name)));
         if (tasks[c.id]) b.append(el("span", "c", `課題 ${tasks[c.id]}件`));
         b.addEventListener("click", () => openSheet(c, -1, 0));
@@ -1790,7 +1796,10 @@
       box.append(sec, wrap2);
     }
     if (past && !ttCourses(viewTerm).length) box.append(el("p", "note", "この学期の授業は見つかりませんでした。"));
-    if (!past && unplaced.length) {
+    if (!past && !$("tabTT").hidden) chatSection(box);   // v0.9.136 授業チャットはここに（フレンドから移した）
+    // v0.9.136 並べるのは、置いた授業より置いていない授業のほうが多いときだけ（始めたばかりの人）。ふだんは空いたマスの「＋」から入れる
+    if (!past) unMore = unplaced.length > 0 && (unMore || unplaced.length > used.size);   // 一度出たら、置き終わるまで消さない
+    if (!past && unMore) {
       const sec = el("div", "sec tt-unplaced-sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
       sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${total - unplaced.length}/${total}つ置いた`));
       const list = el("div", "list");
@@ -2105,6 +2114,49 @@
   const fmtCode = (c) => (c || "").slice(0, 4) + "-" + (c || "").slice(4);
 
   // フレンドのタブ
+  // v0.9.136 コードの作り直し・ブロック・やめる は、フレンドの画面から設定へ。フレンドを使っている人にだけ出す
+  function friendSettings() {
+    if (DEMO) demoFriends();
+    if (!srv || !srv.fr) return null;
+    const c = el("div", "card fr-set"); c.append(el("h2", "", "フレンド"));
+    const rn = el("button", "plain", "コードを作り直す"); rn.type = "button";
+    rn.addEventListener("click", async () => {
+      if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
+      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); cheer("新しいコードにしたよ", "happy"); } catch (e) { oops(e); }
+    });
+    const blBox = el("div");
+    const drawBlocked = () => {
+      blBox.textContent = "";
+      if (!reqs.blocked.length) return;
+      const d = el("details", "fr-blocked"), sm = el("summary", "", `ブロックした人（${reqs.blocked.length}人）`);
+      d.append(sm);
+      reqs.blocked.forEach((q) => {
+        const row = el("div", "item");
+        row.append(el("span", "t req-name", (q.name || "（名前なし）") + "さん"));
+        const un = el("button", "plain", "解除"); un.type = "button";
+        un.addEventListener("click", async () => {
+          un.disabled = true;
+          try { await call("DELETE", `/blocks/${q.id}`); reqs.blocked = reqs.blocked.filter((x) => x.id !== q.id); store.set("reqs", reqs); drawBlocked(); }
+          catch (e) { oops(e); un.disabled = false; }
+        });
+        row.append(un); d.append(row);
+      });
+      blBox.append(d);
+    };
+    const stop = el("button", "plain danger rm", "フレンドをやめる"); stop.type = "button";
+    stop.addEventListener("click", async () => {
+      if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
+      try {
+        await call("DELETE", "/friends");
+        srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); store.del("picSent"); pics = {}; store.del("pics"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
+        await dropSrvIfUnused(); lastSync = ""; renderSettings(); drawBell(); cheer("フレンドをやめました");
+      } catch (e) { oops(e); }
+    });
+    drawBlocked();
+    c.append(rn, blBox, stop);
+    return c;
+  }
+
   async function renderFriends(fetchNow) {
     const box = $("tabFr");
     box.textContent = "";
@@ -2119,7 +2171,6 @@
       if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
       c.append(b);
       box.append(c);
-      chatSection(box);
       return;
     }
     // 自分のコード
@@ -2131,11 +2182,6 @@
       try { await navigator.clipboard.writeText(fmtCode(srv.code)); cp.textContent = "コピーしました"; }
       catch (e) { cp.textContent = "長押しでコピーしてください"; }
       setTimeout(() => { cp.textContent = "コピー"; }, 2000);
-    });
-    const rn = el("button", "plain", "コードを作り直す"); rn.type = "button";
-    rn.addEventListener("click", async () => {
-      if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
-      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); renderFriends(); } catch (e) { oops(e); }
     });
     const parts = [cp];
     if (navigator.share) {
@@ -2199,7 +2245,7 @@
     const rbox = el("div");
     const reqDo = async (btn, method, path, after) => {
       btn.disabled = true;
-      try { const r = await call(method, path); after(r); store.set("reqs", reqs); store.set("friends", friends); drawReqs(); drawBlocked(); drawList(); drawBell(); }
+      try { const r = await call(method, path); after(r); store.set("reqs", reqs); store.set("friends", friends); drawReqs(); drawList(); drawBell(); }
       catch (e) { oops(e); btn.disabled = false; }
     };
     const drawReqs = () => {
@@ -2234,22 +2280,7 @@
         rbox.append(s3, ul);
       }
     };
-    const blBox = el("div");
-    const drawBlocked = () => {
-      blBox.textContent = "";
-      if (!reqs.blocked.length) return;
-      const d = el("details", "fr-blocked"), sm = el("summary", "", `ブロックした人（${reqs.blocked.length}人）`);
-      d.append(sm);
-      reqs.blocked.forEach((q) => {
-        const row = el("div", "item");
-        row.append(el("span", "t req-name", (q.name || "（名前なし）") + "さん"));
-        const un = el("button", "plain", "解除"); un.type = "button";
-        un.addEventListener("click", () => reqDo(un, "DELETE", `/blocks/${q.id}`, () => { reqs.blocked = reqs.blocked.filter((x) => x.id !== q.id); }));
-        row.append(un); d.append(row);
-      });
-      blBox.append(d);
-    };
-    drawReqs(); drawBlocked();
+    drawReqs();
 
     // 一覧
     const sec = el("div", "sec"), list = el("div");
@@ -2277,15 +2308,6 @@
       list.append(ul);
     };
     drawList();
-    const stop = el("button", "plain danger rm", "フレンドをやめる"); stop.type = "button";
-    stop.addEventListener("click", async () => {
-      if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
-      try {
-        await call("DELETE", "/friends");
-        srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); store.del("picSent"); pics = {}; store.del("pics"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
-        await dropSrvIfUnused(); lastSync = ""; renderFriends();
-      } catch (e) { oops(e); }
-    });
     // 今週の仲良しランキング：自分とフレンドの相棒、今週ふえた仲良し度の多い順（v0.9.95）
     const rank = el("div");
     let rankAll = false;   // ふだんは自分の順位の1行だけ。押すと全員（v0.9.135）
@@ -2359,16 +2381,12 @@
       glist.append(ul);
     };
     drawGroups();
-    // v0.9.117 表は 申請→友だち→グループ→ランキング。めったに使わないものは一番下に畳む
-    const more = el("details", "fr-more"); more.id = "frMore";
-    more.append(el("summary", "", "その他（コードの作り直し・ブロック・やめる）"), rn, blBox, stop);
     box.append(rbox, sec, list, gsec, glist);
-    chatSection(box);
-    box.append(rank, more);
+    box.append(rank);
     if (addCode) { const c = addCode; addCode = ""; setTimeout(() => askAdd(c), 400); }
     if (fetchNow) {
       try { friends = await call("GET", "/friends"); store.set("friends", friends); drawList(); drawRank(); loadPics(drawList); } catch (e) { /* 前回の一覧のまま */ }
-      try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBlocked(); drawBell(); } catch (e) { /* 前回のまま */ }
+      try { reqs = await call("GET", "/friends/requests"); store.set("reqs", reqs); drawReqs(); drawBell(); } catch (e) { /* 前回のまま */ }
       try { setGroups(await call("GET", "/groups")); drawGroups(); }
       catch (e) { /* 前回の一覧のまま */ }
     }
@@ -2403,14 +2421,15 @@
     if (DEMO || !API) return;
     try { chatInfo = await call("GET", "/chat/info"); store.set("chatInfo", chatInfo); } catch (e) { /* 前回のまま */ }
   }
+  let chatLast = [], chatAt = 0;   // 時間割は何度も描き直すので、一覧は30秒覚えておく
   function chatSection(box) {
-    const wrap = el("div"); box.append(wrap);
-    let last = [], all = false;
+    const wrap = el("div", "chat-sec"); box.append(wrap);
+    let all = false;
     const draw = () => {
       wrap.textContent = "";
       const cs = data ? ttCourses(curTerm()) : [];
       if (!chatInfo || !chatInfo.show || !cs.length) return;
-      const by = new Map(last.map((x) => [x.cid, x])), seen = store.get("chatSeen", {});
+      const by = new Map(chatLast.map((x) => [x.cid, x])), seen = store.get("chatSeen", {});
       const rows = [...cs].sort((a, b) => ((by.get(b.id) || {}).at || 0) - ((by.get(a.id) || {}).at || 0));
       const s = el("div", "sec"); s.append(el("h2", "", "授業チャット")); wrap.append(s);
       const ul = el("div", "list");
@@ -2425,10 +2444,10 @@
       wrap.append(ul);
     };
     const load = async () => {
-      if (chatInfo && chatInfo.show && chatIn() && data) try { last = await call("POST", "/chat/rooms", { site: chatSite(), cids: ttCourses(curTerm()).map((c) => c.id).slice(0, 40) }); } catch (e) { /* 一覧だけ出す */ }
+      if (chatInfo && chatInfo.show && chatIn() && data) try { chatLast = await call("POST", "/chat/rooms", { site: chatSite(), cids: ttCourses(curTerm()).map((c) => c.id).slice(0, 40) }); chatAt = Date.now(); } catch (e) { /* 一覧だけ出す */ }
       if (wrap.isConnected) draw();
     };
-    draw(); loadChatInfo().then(load);
+    draw(); if (Date.now() - chatAt > 30000) loadChatInfo().then(load);
   }
   // 参加する前の確認。サーバーに自分の枠がなければ作る
   function joinChat(after) {
@@ -2925,7 +2944,7 @@
   // 休みが近づいたら、ホームで相棒が一度だけ聞く。出席の通知を使っていて、まだ止めていない人だけ
   function breakAsk(now) {
     const p = (srv && srv.prefs) || {}, k = K.breakOf(now);
-    if (EMBED || !k || !srv || !srv.nt || !srv.push || !p.att || (p.back && p.back > todayKey()) || store.get("breakAsk", "") === k.key) return null;
+    if (EMBED || !k || !("Notification" in window) || Notification.permission !== "granted" || !srv || !srv.nt || !srv.push || !p.att || (p.back && p.back > todayKey()) || store.get("breakAsk", "") === k.key) return null;
     const c = el("div", "card break-ask"), tx = el("div"), m = mascot("look", 48);
     tx.append(el("p", "", buddyOff() ? `${k.name}の間、出席の通知を止めますか？課題の通知はそのままです。` : `そろそろ${k.name}だね。休みの間、出席の通知は止めておく？課題の通知はそのままだよ`));
     const row = el("div", "break-btns"), y = el("button", "", "止める日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
@@ -3163,7 +3182,7 @@
       "相棒を長押しすると、名前や性格を変えられます。",
       "「済」をまちがえたら、課題の画面のいちばん下「済にした課題」から戻せます。",
       "出席の回数は、アプリで「できた」と答えた数です。大学の記録ではありません。授業の画面の −・＋ で直せます。",
-      "曜日が決まっていない授業は「集中講義にする」、土曜の授業は時間割の下の「＋ 土曜の列を出す」。"]],
+      "曜日が決まっていない授業は、空いたマスの「＋」から「集中講義として入れる」、土曜の授業は、設定の「時間割」で土曜の列を出すと入れられます。"]],
     ["フレンドとグループ", [
       "課題・締切・出席は、友だちにもグループの人にも見えません。",
       "「いま空き」は時間割から出しています。休講や休みの期間は分かりません。",
@@ -3214,7 +3233,12 @@
     box.append(hc);
     // 時限
     const per = el("div", "card");
-    per.append(el("h2", "", "時限の時刻"));
+    per.append(el("h2", "", "時間割"));
+    // v0.9.136 土曜の列は、時間割の下からここへ。土曜に授業を置いた人には自動で出る
+    const satL = el("label", "agree"), satI = el("input"); satI.type = "checkbox"; satI.checked = !!store.get("sat", false);
+    satI.addEventListener("change", () => { store.set("sat", satI.checked); renderTT(); });
+    satL.append(satI, " 土曜の列をいつも出す");
+    per.append(satL, el("p", "per-lab", "時限の時刻"));
     const tbl = el("table", "per-tbl");
     periods.forEach((p, i) => {
       const tr = el("tr");
@@ -3306,7 +3330,8 @@
     [["privacy/", "プライバシーポリシー"], ["contact/", "問い合わせ"], ["#about", "このアプリについて"]].forEach(([h, t], i) => { const a = el("a", "", t); a.href = h; ab.append(i ? "・" : "", a); });
     acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
     const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
-    box.append(per, acc, ver);
+    const fs = friendSettings();
+    box.append(per, ...(fs ? [fs] : []), acc, ver);
     foldCards(box);
   }
 
