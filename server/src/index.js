@@ -85,7 +85,8 @@ async function auth(req, env) {
 }
 // 相棒となでた回数（月ごと）。b＝相棒の種類、m＝何月の分か、n＝その月になでた回数
 const BUDDIES = ["m", "neko", "me", "tuno", "yoru"];
-const cleanPet = (p) => {
+const ICON = new RegExp(`^(${BUDDIES.join("|")})?-[0-5]$`);
+export const cleanPet = (p) => {
   p = p && typeof p === "object" ? p : {};
   return {
     ...(p.h ? { h: 1 } : {}),   // v0.9.105 ランキングに出ない人
@@ -93,6 +94,7 @@ const cleanPet = (p) => {
     m: /^\d{4}-\d{2}$/.test(p.m) ? p.m : "",
     n: Math.max(0, Math.min(1e6, Math.floor(Number(p.n) || 0))),
     l: Math.max(1, Math.min(999, Math.floor(Number(p.l) || 1))),   // v0.9.95 相棒との仲良し度のレベル
+    ...(typeof p.i === "string" && ICON.test(p.i) ? { i: p.i } : {}),   // v0.9.131 アイコン「相棒の種類-地の色」。種類が空なら頭文字
   };
 };
 const petOf = (u) => { try { return cleanPet(JSON.parse(u.pet || "{}")); } catch { return cleanPet({}); } };
@@ -158,7 +160,7 @@ async function requestTo(req, env, me, f, now) {
 // 自分をブロックした人の時間割は空で返す（hid。時間割を入れていない人と同じ見え方で、ブロックは知らせない。v0.9.127）
 async function myGroups(env, uid) {
   const rs = await env.DB.prepare(
-    `SELECT g.id, g.name, m2.user, m2.state, m2.role, m2.inviter AS inv, u.name AS uname, u.tt, u.updated, m1.state AS mystate,
+    `SELECT g.id, g.name, m2.user, m2.state, m2.role, m2.inviter AS inv, u.name AS uname, u.tt, u.pet, u.updated, m1.state AS mystate,
        EXISTS (SELECT 1 FROM blocks k WHERE k.a = m2.user AND k.b = m1.user) AS hid
      FROM gmembers m1 JOIN groups g ON g.id = m1.g JOIN gmembers m2 ON m2.g = g.id JOIN users u ON u.id = m2.user
      WHERE m1.user = ? ORDER BY g.created, m2.at`).bind(uid).all();
@@ -167,7 +169,7 @@ async function myGroups(env, uid) {
     if (!out.has(r.id)) out.set(r.id, { id: r.id, name: r.name, state: r.mystate, members: [] });
     const g = out.get(r.id);
     const show = r.mystate === "in" && r.state === "in";
-    g.members.push({ id: r.user, name: r.uname, state: r.state, lead: r.role === "lead", tt: show && !r.hid ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
+    g.members.push({ id: r.user, name: r.uname, icon: show ? petOf(r).i || "" : "", state: r.state, lead: r.role === "lead", tt: show && !r.hid ? JSON.parse(r.tt) : [], updated: show ? r.updated : 0 });
     if (r.user === uid && r.inv) g.by = r.inv;
   }
   for (const g of out.values()) if (g.by) { const b = g.members.find((m) => m.id === g.by); g.byName = b ? b.name : ""; delete g.by; }

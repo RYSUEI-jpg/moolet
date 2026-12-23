@@ -897,6 +897,20 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 /* v0.9.119 グループの画面（メンバーの一覧） */
 .av{flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:17px;font-weight:800;line-height:1}
 .av-g{border-radius:13px}
+/* v0.9.131 アイコン：地の色と、選ぶ画面 */
+:root{--ic1:#fbe3d0;--if1:#8f4310;--ic2:#fbedb8;--if2:#6d5400;--ic3:#fbdde6;--if3:#9c2f55;--ic4:#e3e1f7;--if4:#43479a;--ic5:#e6e2da;--if5:#544c42}
+@media (prefers-color-scheme:dark){:root{--ic1:#46301f;--if1:#f5b98a;--ic2:#403818;--if2:#eed27a;--ic3:#462631;--if3:#f5a8c0;--ic4:#2f3052;--if4:#bfc2fa;--ic5:#3a3631;--if5:#d6ccbe}}
+.av-c1{background:var(--ic1);color:var(--if1)}.av-c2{background:var(--ic2);color:var(--if2)}.av-c3{background:var(--ic3);color:var(--if3)}.av-c4{background:var(--ic4);color:var(--if4)}.av-c5{background:var(--ic5);color:var(--if5)}
+.av .mascot{width:70%;height:70%;pointer-events:none}.av .mascot *{animation:none}
+.icon-head{display:flex;align-items:center;gap:14px;margin-bottom:12px}.icon-head h2,.icon-head p{margin:0}
+.icon-edit{flex:none;display:grid;justify-items:center;gap:4px;padding:0;background:none;color:var(--accent);font-size:var(--fs-cap);font-weight:700}
+.icon-edit .av{width:64px;height:64px;font-size:27px}
+.icon-big{display:grid;place-items:center;margin:8px 0 16px}.icon-big .av{width:104px;height:104px;font-size:44px}
+.icon-row{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0 0 10px}
+.icon-op{display:grid;place-items:center;min-width:0;min-height:52px;padding:0;background:none;border:2px solid transparent;border-radius:14px}
+.icon-op[aria-pressed=true]{border-color:var(--accent)}
+.icon-dot{width:32px;height:32px;border-radius:50%;background-color:var(--accent-soft);border:1px solid var(--line)}
+.icon-dot.av-c1{background:var(--ic1)}.icon-dot.av-c2{background:var(--ic2)}.icon-dot.av-c3{background:var(--ic3)}.icon-dot.av-c4{background:var(--ic4)}.icon-dot.av-c5{background:var(--ic5)}
 .row-btn.has-av,.grp-mem .row-btn{display:flex;flex-direction:row;align-items:center;gap:12px;text-align:left}
 .grp-tx{display:flex;flex-direction:column;align-items:flex-start;min-width:0;flex:1}
 .grp-tx .t,.grp-tx .c{overflow-wrap:anywhere;text-align:left}

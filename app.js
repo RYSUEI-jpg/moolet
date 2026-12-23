@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.130"
+  const APP_VERSION = "0.9.131"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -1034,7 +1034,15 @@
 
     // 名前
     const nc = el("div", "card");
-    nc.append(el("h2", "", "名前"), el("p", "muted", "友だちに見える名前です。"));
+    // アイコン（v0.9.131）：押すと選ぶ画面
+    const ic = el("button", "icon-edit"); ic.type = "button"; ic.setAttribute("aria-label", "アイコンを変える");
+    const icName = () => (srv && srv.fr && srv.name) || prof.name || "？";
+    const drawIc = () => ic.replaceChildren(avatar(icName(), false, myIcon()), el("span", "", "変える"));
+    ic.addEventListener("click", () => openIcon(icName(), drawIc));
+    drawIc();
+    const nh = el("div", "icon-head"), nt = el("div");
+    nt.append(el("h2", "", "名前とアイコン"), el("p", "muted", "友だちと、同じグループの人に見えます。"));
+    nh.append(ic, nt); nc.append(nh);
     const nf = el("form", "fr-add");
     const ni = el("input"); ni.maxLength = 20; ni.value = (srv && srv.fr && srv.name) || prof.name || ""; ni.placeholder = "例：たろう";
     ni.autocomplete = "nickname"; ni.setAttribute("aria-label", "名前");
@@ -1048,7 +1056,7 @@
       nb.disabled = true;
       try {
         if (srv && srv.fr) { await call("PUT", "/me", { name: v }); srv.name = v; saveSrv(); }
-        prof.name = v; save();
+        prof.name = v; save(); drawIc();
         nmsg.textContent = "保存しました"; nmsg.className = "msg ok";
       } catch (err) { nmsg.textContent = err.message; nmsg.className = "msg ng"; }
       nb.disabled = false;
@@ -1825,7 +1833,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "seen", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -1850,18 +1858,18 @@
     if (srv && srv.fr) return;
     const mine = Object.entries(myCells()).map(([k, v]) => { const [d, p] = k.split("-").map(Number); return { d, p, cid: v.cid, name: v.name }; });
     const mon = weekKey();
-    const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1], l: pet[2] || 1 },
+    const mk = (id, name, pick, extra, pet) => ({ id, name, updated: Date.now(), pet: { b: pet[0], m: mon, n: pet[1], l: pet[2] || 1, i: pet[3] },
       tt: mine.filter((_, i) => pick.includes(i)).concat(extra) });
     friends = [
-      Object.assign(mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 18, 6]),
+      Object.assign(mk("d1", "さくら", [0, 1, 2], [{ d: 3, p: 3, cid: 901, name: "社会心理学" }], ["neko", 18, 6, "neko-3"]),
         { past: [{ tm: "2026-1", name: "経営学入門A", cid: 991 }, { tm: "2026-1", name: "プログラミング基礎", cid: 992 }, { tm: "2025-2", name: "心理学概論", cid: 993 }] }),
-      mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 9, 4]),
+      mk("d2", "けんた", [1], [{ d: 0, p: 1, cid: 902, name: "フランス語Ⅰ" }, { d: 2, p: 4, cid: 903, name: "体育実技" }], ["tuno", 9, 4, "-1"]),
       Object.assign(mk("d3", "ゆい", [], [{ d: 1, p: 2, cid: 904, name: "日本文学史" }, { d: 4, p: 3, cid: 905, name: "美術論" }], ["me", 3, 2]), { past: [{ tm: "2025-2", name: "統計学Ⅱ", cid: 0 }] }),
     ];
     srv = Object.assign({}, srv || {}, { id: "demo", secret: "x", fr: true, code: "DEMO1234", name: "あなた" });
     reqs = { in: [{ id: "d4", name: "はると" }], out: [], blocked: [] };
     groups = [{ id: "g1", name: "ゼミの3人", state: "in", byName: "さくら",
-      members: [{ id: "demo", name: "あなた", state: "in", lead: true }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in" }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
+      members: [{ id: "demo", name: "あなた", state: "in", lead: true }].concat(friends.slice(0, 2).map((f) => Object.assign({ state: "in", icon: f.pet.i }, f)), [{ id: "d5", name: "りく", state: "in", tt: [], updated: Date.now() }]) }];
   }
   let demoMsgs = null;
   async function demoCall(method, path, body) {
@@ -1894,7 +1902,7 @@
       const body = { tt: ttOut, dl };
       // v0.9.103 昔とった授業：フレンドを使う人はいつも送る（同意画面・使い方に明記）
       if (srv.fr) body.past = pastCourses().map((c) => ({ tm: termKeys(c)[0], name: c.name, cid: c.id }));   // v0.9.103 いつも見せる（利用者の判断）
-      if (srv.fr) { const bb = bond(); body.pet = rankOff() ? { b: myBuddy(), m: "", n: 0, l: 1, h: 1 } : { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; }   // h＝ランキングに出ない
+      if (srv.fr) { const bb = bond(); body.pet = rankOff() ? { b: myBuddy(), m: "", n: 0, l: 1, h: 1 } : { b: myBuddy(), m: weekKey(), n: bb.wn, l: bondLv(bb.t) }; if (myIcon()) body.pet.i = myIcon(); }   // h＝ランキングに出ない、i＝アイコン
       // 通知を使う人：相棒の名前と性格（通知の口調用）。出席の通知を選んだ人だけ、出席の画面がある授業の曜日・時刻（v0.9.51）
       if (srv.nt) {
         body.bud = { bn: store.get("buddyName", ""), ps: store.get("persona", "tomo") };
@@ -2229,7 +2237,7 @@
         const same = new Set(fr.tt.map((x) => x.cid)), both = [...new Set(Object.values(mine).map((x) => x.cid))].filter((c) => same.has(c)).length;
         const st = nowOf(fr);
         b.classList.add("has-av");
-        const tx = el("span", "grp-tx"); b.append(avatar(fr.name), tx);
+        const tx = el("span", "grp-tx"); b.append(avatar(fr.name, false, fr.pet && fr.pet.i), tx);
         tx.append(el("span", "t", fr.name || "（名前なし）"), el("span", "c", [st.t, both ? `同じ授業 ${both}つ` : ""].filter(Boolean).join("・")));
         if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         row.append(b, el("span", "chev", "›"));
@@ -2540,7 +2548,39 @@
     back.append(sh); document.body.append(back); if (!g || mode === "name") ni.focus();
   }
   // v0.9.119 名前の頭文字の丸（グループと友だちの一覧）
-  function avatar(name, group) { const a = el("span", "av" + (group ? " av-g" : ""), [...String(name || "？").trim()][0] || "？"); a.setAttribute("aria-hidden", "true"); return a; }
+  // アイコン（v0.9.131）："neko-2" のように「相棒の種類-地の色」。種類が空なら頭文字。相棒を隠している人には、だれのアイコンも頭文字で出す
+  const ICON_COLS = ["みどり", "オレンジ", "きいろ", "ピンク", "むらさき", "グレー"];
+  const iconParts = (v) => { const m = /^([a-z]*)-([0-5])$/.exec(v || ""); return m && (!m[1] || BUDDY[m[1]]) ? { k: m[1], c: +m[2] } : { k: "", c: 0 }; };
+  function myIcon() { return store.get("icon", ""); }
+  function avatar(name, group, icon) {
+    const { k, c } = iconParts(icon), pic = k && !buddyOff();
+    const a = el("span", "av" + (group ? " av-g" : "") + (c ? " av-c" + c : ""), pic ? "" : [...String(name || "？").trim()][0] || "？");
+    if (pic) { const m = mascot("look", 28, k); m.classList.add("no-pet"); a.append(m); }
+    a.setAttribute("aria-hidden", "true"); return a;
+  }
+  // アイコンを選ぶ。押したらすぐ決まる
+  function openIcon(name, after) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet icon-sheet");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "アイコン");
+    const close = () => back.remove();
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const big = el("div", "icon-big"), pics = el("div", "icon-row"), cols = el("div", "icon-row");
+    const pick = (box, cls, label, on, v, inner) => {
+      const b = el("button", cls); b.type = "button"; b.setAttribute("aria-label", label); b.setAttribute("aria-pressed", String(on)); b.append(inner);
+      b.addEventListener("click", () => { const i = [...box.children].indexOf(b); store.set("icon", v); srvSync(); draw(); after(); box.children[i].focus({ preventScroll: true }); });
+      box.append(b);
+    };
+    const draw = () => {
+      const { k, c } = iconParts(myIcon());
+      big.replaceChildren(avatar(name, false, myIcon())); pics.textContent = ""; cols.textContent = "";
+      if (!buddyOff()) ["", ...Object.keys(BUDDY)].forEach((x) => pick(pics, "icon-op", x ? BUDDY[x] : "名前の頭文字", x === k, `${x}-${c}`, avatar(name, false, `${x}-${c}`)));
+      ICON_COLS.forEach((t, i) => pick(cols, "icon-op", "色：" + t, i === c, `${k}-${i}`, el("span", "icon-dot" + (i ? " av-c" + i : ""))));
+    };
+    draw();
+    const ok = el("button", "sheet-close", "できた"); ok.type = "button"; ok.addEventListener("click", close);
+    sh.append(el("h2", "sheet-title", "アイコン"), big, pics, cols, ok);
+    back.append(sh); document.body.append(back); ok.focus({ preventScroll: true });
+  }
   // 下から出る操作の一覧。items＝[文字, 押したとき, 赤くするか]
   // 長押し（0.45秒）でも、ふつうに押しても開く。指をずらしたら（スクロール）開かない
   function holdOrTap(b, open) {
@@ -2552,12 +2592,12 @@
     b.addEventListener("contextmenu", (e) => e.preventDefault());
     b.addEventListener("click", () => { off(); if (held) { held = false; return; } open(); });
   }
-  function openMenu(name, sub, items) {
+  function openMenu(name, sub, items, icon) {
     const back = el("div", "sheet-back"), sh = el("div", "sheet act-sheet");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", name);
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name), tx); sh.append(hd);
+    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name, false, icon), tx); sh.append(hd);
     items.filter(Boolean).forEach(([t, fn, red]) => { const b = el("button", "act-btn" + (red ? " red" : ""), t); b.type = "button"; b.addEventListener("click", () => { close(); fn(); }); sh.append(b); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
@@ -2574,7 +2614,7 @@
       try { const r = await call(method, path, body); if (Array.isArray(r)) setGroups(r); again(); if (done) cheer(done); }
       catch (e) { oops(e); try { setGroups(await call("GET", "/groups")); again(); } catch (x) { /* 前のまま */ } }
     };
-    const nmOf = (m) => m.name || "（名前なし）";
+    const nmOf = (m) => m.name || "（名前なし）", icOf = (m) => m.id === srv.id ? myIcon() : m.icon;
     const dayOf = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
     const askFriend = async (m, got) => {
       try {
@@ -2616,7 +2656,7 @@
         const upd = !inv && !me && m.updated ? `時間割の更新 ${dayOf(m.updated)}` : "";
         const t = el("span", "t", nmOf(m) + (me ? "（自分）" : "")); if (m.lead) t.append(el("span", "lead-tag", "リーダー"));
         const tx = el("span", "grp-tx"); tx.append(t, el("span", "c", [st.t, same(m) ? upd : ""].filter(Boolean).join("・")));   // 同じ名前の人がいるときは、見分けられるよう更新日も出す
-        b.append(avatar(nmOf(m)), tx); if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
+        b.append(avatar(nmOf(m), false, icOf(m)), tx); if (st.free) b.append(el("span", "fr-free-now", "いま空き"));
         const got = reqs.in.some((x) => x.id === m.id), sent = reqs.out.some((x) => x.id === m.id), blk = reqs.blocked.some((x) => x.id === m.id);
         const ask = !me && !inv && !isF(m) && !blk && !sent ? [got ? "友だち申請を承認する" : "友だち申請を送る", () => askFriend(m, got)] : null;
         const fr = friends.find((f) => f.id === m.id);
@@ -2629,7 +2669,7 @@
             if (!confirm(inv ? `${nmOf(m)}さんへの招待を取り消しますか？` : `${nmOf(m)}さんをグループから外しますか？\n相手には知らせません。友だちのつながりは残ります。もう一度招待すれば戻れます。`)) return;
             act("DELETE", `/groups/${g.id}/members/${m.id}`, null, inv ? "招待を取り消したよ" : `${nmOf(m)}さんを外したよ`); }, true] : null,
         ].filter(Boolean);
-        b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items));
+        b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items, icOf(m)));
         row.append(b);
         if (ask) { const q = el("button", "ghost grp-ask", got ? "承認" : "友だち申請"); q.type = "button"; q.setAttribute("aria-label", `${nmOf(m)}さん：${ask[0]}`); q.addEventListener("click", () => { q.disabled = true; ask[1](); }); row.append(q); b.querySelectorAll(".fr-free-now").forEach((z) => z.remove()); }
         else row.append(el("span", "chev", "›"));
