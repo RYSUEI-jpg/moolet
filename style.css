@@ -359,7 +359,7 @@ button.ghost{min-height:44px}
 #tabs button.dot::after{top:6px;left:calc(50% + 8px)}
 /* グループの表：何人空いているかを色と点で（v0.9.25） */
 .gq-leg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
-.gq-leg .gq{font-size:var(--fs-cap);padding:4px 10px;border-radius:99px}
+.gq-leg .gq{--r:.5;font-size:var(--fs-cap);padding:4px 10px;border-radius:99px}   /* --r は角丸の大きさと同じ名前なので、ここで決め直す（決めないと「一部空き」の色が消える） */
 .gq-all{background:#2f9e5b;color:#fff}
 .gq-some{background:color-mix(in srgb,#2f9e5b calc(var(--r,.5)*55% + 12%),var(--card));color:var(--gq-fg,#134d2a)}
 .gq-none{background:var(--soft);color:var(--muted)}
@@ -915,7 +915,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .row-btn.has-av .fr-free-now,.grp-mem .fr-free-now{position:static;transform:none;flex:none}
 .lead-tag{display:inline-block;margin-left:6px;font-size:var(--fs-xs);font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:0 7px;vertical-align:1px;white-space:nowrap}
 .grp-head{display:flex;align-items:center;gap:12px;margin:6px 0 12px}
-.grp-head h2{flex:1;min-width:0;margin:0;font-size:var(--fs-lg,20px);overflow-wrap:anywhere}
+.grp-head h2{flex:1;min-width:0;margin:0;font-size:calc(20 * var(--u));overflow-wrap:anywhere}
 .grp-sheet .grp-x{flex:none;width:44px;min-height:44px;padding:0;font-size:28px;line-height:1;color:var(--muted)}
 .grp-acts{display:flex;gap:8px;margin:0 0 10px}.grp-acts button{flex:1;min-height:44px;padding:0 6px;font-size:var(--fs-sm);margin:0}
 .grp-sheet .list{margin:10px 0 0}

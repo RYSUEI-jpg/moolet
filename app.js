@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.139"
+  const APP_VERSION = "0.9.140"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -226,17 +226,19 @@
     back.style.transition = `background-color ${ms}ms ${EASE}`; back.style.backgroundColor = dimOf(1);
     setTimeout(then, ms);
   }
+  // その画面を閉じる役のボタン：「閉じる」「×」、下にある「やめておく」「やめる」「できた」（v0.9.140 でそろえた）
+  const isCloser = (b) => { const t = b.textContent.trim(); return t === "閉じる" || b.getAttribute("aria-label") === "閉じる" || (b.classList.contains("sheet-close") && ["やめておく", "やめる", "できた"].includes(t)); };
   function closeSheet(back, ms) {
     if (!back || !back.isConnected) return;
-    const cl = [...back.querySelectorAll("button")].find((b) => b.textContent.trim() === "閉じる");
+    const cl = [...back.querySelectorAll(".sheet button")].find(isCloser);
     slideAway(back, () => { if (cl) { closingBy = cl; cl.click(); closingBy = null; } if (back.isConnected) back.remove(); }, ms);
   }
   document.addEventListener("click", (e) => {
     const t = e.target;
-    if (t.classList && t.classList.contains("sheet-back")) return closeSheet(t);
+    if (t.classList && t.classList.contains("sheet-back")) { e.stopImmediatePropagation(); return closeSheet(t); }   // 各画面の「外を押したら消す」より先に、滑らせる
     // 画面の中の「閉じる」を押したとき：先に下へ滑らせてから、本来の処理をする
     const b = t.closest && t.closest(".sheet-back .sheet button");
-    if (b && b !== closingBy && b.textContent.trim() === "閉じる") {
+    if (b && b !== closingBy && isCloser(b)) {
       e.preventDefault(); e.stopImmediatePropagation();
       closeSheet(b.closest(".sheet-back"));
     }
@@ -1574,7 +1576,7 @@
     const pt = periods[p - 1] || [];
     sh.append(el("div", "sheet-when", d < 0 ? "集中講義・曜日なし" : `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
     sh.append(el("h2", "sheet-title", c.name));
-    if (c.cat) sh.append(el("p", "muted", c.cat));
+    if (c.cat && !DEMO) sh.append(el("p", "muted", c.cat));
     // v0.9.103 この授業を取っている・昔とっていた友だち
     {
       const fl = DEMO ? (typeof demoFriends === "function" ? (demoFriends(), friends) : []) : friends;
@@ -1862,7 +1864,7 @@
     if (withSrv && srv && srv.id) out.srv = srv;
     return out;
   }
-  function importData(j) {
+  async function importData(j) {
     if (!j || j.app !== "moolet" || typeof j.data !== "object") throw new Error("not moolet");
     const when = new Date(j.at || 0);
     const other = j.site && auth && j.site !== auth.site;
@@ -1870,9 +1872,11 @@
       + (other ? "\n\n※ 別の大学のMoodleで書き出したデータです。授業が合わないかもしれません。" : "")
       + (j.srv && !(srv && srv.id === j.srv.id) ? "\n\nフレンド・通知のつながりも、このデータのものに切り替わります。" : "");
     if (!confirm(msg)) return;
+    // このスマホで先に通知を始めていた人：その枠からの通知を止める（止めないと、同じ締切が2通届く。v0.9.140）
+    if (j.srv && j.srv.id && srv && srv.nt && srv.id !== j.srv.id) await Promise.race([call("PUT", "/me", { push: null, dl: [], ntt: [] }).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
     store.del("ttFix");   // 前の版で書き出したものなら、読み込んだあとに keepAuto が動く
     Object.entries(j.data).forEach(([k, v]) => { if (XFER_KEYS.includes(k)) localStorage.setItem(PFX + k, JSON.stringify(v)); });
-    if (j.srv && j.srv.id && j.srv.secret) localStorage.setItem(PFX + "srv", JSON.stringify(j.srv));
+    if (j.srv && j.srv.id && j.srv.secret) { localStorage.setItem(PFX + "srv", JSON.stringify(j.srv)); store.del("pushEp"); }   // 届け先は、次に開いたときにこのスマホのものを送る（keepPush）
     shut = true;
     sessionStorage.setItem("moolet-imported", "1");
     location.reload();
@@ -1912,7 +1916,8 @@
     if (method === "GET" && path === "/groups") return groups;
     throw new Error("デモでは使えません。ログインすると使えます");
   }
-  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning || p.att)); };
+  // 「自分で決めた時刻」だけの人も通知を使っている人（v0.9.140。前は締切をサーバーに送らず、1通も届かなかった）
+  const notifyOn = () => { const p = (srv && srv.prefs) || {}; return !!(srv && srv.nt && srv.push && (p.day1 || p.h3 || p.h1 || p.morning || p.att || (p.my || []).length)); };
 
   // 時間割（フレンド中だけ）と締切（通知中だけ）をサーバーへ。変わったときだけ、まとめて
   let syncTimer = null, lastSync = "";
@@ -1940,7 +1945,7 @@
       }
       const key = JSON.stringify(body);
       if (key === lastSync) return;
-      try { const r = await call("PUT", "/me", body); lastSync = key; if (srv && r.code && r.code !== srv.code) { srv.code = r.code; saveSrv(); } } catch (e) { /* 次の機会に */ }
+      try { const r = await call("PUT", "/me", body); lastSync = key; if (srv && r.code && r.code !== srv.code) { srv.code = r.code; saveSrv(); } if (!pushTried) { pushTried = true; keepPush(r.push === false); } } catch (e) { /* 次の機会に */ }
     }, 800);
   }
 
@@ -2967,7 +2972,7 @@
   // ベルのボタンから開く「締切の通知」のページ
   function renderNotify() {
     const box = $("tabNt");
-    box.textContent = "";
+    box.textContent = ""; ntSeen = ntState();
     const head = el("div", "set-head");
     const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
     bk.addEventListener("click", () => setTab(lastTab));
@@ -3002,20 +3007,17 @@
         el("p", "note", "iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」で入れたMooletからだけ通知を受け取れます。ホーム画面のMooletを開いて、もう一度ベルを押してください。"));
     } else if (!can) {
       c.append(el("p", "note", "このブラウザは通知に対応していません。"));
-    } else if (!srv.push || Notification.permission !== "granted") {
+    } else if (!srv.push || Notification.permission !== "granted" || pushHere === false) {
       c.append(el("h2", "", "あと1歩"), el("p", "muted", "通知を受け取るには、このスマホで許可が必要です。"));
       const b = el("button", "", "通知を許可する"); b.type = "button";
       b.addEventListener("click", async () => {
         b.disabled = true;
         try {
           if (await Notification.requestPermission() !== "granted") throw new Error("通知が許可されませんでした。スマホの設定から許可できます。");
-          const reg = await navigator.serviceWorker.ready;
-          const { key } = await call("GET", "/vapid");
-          const pad = "=".repeat((4 - key.length % 4) % 4), raw = atob((key + pad).replace(/-/g, "+").replace(/_/g, "/"));
-          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (ch) => ch.charCodeAt(0)) });
-          if (!opts.some(([k]) => p[k])) srv.prefs = { day1: true, h3: true };
+          const sub = await newPush(await navigator.serviceWorker.ready);
+          if (!opts.some(([k]) => p[k]) && !(p.my || []).length) srv.prefs = Object.assign({}, p, { day1: true, h3: true });
           await call("PUT", "/me", { push: sub.toJSON(), prefs: srv.prefs });
-          srv.push = true; saveSrv(); store.set("pushEp", sub.endpoint); lastSync = ""; srvSync(); drawBell();
+          srv.push = pushHere = true; saveSrv(); store.set("pushEp", sub.endpoint); lastSync = ""; srvSync(); drawBell();
           renderNotify();
         } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; b.disabled = false; }
       });
@@ -3122,6 +3124,33 @@
     });
     box.append(stop);
   }
+  // 通知の届け先を作る（許可はもう出ているとき）
+  async function newPush(reg) {
+    const { key } = await call("GET", "/vapid"), pad = "=".repeat((4 - key.length % 4) % 4), raw = atob((key + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (ch) => ch.charCodeAt(0)) });
+  }
+  // このスマホに通知が届く形になっているかを、開いたとき・戻ってきたとき・通知の画面を開いたときに確かめる（v0.9.140）。
+  // 届け先が変わった・消えた・サーバーで無効になった（lost）ときは、作り直して送る。前は、届かなくなってもベルは「通知中」のままだった
+  // 許可がないスマホ（データを引き継いだ直後など）では何もせず、ベルを「通知中」にしない
+  let pushHere = null, pushTried = false, ntSeen = "";   // pushHere＝このスマホに届くか（null はまだ分からない）
+  const perm = () => "Notification" in window ? Notification.permission : "";
+  const canPush = () => "PushManager" in window && "serviceWorker" in navigator && perm() === "granted";
+  // 通知の画面を開いている間に、許可や届け先が変わったら書き直す（スマホの設定で許可して戻ってきたときなど）
+  const ntState = () => perm() + (pushHere === false ? "/届かない" : "");
+  const freshNt = () => { if (!$("tabNt").hidden && ntSeen !== ntState()) renderNotify(); };
+  async function keepPush(lost) {
+    if (DEMO || !srv || !srv.nt || !srv.push) return;
+    try {
+      if (!canPush()) { pushHere = null; store.del("pushEp"); return; }   // 許可し直したら、届け先を必ず送り直す
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && lost && sub.endpoint === store.get("pushEp", "")) { await sub.unsubscribe(); sub = null; }   // 送れないと分かった届け先は使い回さない
+      if (!sub) { pushHere = false; sub = await newPush(reg); }
+      if (lost || sub.endpoint !== store.get("pushEp", "")) { pushHere = false; await call("PUT", "/me", { push: sub.toJSON() }); store.set("pushEp", sub.endpoint); }
+      pushHere = true;
+    } catch (e) { /* 電波がないときなど。次に開いたときにもう一度 */ }
+    finally { drawBell(); freshNt(); }
+  }
   // 受け取りの準備：Service Worker の版と、通知の宛先がサーバーと同じか。違えば登録し直す
   async function checkPush(out) {
     const say = (t) => { if (out) out.textContent = t; };
@@ -3133,16 +3162,13 @@
         (reg.active || navigator.serviceWorker.controller).postMessage("ver", [ch.port2]);
         setTimeout(() => res("古い版（通知を表示できない可能性）"), 1500);
       });
-      const sub = await reg.pushManager.getSubscription();
-      if (!sub) { srv.push = false; saveSrv(); say("通知の宛先がありません。もう一度「通知を許可する」を押してください。"); renderNotify(); return; }
-      const key = "pushEp", ep = sub.endpoint;
-      if (store.get(key, "") !== ep) { await call("PUT", "/me", { push: sub.toJSON() }); store.set(key, ep); }
-      say(`受け取りの準備：OK（部品 ${String(ver).replace("kym-app-", "")}）`);
+      await keepPush();   // 宛先がない・変わったときは、ここで作り直す。だめなら「あと1歩」の画面になる
+      if (pushHere) say(`受け取りの準備：OK（部品 ${String(ver).replace("kym-app-", "")}）`);
     } catch (e) { say("受け取りの準備を確かめられませんでした：" + e.message); }
   }
   // ベルの見た目：通知が動いているときは塗る
   function drawBell() {
-    $("btnNt").classList.toggle("on", notifyOn());
+    $("btnNt").classList.toggle("on", notifyOn() && canPush() && pushHere !== false);
     // 友だち申請が届いていたら、ベルとフレンドのタブに赤い点
     const n = (srv && srv.fr && reqs.in.length) || 0;
     $("btnNt").classList.toggle("dot", !!n);
@@ -3267,7 +3293,7 @@
       fi.addEventListener("change", async () => {
         const f = fi.files && fi.files[0]; fi.value = "";
         if (!f) return;
-        try { importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
+        try { await importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
       });
       row.append(save, load, fi);
       xc.append(row, el("p", "muted small", "新しいスマホでは、ログインしてから「読み込む」を押します。パスワードは含みません。"));
@@ -3449,6 +3475,7 @@
     tick();
     if (auth && (!data || Date.now() - data.fetchedAt > 10 * 60 * 1000)) refresh();
     pollReqs();
+    keepPush().then(freshNt);
   });
   // 通知を押して開いたとき：目当ての画面へ
   const openFromNotice = (h) => { if (h === "fr" && data) setTab("tabFr"); };
