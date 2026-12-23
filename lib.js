@@ -355,8 +355,31 @@
     return pack(c, 6, 4);
   }
 
+  // 締切が「利用制限（○日まで利用可能）」で決められている課題を探す（v0.9.132）。
+  // Moodle は期限が過ぎるまでこの日付を学生に渡さず、カレンダーにも載せない。そこで、その決め方をしている授業だけ、
+  // 今開いていて日付のない課題を拾う。past＝これまでの締切がいつも同じ曜日・時刻だったとき、その曜日と時刻（"水 14:50"）
+  const NOT_TASK = /^(resource|url|page|folder|label|book|forum|attendance|imscp|glossary|wiki|chat|bigbluebuttonbn|zoom|lti|subsection|qbank)$/;
+  function undated(sections) {
+    const mods = (sections || []).flatMap((s) => s.modules || []).filter((m) => !NOT_TASK.test(m.modname) && !/出席|出欠|点呼/.test(m.name || ""));
+    const past = []; let used = false;
+    mods.forEach((m) => {
+      if (m.uservisible !== false) return;
+      const t = Z2H(String(m.availabilityinfo || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ");
+      if (!/まで利用可能|available until/i.test(t)) return;
+      used = true;
+      const x = /(20\d\d)年 ?(\d{1,2})月 ?(\d{1,2})日[^0-9]{0,8}(\d{1,2}):(\d{2}) ?まで利用可能/.exec(t);
+      if (x) past.push(DAYS[(new Date(+x[1], x[2] - 1, +x[3]).getDay() + 6) % 7] + " " + x[4] + ":" + x[5]);
+    });
+    if (!used) return { open: [], past: "" };
+    // 開始の日付だけなら残す。締切の日付があるものは、カレンダーの方で出る（提出済みで消えたものを戻さない）
+    const dated = (m) => (m.dates || []).some((d) => !/^(timeopen|allowsubmissionsfromdate|available|submissionstart)$/.test(d.dataid || ""));
+    const open = mods.filter((m) => m.uservisible !== false && m.url && !dated(m) && !(m.completiondata && m.completiondata.state > 0))
+      .map((m) => ({ id: "m" + m.id, title: m.name, url: m.url }));
+    return { open, past: past.length > 1 && past.every((p) => p === past[0]) ? past[0] : "" };
+  }
+
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated,
   };
 })(globalThis);

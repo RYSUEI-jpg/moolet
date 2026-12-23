@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.131"
+  const APP_VERSION = "0.9.132"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -443,7 +443,8 @@
       const hit = mods.find((m) => m.modname === "attendance") ||
         mods.filter((m) => ATT_WORDS.test(m.name)).pop();
       if (hit) url = hit.url;
-      att[c.id] = { url, at: Date.now() };
+      const u = K.undated(sections);   // v0.9.132 締切の日付が載っていない課題
+      att[c.id] = Object.assign({ url, at: Date.now() }, u);
       store.set("att", att);
       return true;
     } catch (e) { attFail.add(c.id); return false; }
@@ -452,12 +453,12 @@
   store.del("attRec");   // v0.9.67 Moodleの出席の記録を読む仕組みは消した（大学の自動出欠は読めないため）
   async function checkAttendance() {
     if (DEMO) return;
-    const DAY = 86400000;
+    const OLD = 3 * 3600000;   // v0.9.132 新しく開いた課題も拾うので、1日→3時間
     let changed = false;
-    for (const c of ttCourses().filter((x) => place(x))) {
-      if (!(att[c.id] && Date.now() - att[c.id].at < DAY) && await findAtt(c)) changed = true;
+    for (const c of ttCourses()) {
+      if (!(att[c.id] && att[c.id].open && Date.now() - att[c.id].at < OLD) && await findAtt(c)) changed = true;
     }
-    if (changed) { renderTT(); renderHome(); }
+    if (changed) render();
   }
 
 
@@ -608,6 +609,14 @@
   const live = () => (data ? data.events.filter((e) => !done[e.id] && e.due > Date.now() / 1000) : []);
   // 期限切れ（7日以内・済にしていないもの）。Moodle のタイムラインは提出済みを出さないので、残っているのは未提出のはず
   const overdue = () => (data ? data.events.filter((e) => !done[e.id] && e.due <= Date.now() / 1000 && e.due > Date.now() / 1000 - OVERDUE_S) : []);
+
+  // 締切の日付が Moodle に載っていない課題（v0.9.132、K.undated）。済の記録は120日残す
+  function undatedTasks() {
+    if (!data) return [];
+    const have = new Set(data.events.map((e) => (e.course && e.course.id) + ":" + e.title)), far = Math.floor(Date.now() / 1000) + 120 * 86400;
+    return ttCourses().flatMap((c) => ((att[c.id] || {}).open || []).filter((m) => !have.has(c.id + ":" + m.title))
+      .map((m) => ({ id: m.id, title: m.title, url: m.url, due: far, past: att[c.id].past, course: { id: c.id, name: c.name } })));
+  }
 
   const DOW = ["日", "月", "火", "水", "木", "金", "土"];
   const pad = (n) => String(n).padStart(2, "0");
@@ -855,15 +864,18 @@
     return "それ以降";
   }
 
+  const udAll = new Set();   // 残りも開いた授業
   let taskFilter = null;   // v0.9.76 授業で絞り込み（授業id）。アプリを開き直すと「すべて」に戻る
   function renderTasks(ev, now) {
     const box = $("tabTasks");
     box.textContent = "";
-    const doneN = data.events.filter((e) => done[e.id] && e.due > now).length;
-    let od = overdue();
+    const ud0 = undatedTasks();
+    const dl = data.events.filter((e) => done[e.id] && e.due > now).sort((a, b) => a.due - b.due).concat(ud0.filter((e) => done[e.id]));
+    const doneN = dl.length;
+    let od = overdue(), ud = ud0.filter((e) => !done[e.id]);
     // 授業で絞り込むチップ（よその課題アプリの定番）。課題のある授業が2つ以上のときだけ
     const cids = new Map();
-    od.concat(ev).forEach((e) => { if (e.course) cids.set(e.course.id, nick[e.course.id] || K.shortName(e.course.name)); });
+    od.concat(ev, ud).forEach((e) => { if (e.course) cids.set(e.course.id, nick[e.course.id] || K.shortName(e.course.name)); });
     if (taskFilter && !cids.has(taskFilter)) taskFilter = null;
     if (cids.size >= 2) {
       const bar = el("div", "task-chips");
@@ -875,11 +887,11 @@
         b.addEventListener("click", () => { taskFilter = id; render(); });
         return b;
       };
-      bar.append(chip("すべて", null, od.length + ev.length));
-      [...cids].forEach(([id, name]) => bar.append(chip(name, id, od.concat(ev).filter((e) => e.course && e.course.id === id).length)));
+      bar.append(chip("すべて", null, od.length + ev.length + ud.length));
+      [...cids].forEach(([id, name]) => bar.append(chip(name, id, od.concat(ev, ud).filter((e) => e.course && e.course.id === id).length)));
       box.append(bar);
     }
-    if (taskFilter) { const f = (e) => e.course && e.course.id === taskFilter; od = od.filter(f); ev = ev.filter(f); }
+    if (taskFilter) { const f = (e) => e.course && e.course.id === taskFilter; od = od.filter(f); ev = ev.filter(f); ud = ud.filter(f); }
     if (od.length) {
       const sec = el("div", "sec od-sec");
       sec.append(el("h2", "", "期限切れ（未提出のまま）"), el("span", "count", od.length + "件"));
@@ -897,8 +909,8 @@
     }
 
     if (!ev.length) {
-      const odN = od.length;
-      const em = emptyBuddy(odN ? "これからの締切はありません" : "ぜんぶ片づいてる", odN ? "上の期限切れだけ、Moodleで確かめてください" : "今出せる課題はありません。ひと休みしよう", odN ? "look" : "happy", 96);
+      const odN = od.length, rest = odN || ud.length;
+      const em = emptyBuddy(rest ? "これからの締切はありません" : "ぜんぶ片づいてる", odN ? "上の期限切れだけ、Moodleで確かめてください" : rest ? "下の課題は、Moodleで締切を確かめてください" : "今出せる課題はありません。ひと休みしよう", rest ? "look" : "happy", 96);
       em.classList.add("empty");
       box.append(em);
     } else {
@@ -941,9 +953,29 @@
         box.append(sec, ul);
       });
     }
+    // 締切の日付が載っていない課題（v0.9.132）：1つの授業につき3件まで。残りは押すと出る
+    if (ud.length && !EMBED) {
+      const sec = el("div", "sec"), ul = el("div", "list"), by = new Map();
+      sec.append(el("h2", "", "締切の日付がない課題"), el("span", "count", ud.length + "件"));
+      ud.forEach((e) => { if (!by.has(e.course.id)) by.set(e.course.id, []); by.get(e.course.id).push(e); });
+      by.forEach((list, id) => {
+        const rows = list.map((e) => {
+          const row = el("div", "item u-calm"), a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+          a.append(el("span", "t", e.title), courseLine(e, "c")); row.append(a);
+          if (e.past) { const w = el("span", "when"); w.append(el("b", "", e.past), el("small", "", "これまで")); row.append(w); }
+          row.append(checkBtn(e)); return row;
+        });
+        const all = udAll.has(id) || rows.length <= 4;
+        ul.append(...(all ? rows : rows.slice(0, 3)));
+        if (!all) {
+          const m = el("button", "plain rank-all", `${nick[id] || K.shortName(list[0].course.name)}の残り${rows.length - 3}件`); m.type = "button";
+          m.addEventListener("click", () => { udAll.add(id); render(); }); ul.append(m);
+        }
+      });
+      box.append(sec, ul, el("p", "muted small od-note", "Moodleに締切の日付が載っていません。授業のページで確かめてください。"));
+    }
     // 済にした課題：たたんだ一覧で1件ずつ戻せる（よその課題アプリの「完了済み」）。全部戻すボタンもその中に（v0.9.76）
     if (doneN) {
-      const dl = data.events.filter((e) => done[e.id] && e.due > now).sort((a, b) => a.due - b.due);
       const det = el("details", "done-box");
       det.append(el("summary", "", `済にした課題（${doneN}件）`));
       const ul = el("div", "list");
@@ -3315,6 +3347,7 @@
       course: { id: courses[ci].id, name: courses[ci].name } }));
     const att = {};
     [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
+    att[courses[4].id] = { url: null, at: Date.now(), past: "水 14:50", open: [{ id: "m1", title: "第10回 事後学修課題", url: site + "/mod/feedback/1" }] };
     // キャリアデザイン：過去2回の木曜4限の終わりごろに締切があった、ことにする
     const thu = [], d0 = new Date(); d0.setHours(0, 0, 0, 0);
     for (let k = 1; thu.length < 2 && k < 30; k++) { const d = new Date(d0); d.setDate(d0.getDate() - k); if (d.getDay() === 4) thu.push(d); }
