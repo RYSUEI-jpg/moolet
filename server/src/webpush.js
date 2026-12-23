@@ -56,7 +56,8 @@ async function encrypt(sub, payload) {
 }
 
 // 送る。戻り値は HTTP の状態（404/410 は購読が切れている）
-export async function sendPush(sub, data, env) {
+// ttl＝届くのを待つ秒数。その間に電源が入らなければ、届けずに捨てる
+export async function sendPush(sub, data, env, ttl = 86400) {
   const body = await encrypt(sub, JSON.stringify(data));
   const r = await fetch(sub.endpoint, {
     method: "POST",
@@ -64,7 +65,7 @@ export async function sendPush(sub, data, env) {
       Authorization: await vapidHeader(sub.endpoint, env),
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",
-      TTL: "86400",
+      TTL: String(ttl),
       Urgency: "normal",
     },
     body,

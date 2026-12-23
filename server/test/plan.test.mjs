@@ -43,6 +43,24 @@ test("毎朝：8時〜11時に1回、今日と明日の締切をまとめる", (
   assert.equal(far.msg, null);
 });
 
+test("毎朝のまとめと「あと3時間」が同じ回に重なっても、残りの締切が消えない", () => {
+  const T = (h, d = 21) => at(2026, 12, d, h) / 1000, dl = [[1, "小テスト", T(11)], [2, "レポート", T(23)], [3, "ゼミ発表", T(17, 22)], [4, "来週の課題", T(17, 28)]].map(([id, title, due]) => ({ id, title, due, course: "" }));
+  const r = plan({ prefs: JSON.stringify({ morning: true, h3: true, voice: false }), dl: JSON.stringify(dl) }, at(2026, 12, 21, 8, 0), new Set());
+  assert.match(r.msg.title, /^あと3時間で締切：小テスト$/);
+  assert.match(r.msg.body, /今日・明日はほかに2件\n・レポート（.*\n・ゼミ発表（/);
+  assert.doesNotMatch(r.msg.body, /来週の課題/);
+  // 朝のまとめを選んでいない人には足さない
+  assert.doesNotMatch(plan({ prefs: JSON.stringify({ h3: true, voice: false }), dl: JSON.stringify(dl) }, at(2026, 12, 21, 8, 0), new Set()).msg.body, /ほかに/);
+});
+
+test("古くなった通知は届けない：締切の通知は締切まで、出席は授業のあいだ、まとめは半日", () => {
+  assert.equal(plan(user({ h3: true }), at(2026, 12, 21, 21, 0), new Set()).msg.ttl, 2 * 3600 + 59 * 60);
+  assert.equal(plan(user({ morning: true }), at(2026, 12, 20, 8, 0), new Set()).msg.ttl, 12 * 3600);
+  assert.equal(plan(user({ my: [480] }), at(2026, 12, 20, 8, 0), new Set()).mine.ttl, 12 * 3600);
+  const u = { prefs: JSON.stringify({ att: true }), dl: "[]", ntt: JSON.stringify([{ w: 1, s: 540, cid: 3, name: "統計学", url: "https://moodle.example/a" }]) };
+  assert.equal(plan(u, at(2026, 12, 21, 9, 0), new Set()).att.ttl, 90 * 60);
+});
+
 test("同時に複数あれば1通にまとめる", () => {
   const u = { prefs: JSON.stringify({ h3: true, voice: false }), dl: JSON.stringify([
     { id: 1, title: "A", due, course: "" }, { id: 2, title: "B", due: due + 600, course: "" }]) };

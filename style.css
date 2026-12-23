@@ -431,7 +431,7 @@ a.att-btn{display:inline-grid;place-items:center;text-decoration:none;background
 #tabHome .home-now{padding:14px 16px}
 /* v0.9.141 時間割：空いたマスは薄くして、授業を目立たせる。授業名の字も少し大きく */
 #tabTT .grid td{background:color-mix(in srgb,var(--soft) 42%,var(--card))}
-#tabTT .grid .slot{opacity:.7}
+#tabTT .grid .slot{opacity:.82}
 #tabTT .grid .cls{padding:5px 3px}
 .home-cls{padding:0 0 6px}
 .home-go{margin-top:6px}
@@ -718,6 +718,7 @@ html,body{overscroll-behavior-y:contain}                       /* ブラウザ�
 .home-rest b{font-size:var(--fs-body)}
 .home-rest span{color:var(--muted);font-size:var(--fs-sm)}
 .home-rest .chev{margin-left:auto}
+.brk-row{display:flex;gap:8px;margin:0 0 10px}.brk-row input{flex:1;min-width:0;margin:0}.brk-row button{flex:none;margin:0}.sheet .brk-note{text-align:left;margin:0 0 4px}.brk-q{white-space:pre-line}
 .tl{position:relative;display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
 .tl-row{display:grid;grid-template-columns:46px 18px 1fr;align-items:center;gap:8px;position:relative}
 .tl-row::before{content:"";position:absolute;left:calc(46px + 8px + 8px);top:-8px;bottom:-8px;width:2px;background:var(--line)}

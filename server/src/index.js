@@ -744,10 +744,14 @@ export function plan(user, now, sentKeys) {
       ? { title: `${lt}：${hits[0].title}`, body: `${hits[0].course ? hits[0].course + "・" : ""}${fmt(hits[0].due)} まで` }
       : { title: `締切が近い課題 ${hits.length}件（いちばん近いのは${lt.replace("で締切", "").replace("明日締切", "明日")}）`,
         body: hits.slice(0, 4).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n") };
+    // 朝のまとめと同じ回に重なったら、残りの締切も同じ1通に載せる（前は、まとめのほうが消えていた。v0.9.141）
+    const rest = (morning || []).filter((e) => !hits.includes(e)).sort((a, b) => a.due - b.due);
+    if (rest.length) msg.body += `\n今日・明日はほかに${rest.length}件\n` + rest.slice(0, 3).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n");
   } else if (morning && morning.length) {
     msg = { title: `今日・明日の締切 ${morning.length}件`, body: morning.slice(0, 4).map((e) => `・${e.title}（${fmt(e.due)}）`).join("\n") };
   }
-  if (msg) msg = voiced(p, hits.length ? "d" : "m", msg);
+  // ttl：古くなった通知は届けない（電源を切っていたスマホに、締切のあとで「あと1時間」と出さない。v0.9.141）
+  if (msg) msg = { ...voiced(p, hits.length ? "d" : "m", msg), ttl: hits.length ? Math.min(24 * H, hits[hits.length - 1].due * 1000 - now) / 1000 | 0 : TTL_DAY };
   // 出席：授業が始まる5分前〜20分後に1回。Moodle に出席の画面がある授業だけ（v0.9.51）
   let att = null;
   const today = `${j.y}-${String(j.m).padStart(2, "0")}-${String(j.d).padStart(2, "0")}`;
@@ -759,7 +763,7 @@ export function plan(user, now, sentKeys) {
       const key = `a:${j.y}-${j.m}-${j.d}:${x.cid}:${x.s}`;
       if (sentKeys.has(key)) continue;
       keys.push(key);
-      if (!att) att = { ...voiced(p, "a", { title: `${x.name}の出席`, body: "押すとMoodleの出席の画面を開きます" }, x.name), url: x.url, tag: "moolet-att" };
+      if (!att) att = { ...voiced(p, "a", { title: `${x.name}の出席`, body: "押すとMoodleの出席の画面を開きます" }, x.name), url: x.url, tag: "moolet-att", ttl: TTL_ATT };
     }
   }
   // 自分で決めた時刻：その時刻から30分の間に1回。7日以内の締切が無ければ送らない（v0.9.55）
@@ -772,13 +776,14 @@ export function plan(user, now, sentKeys) {
     const wk = dl.filter((e) => e.due * 1000 < now + 7 * 24 * H).sort((a, b) => a.due - b.due);
     if (!mine && wk.length) {
       const m = { title: "決めた時間です", body: `7日以内の締切 ${wk.length}件。いちばん近いのは「${wk[0].title}」（${fmt(wk[0].due)}）` };
-      mine = { ...(p.voice === false ? m : voiced(p, "p", m)), tag: "moolet-plan" };
+      mine = { ...(p.voice === false ? m : voiced(p, "p", m)), tag: "moolet-plan", ttl: TTL_DAY };
     }
   }
   return { keys, msg, att, mine };
 }
 
-async function tick(env) {
+const TTL_DAY = 12 * 3600, TTL_ATT = 90 * 60;   // 朝のまとめ・決めた時刻は半日、出席は授業のあいだ
+export async function tick(env) {
   if (env.STOP === "1") return;
   const now = Date.now();
   const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push FROM users WHERE push IS NOT NULL").all()).results;
@@ -787,15 +792,21 @@ async function tick(env) {
       const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
       const { keys, msg, att, mine } = plan(u, now, sent);
       if (!keys.length) continue;
-      let gone = false, retry = false;
-      for (const m of [msg && { ...msg, url: "/" }, att, mine && { ...mine, url: "/" }].filter(Boolean)) {
-        const st = await sendPush(JSON.parse(u.push), m, env);
-        if (st === 404 || st === 410) { gone = true; break; }
-        if (st >= 300) retry = true;
+      // 届いた分だけ「送った」と記録する。1通だけ失敗したとき、届いたほうを次の回にもう一度送らないように（v0.9.141）
+      const kind = (k) => k.startsWith("a:") ? 1 : k.startsWith("my:") ? 2 : 0, done = [], sub = JSON.parse(u.push);
+      let gone = false;
+      for (const [i, m] of [msg && { ...msg, url: "/" }, att, mine && { ...mine, url: "/" }].entries()) {
+        const ks = keys.filter((k) => kind(k) === i);
+        if (!ks.length) continue;
+        if (m) {
+          const { ttl, ...body } = m, st = await sendPush(sub, body, env, ttl).catch(() => 599);
+          if (st === 404 || st === 410) { gone = true; break; }
+          if (st >= 300) continue;   // 次の回にもう一度
+        }
+        done.push(...ks);
       }
       if (gone) { await env.DB.prepare("UPDATE users SET push = NULL WHERE id = ?").bind(u.id).run(); continue; }
-      if (retry) continue; // 次の回にもう一度
-      await env.DB.batch(keys.map((k) => env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
+      if (done.length) await env.DB.batch(done.map((k) => env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
     } catch (e) { console.log("tick", u.id, e.message); }
   }
   await env.DB.prepare("DELETE FROM sent WHERE at < ?").bind(now - 40 * 24 * H).run();

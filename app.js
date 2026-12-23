@@ -1153,14 +1153,42 @@
     ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1 && p.p <= MAXP) rows.push([p.p, c]); });
     return rows.sort((a, b) => a[0] - b[0]);
   }
-  // 休み中（v0.9.141）：通知の画面で「次に授業が始まる日」を選んだ人。その前の日まで、今日の授業は無いものとして扱う
-  const backDay = () => { const b = srv && srv.prefs && srv.prefs.back; return b && b > todayKey() ? b : ""; };
-  const noClass = (d) => K.newYear(d) || dayKey(d) < backDay();   // 授業のない日（年末年始と、自分で決めた休み）
-  function breakName(now) {
-    for (let i = 0; i < 28; i++) { const k = K.breakOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)); if (k) return k.name; }
-    return "休み";
+  // 休み中（v0.9.141）：「次に授業が始まる日」を決めた人。その前の日まで、今日の授業は無いものとして扱う
+  const backDay = () => { const b = (srv && srv.prefs && srv.prefs.back) || store.get("back", ""); return b > todayKey() ? b : ""; };
+  // 決めた日はこのスマホに残す。出席の通知を使う人だけ、止めるためにサーバーにも送る（v0.9.134 からと同じ）
+  async function setBack(v) {
+    const was = (srv && srv.prefs) || {};
+    if (srv && srv.nt && (was.att || was.back)) {
+      srv.prefs = Object.assign({}, was, { back: v }); saveSrv();
+      try { await call("PUT", "/me", { prefs: srv.prefs }); } catch (e) { srv.prefs = was; saveSrv(); throw e; }
+    }
+    store.set("back", v);
   }
-  const openBreak = () => { setTab("tabNt"); const b = document.querySelector(".nt-break"); if (b) b.scrollIntoView({ block: "center" }); return b; };
+  const noClass = (d) => K.newYear(d) || dayKey(d) < backDay();   // 授業のない日（年末年始と、自分で決めた休み）
+  const breakName = (now) => { const m = now.getMonth() + 1; return m === 12 || (m === 1 && now.getDate() <= 15) ? "冬休み" : m <= 4 ? "春休み" : m >= 7 && m <= 10 ? "夏休み" : "休み"; };
+  // 次の授業の日を決める画面：ホームの札・休み中の1行・設定から開く
+  function openBreak() {
+    const on = backDay(), at = notifyOn() && (srv.prefs || {}).att, day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); }, ttl = "次の授業はいつから？";
+    const back = el("div", "sheet-back"), sh = el("div", "sheet"), close = () => back.remove(), i = el("input"), msg = el("p", "msg"), ok = el("button", "", on ? "変える" : "決める"), cl = el("button", "ghost sheet-close", "閉じる");
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", ttl);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    i.type = "date"; i.min = day(1); i.max = day(120); i.value = on; i.setAttribute("aria-label", "次に授業が始まる日"); ok.type = cl.type = "button";
+    const save = async (v) => {
+      ok.disabled = true;
+      try { await setBack(v); } catch (e) { msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; ok.disabled = false; return; }
+      close(); renderHome(); if (!$("tabNt").hidden) renderNotify(); if (!$("tabSet").hidden) renderSettings();
+      cheer(v ? (buddyOff() ? "休みにしました" : "ゆっくり休んでね") : buddyOff() ? "休みを終わりにしました" : "おかえり！", "happy");
+    };
+    ok.addEventListener("click", () => {
+      if (!i.value || i.value < i.min || i.value > i.max) { msg.textContent = "明日から120日以内の日を選んでください"; msg.className = "msg ng"; return i.focus(); }
+      save(i.value);
+    });
+    cl.addEventListener("click", close);
+    const row = el("div", "brk-row"); row.append(i, ok);
+    sh.append(el("h2", "sheet-title", ttl), row, el("p", "muted small brk-note", "今日からその前の日まで、ホームに授業を出しません。" + (at ? "出席の通知も止めます。課題の通知はそのままです。" : "")), msg);
+    if (on) { const e = el("button", "plain danger rm", "休みを終わりにする"); e.type = "button"; e.addEventListener("click", () => save("")); sh.append(e); }
+    sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+  }
   function todayClasses() {
     const wd = new Date().getDay() - 1;                       // 日曜は -1
     return { wd, rows: noClass(new Date()) ? [] : dayClasses(wd) };
@@ -1219,9 +1247,9 @@
       g.append(el("b", "", hi), el("span", "", parts.join("・")));
       box.append(g);
     }
-    const ask = pushAsk() || breakAsk(now); if (ask) box.append(ask);
+    const ask = askOff ? null : pushAsk() || breakAsk(now); if (ask) box.append(ask);
     const back = backDay(), t1 = new Date(now); t1.setDate(t1.getDate() + 1);
-    const rest = back > dayKey(t1);   // 始まる日の前の日からは、いつもの「次は明日」
+    const rest = back > dayKey(t1) && ttCourses().some((c) => place(c));   // 始まる日の前の日からは、いつもの「次は明日」。4月に時間割が空なら、入れる案内のほうを出す
     if (rest) {
       const d = new Date(back + "T00:00:00"), r = el("button", "card home-rest"); r.type = "button";
       r.append(el("b", "", breakName(now) + "中"), el("span", "", `授業は ${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）から`), el("span", "chev", "›"));
@@ -1868,7 +1896,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "ttFix", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic"];
+  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "ttFix", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic", "back", "breakAsk"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
@@ -2734,7 +2762,7 @@
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", name);
     const close = () => back.remove();
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(avatar(name, false, icon, src), tx); sh.append(hd);
+    const hd = el("div", "act-head"), tx = el("div"); tx.append(el("b", "", name), el("span", "muted small", sub)); hd.append(...(icon === null ? [] : [avatar(name, false, icon, src)]), tx); sh.append(hd);
     items.filter(Boolean).forEach(([t, fn, red]) => { const b = el("button", "act-btn" + (red ? " red" : ""), t); b.type = "button"; b.addEventListener("click", () => { close(); fn(); }); sh.append(b); });
     const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
     sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
@@ -2943,25 +2971,26 @@
     back.append(sh); document.body.append(back);
   }
 
+  let askOff = false;   // 札を1つ閉じたら、次に開くまでほかの札も出さない
   // 通知を使っているのに、このスマホには届かないとき（許可が切れた・データを引き継いだ直後など）：ホームで相棒が知らせる（v0.9.141）
   // 「このままでいい」を押したら、もう一度届くようになるまで出さない
   function pushAsk() {
     if (EMBED || !API || !notifyOn() || store.get("pushAsk", 0) || !("Notification" in window && "PushManager" in window) || (Notification.permission === "granted" && pushHere !== false)) return null;
     const c = el("div", "card break-ask push-ask"), tx = el("div"), row = el("div", "break-btns"), y = el("button", "", "通知をオンにする"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
     y.addEventListener("click", () => { setTab("tabNt"); const b = [...$("tabNt").querySelectorAll("button")].find((x) => x.textContent === "通知を許可する"); if (b) b.click(); });
-    n.addEventListener("click", () => { store.set("pushAsk", 1); renderHome(); });
+    n.addEventListener("click", () => { store.set("pushAsk", 1); askOff = true; renderHome(); });
     row.append(y, n); tx.append(el("p", "", buddyOff() ? "このスマホには、いま通知が届きません。" : "このスマホには、いま通知が届かないよ"), row); c.append(mascot("worry", 48), tx);
     return c;
   }
-  // 休みが近づいたら、ホームで相棒が一度だけ聞く。出席の通知を使っていて、まだ止めていない人だけ
+  // 休みに入るころ、ホームで相棒が一度だけ聞く。時間割に授業を入れている人みんなに（v0.9.141。前は出席の通知を使う人だけ）
   function breakAsk(now) {
-    const p = (srv && srv.prefs) || {}, k = K.breakOf(now);
-    if (EMBED || !k || !("Notification" in window) || Notification.permission !== "granted" || !srv || !srv.nt || !srv.push || !p.att || (p.back && p.back > todayKey()) || store.get("breakAsk", "") === k.key) return null;
+    const k = K.breakOf(now), at = notifyOn() && (srv.prefs || {}).att;
+    if (DEMO || EMBED || !k || backDay() || store.get("breakAsk", "") === k.key || !ttCourses().some((c) => { const q = place(c); return q && q.d >= 0 && q.p >= 1; })) return null;
     const c = el("div", "card break-ask"), tx = el("div"), m = mascot("look", 48);
-    tx.append(el("p", "", buddyOff() ? `${k.name}の間、出席の通知を止めますか？課題の通知はそのままです。` : `そろそろ${k.name}だね。休みの間、出席の通知は止めておく？課題の通知はそのままだよ`));
-    const row = el("div", "break-btns"), y = el("button", "", "止める日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
-    y.addEventListener("click", () => { const b = openBreak(), i = b && b.querySelector("input"); if (i) i.focus({ preventScroll: true }); });
-    n.addEventListener("click", () => { store.set("breakAsk", k.key); renderHome(); });
+    tx.append(el("p", "brk-q", buddyOff() ? `そろそろ${k.name}です。\n次の授業はいつからですか？${at ? "\nそれまで、出席の通知を止めます。" : ""}` : `そろそろ${k.name}だね。\n次の授業はいつから？${at ? "\nそれまで、出席の通知は止めておくよ" : ""}`));
+    const row = el("div", "break-btns"), y = el("button", "", "日を選ぶ"), n = el("button", "ghost", "このままでいい"); y.type = n.type = "button";
+    y.addEventListener("click", openBreak);
+    n.addEventListener("click", () => { store.set("breakAsk", k.key); askOff = true; renderHome(); });
     row.append(y, n); tx.append(row); c.append(m, tx);
     return c;
   }
@@ -2969,9 +2998,8 @@
   function attBreak(msg) {
     const box = el("div", "nt-break"), p = srv.prefs || {}, on = p.back && p.back > todayKey();
     const save = async (v) => {
-      const was = srv.prefs; srv.prefs = Object.assign({}, was, { back: v }); saveSrv();
-      try { await call("PUT", "/me", { prefs: srv.prefs }); renderNotify(); }
-      catch (e) { srv.prefs = was; saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
+      try { await setBack(v); renderNotify(); }
+      catch (e) { msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
     };
     if (on) {
       const d = new Date(p.back + "T00:00:00"), b = el("button", "ghost", "今すぐ戻す"); b.type = "button";
@@ -3049,7 +3077,7 @@
       opts.forEach(([k, label]) => {
         const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
         i.addEventListener("change", async () => {
-          srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
+          srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }, k === "att" && i.checked && backDay() ? { back: backDay() } : {}); saveSrv(); drawBell();
           try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); if (k === "att") renderNotify(); }
           catch (e) {   // 保存できなかったら元にもどす（v0.9.52）
             i.checked = !i.checked; srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
@@ -3273,7 +3301,11 @@
     const satL = el("label", "agree"), satI = el("input"); satI.type = "checkbox"; satI.checked = !!store.get("sat", false);
     satI.addEventListener("change", () => { store.set("sat", satI.checked); renderTT(); });
     satL.append(satI, " 土曜の列をいつも出す");
-    per.append(satL, el("p", "per-lab", "時限の時刻"));
+    // 長い休み（v0.9.141）：休み中かどうかと、次の授業の日
+    const rsL = el("label", "agree"), rsI = el("input"), bd = backDay().split("-"); rsI.type = "checkbox"; rsI.checked = bd.length > 1;
+    rsI.addEventListener("change", () => { rsI.checked = !!backDay(); openBreak(); });
+    rsL.append(rsI, bd.length > 1 ? ` 休み中（授業は ${+bd[1]}/${+bd[2]} から）` : " 長い休みの間は、今日の授業を出さない");
+    per.append(satL, rsL, el("p", "per-lab", "時限の時刻"));
     const tbl = el("table", "per-tbl");
     periods.forEach((p, i) => {
       const tr = el("tr");
@@ -3304,6 +3336,7 @@
       const row = el("div", "fr-row");
       const save = el("button", "", "書き出す"); save.type = "button";
       save.addEventListener("click", () => {
+        if (cb.checked && srv) store.set("moved", 1);   // ログアウトのときに、新しいスマホで続けるかを聞く
         const blob = new Blob([JSON.stringify(exportData(cb.checked))], { type: "application/json" });
         const d = new Date(), name = `moolet-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
         const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -3351,16 +3384,21 @@
       el("p", "muted", `${K.plain(auth.sitename) || auth.site} にログイン中`));
     const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
     out2.type = "button";
-    out2.addEventListener("click", async () => {
-      if (!confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。\n（残したいときは、先に上の「データの引き継ぎ」→「書き出す」）" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
+    // keep＝サーバーのデータは残す。つながりごと書き出した人が、前のスマホでログアウトすると、新しいスマホのフレンドまで消えていた（v0.9.141）
+    const bye = async (keep) => {
+      if (keep ? !confirm("このスマホのデータを消します。元に戻せません。\n新しいスマホで「読み込む」は終わっていますか？") : !confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。\n（残したいときは、先に上の「データの引き継ぎ」→「書き出す」）" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
       if (srv) {
-        try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
+        if (!keep) try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
       }
       shut = true;
       Object.keys(localStorage).filter((k) => k.startsWith(PFX)).forEach((k) => localStorage.removeItem(k));
       if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
       location.reload();
+    };
+    out2.addEventListener("click", () => {
+      if (!srv || !store.get("moved", 0)) return bye();
+      openMenu("新しいスマホで続けますか？", "このスマホのデータは、どちらでも消えます", [["続ける（フレンドと通知は残す）", () => bye(true)], ["続けない（フレンドと通知も消す）", () => bye(), true]], null);
     });
     const ab = el("p", "small");
     [["privacy/", "プライバシーポリシー"], ["contact/", "問い合わせ"], ["#about", "このアプリについて"]].forEach(([h, t], i) => { const a = el("a", "", t); a.href = h; ab.append(i ? "・" : "", a); });
