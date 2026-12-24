@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.143"
+  const APP_VERSION = "0.9.144"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -120,13 +120,14 @@
   const bondLv = (t) => 1 + Math.floor(Math.sqrt(t / 2));
   const bondNext = (lv) => 2 * lv * lv;   // このレベルを抜けるのに要る合計
   function bond() { const b = store.get("bond", { t: 0, w: "", wn: 0, d: "", dp: 0 }); if (b.w !== weekKey()) { b.w = weekKey(); b.wn = 0; } return b; }
-  function addBond(n) {
+  function addBond(n, own) {   // own：上がった知らせを、呼んだ側の吹き出しで出す（「もどす」の付いた吹き出しを消さないように。v0.9.144）
     const b = bond(), before = bondLv(b.t);
     b.t += n; b.wn += n; store.set("bond", b);
     document.querySelectorAll(".pet-count").forEach((x) => { x.textContent = petText(); });
     srvSync();
-    const lv = bondLv(b.t);
-    if (lv > before && !buddyOff()) setTimeout(() => cheer(`${store.get("buddyName", "") || "相棒"}との仲良し度が Lv.${lv} になった！`, "wink"), 1600);
+    const lv = bondLv(b.t), up = lv > before && !buddyOff() ? `仲良し度が Lv.${lv} になった！` : "";
+    if (up && !own) setTimeout(() => cheer(up, "wink"), 1600);
+    return up;
   }
   function attBond(cid) {
     const b = bond(); b.ad = b.ad || {};
@@ -134,7 +135,6 @@
     b.ad[cid] = todayKey(); store.set("bond", b); addBond(3);
   }
   const monthKey = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
-  const monthPets = () => { const pm = store.get("petm", {}); return pm.m === monthKey() ? pm.n : 0; };
   const petText = () => { const b = bond(), lv = bondLv(b.t); return `仲良し度 Lv.${lv}（次まで あと${bondNext(lv) - b.t}）・今週 +${b.wn}`; };
   {
     // なでるのは指を離したとき（v0.9.52）。長押し・スクロールしようとして触っただけでは数えない
@@ -175,6 +175,49 @@
     if (text != null) e.textContent = text;
     return e;
   };
+  /* v0.9.144 画面の部品。右上の「×」と、設定などの1行（左に文字、右に値・スイッチ・›）。まとまりごとに opts() に入れる */
+  const icon = (d, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const chev = (open) => { const s = el("span", "chev" + (open ? " open" : "")); s.innerHTML = icon('<path d="M9 5l7 7-7 7"/>', 2.2); return s; };
+  const btn = (cls, text, fn) => { const b = el("button", cls, text); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
+  const X_SVG = icon('<path d="M7 7l10 10M17 7L7 17"/>', 2.4);
+  const moBtn = (label, fn) => { const b = btn("sheet-x sheet-mo", null, fn); b.setAttribute("aria-label", label); b.innerHTML = icon('<path d="M6 12h.01M12 12h.01M18 12h.01"/>', 3.2); return b; };
+  const xBtn = (close) => { const b = btn("sheet-x", null, close); b.setAttribute("aria-label", "閉じる"); b.innerHTML = X_SVG; return b; };
+  const optText = (label, sub) => { const t = el("span", "opt-t", label); if (sub) t.append(el("small", "", sub)); return t; };
+  const opts = (...rows) => { const d = el("div", "opts"); d.append(...rows.filter(Boolean)); return d; };
+  const optSw = (label, on, fn, sub) => {
+    const l = el("label", "opt"), i = el("input", "sw"); i.type = "checkbox"; i.setAttribute("role", "switch"); i.checked = !!on;
+    i.addEventListener("change", () => fn(i.checked, i)); l.append(optText(label, sub), i); return l;
+  };
+  const optGo = (label, val, fn, sub) => { const b = btn("opt", null, fn); b.append(optText(label, sub), ...(val ? [el("span", "opt-v", val)] : []), chev()); return b; };
+  const optRed = (label, fn) => btn("opt red", label, fn);
+  // 設定・通知などの画面の見出し：「‹」と題名
+  const setHead = (title, to) => {
+    const h = el("div", "set-head"), b = btn("plain set-back", null, () => setTab(to || lastTab)); b.setAttribute("aria-label", "もどる");
+    b.innerHTML = icon('<path d="M15 5l-7 7 7 7"/>', 2.4); h.append(b, el("h2", "", title)); return h;
+  };
+  // 名前の欄。直したときだけ、欄の中の右に「保存」が出る（高さは変わらない）
+  const nameForm = (val, ph, max, label, on, need) => {
+    const f = el("form", "name-form"), i = el("input"), b = btn("", "保存"); let was = val;
+    i.type = "text"; i.maxLength = max; i.value = val; i.placeholder = ph; i.setAttribute("aria-label", label); i.enterKeyHint = "done"; b.type = "submit";
+    const upd = () => { const v = i.value.trim(); b.hidden = v === was || (need && !v); };
+    i.addEventListener("input", upd); upd();
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault(); const v = i.value.trim(); if (v === was || (need && !v)) return;
+      b.disabled = true;
+      try { await on(v); was = v; i.value = v; upd(); i.blur(); } catch (x) { oops(x); }
+      b.disabled = false;
+    });
+    f.append(i, b); return f;
+  };
+  // 下から出る画面の土台。中身を sh に足して show() で出す
+  function openBox(title, cls) {
+    const back = el("div", "sheet-back"), sh = el("div", "sheet" + (cls ? " " + cls : "")), x = xBtn(() => close());
+    const close = () => { const a = document.activeElement; if (a && sh.contains(a)) a.blur(); back.remove(); };   // 書きかけの欄は、閉じるときに確定させる
+    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", title);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    sh.append(el("div", "grip"), x, el("h2", "sheet-title", title)); back.append(sh);
+    return { back, sh, close, show: () => { document.body.append(back); x.focus({ preventScroll: true }); } };
+  }
   let shut = false;   // ログアウト・引き継ぎで中身を入れ替えたあと、読み込み中だったものが前の分を書き戻さないように（v0.9.138）
   const mem = {};   // 紹介サイトの中では保存しない（同じページに何枚も並ぶので、混ざらないように）
   const store = EMBED ? { get: (k, d) => (k in mem ? JSON.parse(mem[k]) : d), set: (k, v) => { mem[k] = JSON.stringify(v); }, del: (k) => { delete mem[k]; } } : {
@@ -467,6 +510,7 @@
   }
 
 
+  let walkAfter = 0;   // 起動の画面が消える時刻
   // 起動のアニメーション：終わったら取り除く。押せばすぐ消える
   (() => {
     const sp = document.getElementById("splash");
@@ -477,6 +521,7 @@
     // sessionStorage はアプリ（タブ）を閉じると消えるので、「閉じてから開いた」が分かる
     if (sessionStorage.getItem("moolet-splash") || /[?&]embed/.test(location.search)) return bye();
     try { sessionStorage.setItem("moolet-splash", "1"); } catch (e) {}
+    walkAfter = performance.now() + 1400;
     // 起動（v0.9.51）：Android の起動画面（クリーム地に緑のアイコン）からつなぎ、横から「Moolet」の字がシュッと出て終わり。
     // 相棒の場面はやめた（入りだけで十分）
     try {
@@ -590,9 +635,12 @@
   $("inappSkip").addEventListener("click", () => { inappSkip = true; $("inapp").hidden = true; show(curView); });
   let lastTab = "tabHome";                    // 設定を閉じたときに戻る先
   let loading = false;                         // Moodle から読み込み中
+  const TABS = ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabProf", "tabBuddy", "tabHelp"];
   function setTab(id) {
     if (!["tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].includes(id)) lastTab = id;
-    ["tabHome", "tabTasks", "tabTT", "tabFr", "tabSet", "tabNt", "tabHelp", "tabProf", "tabBuddy"].forEach((t) => { $(t).hidden = t !== id; });
+    const from = TABS.findIndex((t) => !$(t).hidden), to = TABS.indexOf(id);
+    TABS.forEach((t) => { $(t).hidden = t !== id; $(t).classList.remove("in"); });
+    if (from !== to && from >= 0 && curView === "app" && !EMBED && !tourOn) { $(id).style.setProperty("--from", to > from ? "14px" : "-14px"); $(id).classList.add("in"); }   // v0.9.144 右のタブへは右から、戻るときは左から
     document.querySelectorAll("#tabs button").forEach((b) => {
       if (b.dataset.tab === id) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
@@ -633,7 +681,17 @@
   const DOW = ["日", "月", "火", "水", "木", "金", "土"];
   const pad = (n) => String(n).padStart(2, "0");
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
-  function setStatus(text, ng) { $("status").textContent = text; $("status").className = "status" + (ng ? " ng" : ""); }
+  // 日付と更新の様子は同じ場所に出す（v0.9.144。3段に重なっていた）。ふだんは日付、更新中と失敗はその間、更新できたら少しの間だけ
+  let sayT = 0;
+  function setStatus(text, ng) {
+    const s = $("status"), was = s.textContent, busy = /…$/.test(text);
+    s.textContent = text; s.className = "status" + (ng ? " ng" : "");
+    if (text === was && !ng) return;
+    clearTimeout(sayT);
+    if (ng || busy) return s.parentNode.classList.add("say");
+    if (/…$/.test(was)) sayT = setTimeout(() => s.parentNode.classList.remove("say"), 2600);
+    else s.parentNode.classList.remove("say");
+  }
   function fetchedText() {
     if (!data) return "";
     const m = Math.round((Date.now() - data.fetchedAt) / 60000);
@@ -663,7 +721,7 @@
     drawBell();
     if (addGo) { addGo = false; setTab("tabFr"); }   // QRコードから開いた
     if (!polled) { polled = true; pollReqs(); dropSrvIfUnused(); if (location.hash === "#fr") { history.replaceState(null, "", location.pathname); setTab("tabFr"); } }
-    if (!EMBED && !store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, 500);
+    if (!EMBED && !store.get("tour", 0) && !tourOn && !addCode && $("tabFr").hidden) setTimeout(startTour, Math.max(500, walkAfter + 100 - performance.now()));   // 起動の画面が消えてから
     else setTimeout(askAtt, 800);
     if (sessionStorage.getItem("moolet-imported")) { sessionStorage.removeItem("moolet-imported"); setTimeout(() => cheer("データを引き継いだよ。おかえり！", "happy"), 900); }
   }
@@ -779,7 +837,7 @@
     const name = nick[c.id] || K.shortName(c.name);
     cheer(`${name}、出席できた？`, "look", () => {
       x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); attBond(c.id);
-      renderHome(); renderTT(); setTimeout(() => cheer(buddyOff() ? "出席を1回記録しました" : pickLine(persona().done), "happy"), 200);
+      renderHome(); renderTT(); if (attDraw) attDraw(); setTimeout(() => cheer(buddyOff() ? "出席を1回記録しました" : pickLine(persona().done), "happy"), 200);
     }, "できた");
     const box = document.querySelector(".cheer");
     if (!box) return;
@@ -844,7 +902,8 @@
       // v0.9.96 同じ課題で点が入るのは1回だけ（済→戻す→済 で無限に上がらないように）
       const bb0 = bond(); bb0.got = bb0.got || {};
       const gain = bb0.got[e.id] ? 0 : 2 + (e.due > Date.now() / 1000 ? 1 : 0);
-      if (gain) { bb0.got[e.id] = e.due; Object.keys(bb0.got).forEach((k) => { if (bb0.got[k] < Date.now() / 1000 - 60 * 86400) delete bb0.got[k]; }); store.set("bond", bb0); addBond(gain); }
+      if (gain) { bb0.got[e.id] = e.due; Object.keys(bb0.got).forEach((k) => { if (bb0.got[k] < Date.now() / 1000 - 60 * 86400) delete bb0.got[k]; }); store.set("bond", bb0); }
+      const up = gain ? addBond(gain, true) : "";
       Object.keys(done).forEach((k) => { if (done[k] < Date.now() / 1000 - 7 * 86400) delete done[k]; });
       store.set("done", done);
       // 丸が緑にふくらんでから一覧が変わる。キャラが返事をして、「もどす」で取り消せる
@@ -852,12 +911,27 @@
       const row = b.closest(".item, .next-wrap"); if (row) row.classList.add("leaving");
       const left = live().length;
       setTimeout(() => {
-        render();
-        cheer(left ? pickLine(persona().done) : persona().all, left ? "happy" : "wink",
-          () => { delete done[e.id]; store.set("done", done); if (gain) { const bb = bond(); bb.t = Math.max(0, bb.t - gain); bb.wn = Math.max(0, bb.wn - gain); if (bb.got) delete bb.got[e.id]; store.set("bond", bb); } render(); });
+        glide(render);
+        cheer(up || (left ? pickLine(persona().done) : persona().all), up || !left ? "wink" : "happy",
+          () => { delete done[e.id]; store.set("done", done); if (gain) { const bb = bond(); bb.t = Math.max(0, bb.t - gain); bb.wn = Math.max(0, bb.wn - gain); if (bb.got) delete bb.got[e.id]; store.set("bond", bb); } glide(render); });
       }, 320);
     });
     return b;
+  }
+  // v0.9.144 一覧が変わるとき、残った行と枠が前の場所から滑ってくる（前は一瞬で詰まっていた）。data-k が同じものを同じ物とみなす
+  function glide(draw) {
+    const box = $(lastTab), all = () => [...box.querySelectorAll("[data-k]")].filter((n) => n.offsetParent).map((n) => [n, n.getBoundingClientRect()]);
+    if (RM() || EMBED || box.hidden || !box.animate) return draw();
+    const was = new Map(all().map(([n, r]) => [n.dataset.k, r])), y = window.scrollY, moved = new Map(), t = { duration: 340, easing: EASE };
+    draw();
+    const dy = window.scrollY - y;
+    all().forEach(([n, r]) => {   // 測り終えてから動かす（動かしながら測ると、中の行がずれる）
+      const o = was.get(n.dataset.k), p = n.parentElement.closest("[data-k]");
+      if (!o) { moved.set(n, 0); if (was.size) n.animate([{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "ease-out" }); return; }
+      const d = o.top - r.top - dy, by = d - (p && moved.get(p) || 0), h = o.height - r.height; moved.set(n, d);   // 枠ごと動く分は、枠にまかせる
+      if (Math.abs(by) > 1 && Math.abs(by) < 900) n.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], t);
+      if (h > 1 && n.classList.contains("list")) n.animate([{ paddingBottom: h + "px", marginBottom: -h + "px" }, { paddingBottom: "0px", marginBottom: "0px" }], t);
+    });
   }
   function courseLine(e, cls) {
     const c = el("span", cls);
@@ -895,7 +969,7 @@
         b.type = "button"; b.setAttribute("aria-pressed", String(taskFilter === id));
         if (id) { b.append(dot(id)); }
         b.append(el("span", "", label), el("small", "", String(n)));
-        b.addEventListener("click", () => { taskFilter = id; render(); });
+        b.addEventListener("click", () => { taskFilter = id; glide(render); });
         return b;
       };
       bar.append(chip("すべて", null, od.length + ev.length + ud.length));
@@ -906,9 +980,9 @@
     if (od.length) {
       const sec = el("div", "sec od-sec");
       sec.append(el("h2", "", "期限切れ（未提出のまま）"), el("span", "count", od.length + "件"));
-      const ul = el("div", "list od-list");
-      od.forEach((e) => {
-        const row = el("div", "item u-over"), a = el("a");
+      const ul = el("div", "list od-list"); ul.dataset.k = "l-od";
+      sec.dataset.k = "s-od"; od.forEach((e) => {
+        const row = el("div", "item u-over"), a = el("a"); row.dataset.k = e.id;
         a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const when = el("span", "when");
@@ -916,7 +990,8 @@
         row.append(a, when, checkBtn(e));
         ul.append(row);
       });
-      box.append(sec, ul, el("p", "muted small od-note", "遅れて出せるかは Moodle で確かめてね。"));
+      const nt = el("p", "opts-foot od-note", "遅れて出せるかは Moodle で確かめてね。"); nt.dataset.k = "od-note";
+      box.append(sec, ul, nt);
     }
 
     if (!ev.length) {
@@ -927,7 +1002,7 @@
     } else {
       // 次の締切
       const f = ev[0], fl = f.due - now;
-      const wrap = el("div", "next-wrap");
+      const wrap = el("div", "next-wrap"); wrap.dataset.k = f.id;
       const next = el("a", "next u-" + K.urgency(fl));
       next.href = f.url; next.target = "_blank"; next.rel = "noopener";
       const ttl = el("div", "ttl", f.title);
@@ -941,14 +1016,12 @@
       const groups = new Map();
       ev.slice(1).forEach((e) => { const g = groupOf(e.due); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
       groups.forEach((list, g) => {
-        const sec = el("div", "sec");
+        const sec = el("div", "sec"); sec.dataset.k = "s-" + g;
         sec.append(el("h2", "", g), el("span", "count", list.length + "件"));
-        const ul = el("div", "list");
+        const ul = el("div", "list"); ul.dataset.k = "l-" + g;
         list.forEach((e) => {
           const left = e.due - now, at = K.dueAt(e.due);
-          const row = el("div", "item u-" + K.urgency(left));
-          if (e.course) row.style.setProperty("--cc", K.courseColor(e.course.id));
-          const a = el("a");
+          const row = el("div", "item u-" + K.urgency(left)), a = el("a"); row.dataset.k = e.id;
           a.href = e.url; a.target = "_blank"; a.rel = "noopener";
           const t = el("span", "t", e.title);
           if (e.mod === "quiz") t.append(el("span", "tag tag-quiz", "小テスト"));
@@ -966,12 +1039,12 @@
     }
     // 締切の日付が載っていない課題（v0.9.132）：1つの授業につき3件まで。残りは押すと出る
     if (ud.length && !EMBED) {
-      const sec = el("div", "sec"), ul = el("div", "list"), by = new Map();
+      const sec = el("div", "sec"), ul = el("div", "list"), by = new Map(); sec.dataset.k = "s-ud"; ul.dataset.k = "l-ud";
       sec.append(el("h2", "", "その他の課題"), el("span", "count", ud.length + "件"));
       ud.forEach((e) => { if (!by.has(e.course.id)) by.set(e.course.id, []); by.get(e.course.id).push(e); });
       by.forEach((list, id) => {
         const rows = list.map((e) => {
-          const row = el("div", "item u-calm"), a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+          const row = el("div", "item u-calm"), a = el("a"); row.dataset.k = e.id; a.href = e.url; a.target = "_blank"; a.rel = "noopener";
           a.append(el("span", "t", e.title), courseLine(e, "c")); row.append(a);
           if (e.past) { const w = el("span", "when"); w.append(el("b", "", e.past), el("small", "", "これまで")); row.append(w); }
           row.append(checkBtn(e)); return row;
@@ -980,24 +1053,24 @@
         ul.append(...(all ? rows : rows.slice(0, 3)));
         if (!all) {
           const m = el("button", "plain rank-all", `${nick[id] || K.shortName(list[0].course.name)}の残り${rows.length - 3}件`); m.type = "button";
-          m.addEventListener("click", () => { udAll.add(id); render(); }); ul.append(m);
+          m.addEventListener("click", () => { udAll.add(id); glide(render); }); ul.append(m);
         }
       });
       box.append(sec, ul);
     }
     // 済にした課題：たたんだ一覧で1件ずつ戻せる（よその課題アプリの「完了済み」）。全部戻すボタンもその中に（v0.9.76）
     if (doneN) {
-      const det = el("details", "done-box"); det.open = doneOpen;
+      const det = el("details", "done-box"); det.open = doneOpen; det.dataset.k = "s-done";
       det.append(el("summary", "", `済にした課題（${doneN}件）`));
       const ul = el("div", "list");
       dl.forEach((e) => {
-        const row = el("div", "item done-row");
-        const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
+        const row = el("div", "item done-row"), a = el("a"); row.dataset.k = e.id;
+        a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const back = el("button", "plain", "戻す"); back.type = "button";
         back.addEventListener("click", () => {
-          const v = done[e.id]; delete done[e.id]; store.set("done", done); render();
-          cheer("一覧に戻したよ", "happy", () => { done[e.id] = v; store.set("done", done); render(); });
+          const v = done[e.id]; delete done[e.id]; store.set("done", done); glide(render);
+          cheer("一覧に戻したよ", "happy", () => { done[e.id] = v; store.set("done", done); glide(render); });
         });
         row.append(a, back); ul.append(row);
       });
@@ -1008,7 +1081,7 @@
         u.style.cssText = "display:block;margin:10px auto 0";
         u.addEventListener("click", () => {
           const ids = dl.map((e) => e.id), prev = ids.map((id) => [id, done[id]]);
-          ids.forEach((id) => delete done[id]); store.set("done", done); render();
+          ids.forEach((id) => delete done[id]); store.set("done", done); glide(render);
           cheer(`${ids.length}件を一覧に戻したよ`, "happy", () => { prev.forEach(([id, v]) => { done[id] = v; }); store.set("done", done); render(); });
         });
         det.append(u);
@@ -1019,134 +1092,81 @@
 
   /* ---------- プロフィール：名前・入学年度・卒業見込み（このスマホの中に保存） ---------- */
   let prof = store.get("prof", {});            // { name, enroll: 2024, grad: "2028-3" }
-  // 相棒の画面（v0.9.51）：上の相棒の長押し、またはプロフィールの一番下から
+  // 相棒の画面（v0.9.51）：上の相棒の長押し、またはプロフィールから
   function renderBuddy() {
-    const box = $("tabBuddy");
-    box.textContent = "";
-    const head = el("div", "set-head");
-    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
-    bk.addEventListener("click", () => setTab(lastTab));
-    head.append(bk, el("h2", "", buddyName()));
-    box.append(head);
-    // 相棒：いつでもここにいる。なでられる
-    const buddy = el("div", "card buddy");
-    buddy.append(mascot("look", 110), el("p", "muted small pet-count", petText()));
-    const pick = el("div", "buddy-pick");
+    const box = $("tabBuddy"), card = el("div", "card buddy"), big = el("div", "buddy-big"), pick = el("div", "buddy-pick"), pr = el("div", "persona-pick"), hd = setHead(buddyName());
+    const mark = (row, v) => row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+    const draw = (hop) => { const m = mascot("look", 120); big.replaceChildren(m); if (hop) m.classList.add("petted"); mark(pick, myBuddy()); };
     Object.keys(BUDDY).forEach((k) => {
-      const bt = el("button", "bp" + (k === myBuddy() ? " on" : "")); bt.type = "button";
-      bt.setAttribute("aria-pressed", k === myBuddy()); bt.setAttribute("aria-label", "相棒を" + BUDDY[k] + "にする");
-      const mini = mascot("look", 34, k); mini.classList.add("no-pet");
-      bt.append(mini, el("span", "", BUDDY[k]));
-      bt.addEventListener("click", () => { store.set("buddy", k); srvSync(); renderBuddy(); });
-      pick.append(bt);
+      const b = btn("bp", null, () => { store.set("buddy", k); srvSync(); drawTopBuddy(); draw(true); }), mini = mascot("look", 36, k); mini.classList.add("no-pet");
+      b.dataset.v = k; b.setAttribute("aria-label", "相棒を" + BUDDY[k] + "にする"); b.append(mini, el("span", "", BUDDY[k])); pick.append(b);
+    });
+    // 性格：押すとその性格でひとこと
+    pr.setAttribute("role", "group"); pr.setAttribute("aria-label", "性格");
+    Object.keys(PERSONA).forEach((k) => {
+      const b = btn("chip", PERSONA[k].name, () => { store.set("persona", k); mark(pr, k); srvSync(); cheer(pickLine(PERSONA[k].done), "happy"); });
+      b.dataset.v = k; pr.append(b);
     });
     // 名前：はじめは「相棒」。自分で付けられる（このスマホの中だけ）
-    const nr = el("div", "buddy-name-row"), ni2 = el("input"); ni2.type = "text"; ni2.maxLength = 10;
-    ni2.value = store.get("buddyName", ""); ni2.placeholder = "相棒"; ni2.setAttribute("aria-label", "相棒の名前");
-    const ns = el("button", "ghost", "名前を付ける"); ns.type = "button";
-    const upd = () => { const v = ni2.value.trim(); ns.textContent = v ? "名前を付ける" : "名前を付けない"; };
-    ni2.addEventListener("input", upd); upd();
-    ns.addEventListener("click", () => { store.set("buddyName", ni2.value.trim().slice(0, 10)); drawTopBuddy(); renderBuddy(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy"); });
-    nr.append(ni2, ns);
-    buddy.append(nr, pick);
-    // 性格：押すとその性格でひとこと
-    const pr = el("div", "persona-pick");
-    pr.append(el("span", "persona-lab", "性格"));
-    Object.keys(PERSONA).forEach((k) => {
-      const on = k === store.get("persona", "tomo");
-      const b2 = el("button", "chip" + (on ? " on" : ""), PERSONA[k].name); b2.type = "button"; b2.setAttribute("aria-pressed", on);
-      b2.addEventListener("click", () => { store.set("persona", k); renderBuddy(); srvSync(); cheer(pickLine(PERSONA[k].done), "happy"); });
-      pr.append(b2);
-    });
-    buddy.append(pr);
-    const hl = el("label", "buddy-home"), hc = el("input"); hc.type = "checkbox"; hc.checked = store.get("buddyHome", true);
-    hc.addEventListener("change", () => { store.set("buddyHome", hc.checked); drawTopBuddy(); });
-    hl.append(hc, el("span", "", "上のバーに相棒を出す"));
-    buddy.append(hl);
-    box.append(buddy);
+    card.append(big, el("p", "pet-count", petText()), nameForm(store.get("buddyName", ""), "名前をつける", 10, "相棒の名前", (v) => {
+      store.set("buddyName", v); drawTopBuddy(); hd.querySelector("h2").textContent = buddyName(); srvSync(); cheer(`「${buddyName()}」だね。よろしく`, "happy");
+    }), pick);
+    box.replaceChildren(hd, card, el("p", "opts-lab", "性格"), pr,
+      opts(optSw("上のバーに相棒を出す", store.get("buddyHome", true), (on) => { store.set("buddyHome", on); drawTopBuddy(); })));
+    draw(); mark(pr, store.get("persona", "tomo"));
   }
   function renderProfile() {
-    const box = $("tabProf");
-    box.textContent = "";
-    const head = el("div", "set-head");
-    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
-    bk.addEventListener("click", () => setTab(lastTab));
-    head.append(bk, el("h2", "", "プロフィール"));
-    box.append(head);
-    const save = () => { store.set("prof", prof); };
-
-    // 名前
-    const nc = el("div", "card");
+    const box = $("tabProf"), save = () => store.set("prof", prof), hero = el("div", "prof-hero");
     // アイコン（v0.9.131）：押すと選ぶ画面
-    const ic = el("button", "icon-edit"); ic.type = "button"; ic.setAttribute("aria-label", "アイコンを変える");
-    const icName = () => (srv && srv.fr && srv.name) || prof.name || "？";
+    const icName = () => (srv && srv.fr && srv.name) || prof.name || "？", ic = btn("icon-edit", null, () => openIcon(icName(), drawIc));
     const drawIc = () => ic.replaceChildren(avatar(icName(), false, myIcon(), myPic()), el("span", "", "変える"));
-    ic.addEventListener("click", () => openIcon(icName(), drawIc));
-    drawIc();
-    const nh = el("div", "icon-head"), nt = el("div");
-    nt.append(el("h2", "", "名前とアイコン"), el("p", "muted", "友だちと、同じグループの人に見えます。"));
-    nh.append(ic, nt); nc.append(nh);
-    const nf = el("form", "fr-add");
-    const ni = el("input"); ni.maxLength = 20; ni.value = (srv && srv.fr && srv.name) || prof.name || ""; ni.placeholder = "例：たろう";
-    ni.autocomplete = "nickname"; ni.setAttribute("aria-label", "名前");
-    const nb = el("button", "", "保存"); nb.type = "submit";
-    const nmsg = el("p", "msg");
-    nf.append(ni, nb);
-    nf.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const v = ni.value.trim();
-      if (!v) { nmsg.textContent = "名前を入れてください"; nmsg.className = "msg ng"; return; }
-      nb.disabled = true;
-      try {
-        if (srv && srv.fr) { await call("PUT", "/me", { name: v }); srv.name = v; saveSrv(); }
-        prof.name = v; save(); drawIc();
-        nmsg.textContent = "保存しました"; nmsg.className = "msg ok";
-      } catch (err) { nmsg.textContent = err.message; nmsg.className = "msg ng"; }
-      nb.disabled = false;
-    });
-    nc.append(nf, nmsg);
+    ic.setAttribute("aria-label", "アイコンを変える"); drawIc();
+    const nf = nameForm((srv && srv.fr && srv.name) || prof.name || "", "名前（例：たろう）", 20, "名前", async (v) => {
+      if (srv && srv.fr) { await call("PUT", "/me", { name: v }); srv.name = v; saveSrv(); }
+      prof.name = v; save(); drawIc(); cheer("保存しました", "happy");
+    }, true);
+    nf.querySelector("input").autocomplete = "nickname";
+    hero.append(ic, nf, el("p", "muted", "友だちと、同じグループの人に見えます。"));
 
     // 入学と卒業見込み
-    const yc = el("div", "card");
-    yc.append(el("h2", "", "入学と卒業見込み"));
-    const nowY = new Date().getFullYear();
-    const sel = (label, opts, val, on) => {
-      const l = el("label", "", label), s = el("select");
-      opts.forEach(([v, t]) => { const o = el("option", "", t); o.value = v; if (String(v) === String(val)) o.selected = true; s.append(o); });
-      s.addEventListener("change", () => on(s.value));
-      l.append(s); return l;
+    const nowY = new Date().getFullYear(), info = el("p", "opts-foot");
+    const sel = (label, list, val, on) => {
+      const l = el("label", "opt"), s = el("select", "opt-sel");
+      list.forEach(([v, t]) => { const o = el("option", "", t); o.value = v; if (String(v) === String(val)) o.selected = true; s.append(o); });
+      s.addEventListener("change", () => { on(s.value); save(); drawInfo(); });
+      l.append(optText(label), s, chev()); return l;
     };
-    const years = [["", "選んでください"]];
-    for (let y = nowY; y >= nowY - 8; y--) years.push([y, y + "年度"]);
-    const info = el("p", "prof-info");
     const drawInfo = () => {
-      info.textContent = "";
-      if (!prof.enroll) return;
-      const [cy, ch] = curTerm().split("-").map(Number);
-      const grade = cy - prof.enroll + 1;
-      let t = grade >= 1 ? `いま ${grade}年生の${ch === 1 ? "前期" : "後期"}` : "";
-      if (prof.grad) {
-        const [gy, gm] = prof.grad.split("-").map(Number);
-        const gk = gm === 3 ? (gy - 1) * 2 + 2 : gy * 2 + 1;   // 卒業する学期（3月卒業＝前の年度の後期）
-        const left = gk - (cy * 2 + ch);
-        if (left >= 0) t += `・卒業まであと${left}学期`;
+      const [cy, ch] = curTerm().split("-").map(Number), grade = prof.enroll ? cy - prof.enroll + 1 : 0, t = [];
+      if (grade >= 1) t.push(`いま ${grade}年生の${ch === 1 ? "前期" : "後期"}`);
+      if (prof.enroll && prof.grad) {
+        const [gy, gm] = prof.grad.split("-").map(Number), gk = gm === 3 ? (gy - 1) * 2 + 2 : gy * 2 + 1, left = gk - (cy * 2 + ch);   // 卒業する学期（3月卒業＝前の年度の後期）
+        if (left >= 0) t.push(`卒業まであと${left}学期`);
       }
-      info.textContent = t;
+      info.textContent = (t.length ? t.join("・") + "。" : "") + "このスマホの中だけに保存します。";
     };
-    const grads = [["", "選んでください"]];
-    for (let y = nowY + 6; y >= nowY - 1; y--) { grads.push([y + "-3", `${y}年3月`]); grads.push([y + "-9", `${y}年9月`]); }
-    const g2 = el("div", "prof-grid");
-    g2.append(sel("入学した年度", years, prof.enroll || "", (v) => { prof.enroll = v ? +v : undefined; save(); drawInfo(); viewTerm = null; renderTT(); }),
-      sel("卒業見込み", grads, prof.grad || "", (v) => { prof.grad = v || undefined; save(); drawInfo(); }));
-    yc.append(g2, info);
+    const years = [["", "選ぶ"]], grads = [["", "選ぶ"]];
+    for (let y = nowY; y >= nowY - 8; y--) years.push([y, y + "年度"]);
+    for (let y = nowY + 6; y >= nowY - 1; y--) grads.push([y + "-3", `${y}年3月`], [y + "-9", `${y}年9月`]);
+    box.replaceChildren(setHead("プロフィール"), hero,
+      ...(buddyOff() ? [] : [opts(optGo("相棒", store.get("buddyName", ""), () => setTab("tabBuddy"), "名前・性格・種類"))]),
+      opts(sel("入学した年度", years, prof.enroll || "", (v) => { prof.enroll = v ? +v : undefined; viewTerm = null; renderTT(); }),
+        sel("卒業見込み", grads, prof.grad || "", (v) => { prof.grad = v || undefined; })), info);
     drawInfo();
-    const toB = el("button", "plain buddy-link", "相棒の設定（名前・性格・種類） ›"); toB.type = "button";
-    toB.addEventListener("click", () => setTab("tabBuddy"));
-    if (!buddyOff()) box.firstChild.after(toB);   // 見出しのすぐ下に（v0.9.52）
-    box.append(nc, yc, el("p", "muted small", "入学と卒業見込みは、このスマホの中だけに保存します。"));
   }
 
   /* ---------- ホーム：今の授業・今日明日の締切・今日の時間割 ---------- */
+  // v0.9.144 いまの授業の進み具合。小さな相棒が、終わりの時刻に向かって線の上を歩く。開いたときは左から走ってきて、あとは1分に一歩
+  let walk = { k: "", to: 0 };
+  function passLine(k, r) {
+    const p = Math.min(1, Math.max(0, r)), t = performance.now(), w = el("div", "pass"), b = el("span", "pass-b");
+    if (walk.k !== k || walk.to !== p) { const from = walk.k === k ? walk.to : 0; walk = { k, from, to: p, t0: Math.max(t, walkAfter), ms: 380 + 1300 * Math.abs(p - from) }; }
+    if (!buddyOff()) { const m = mascot("look", 22); m.classList.add("no-pet"); b.append(m); }
+    const css = { "--p": p.toFixed(3), "--f": walk.from.toFixed(3), "--ms": Math.round(walk.ms) + "ms", "--dl": Math.round(walk.t0 - t) + "ms", "--n": Math.ceil(walk.ms / 240) };
+    Object.keys(css).forEach((q) => w.style.setProperty(q, css[q]));
+    if (walk.t0 + walk.ms > t && !RM()) w.classList.add("go");   // 途中で描き直しても、続きから
+    w.setAttribute("aria-hidden", "true"); w.append(el("i"), b); return w;
+  }
   // その曜日（月=0 … 土=5）の授業を時限の順に
   function dayClasses(wd) {
     const rows = [];
@@ -1168,26 +1188,23 @@
   const breakName = (now) => { const m = now.getMonth() + 1; return m === 12 || (m === 1 && now.getDate() <= 15) ? "冬休み" : m <= 4 ? "春休み" : m >= 7 && m <= 10 ? "夏休み" : "休み"; };
   // 次の授業の日を決める画面：ホームの札・休み中の1行・設定から開く
   function openBreak() {
-    const on = backDay(), at = notifyOn() && (srv.prefs || {}).att, day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); }, ttl = "次の授業はいつから？";
-    const back = el("div", "sheet-back"), sh = el("div", "sheet"), close = () => back.remove(), i = el("input"), msg = el("p", "msg"), ok = el("button", "", on ? "変える" : "決める"), cl = el("button", "ghost sheet-close", "閉じる");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", ttl);
-    back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    i.type = "date"; i.min = day(1); i.max = day(120); i.value = on; i.setAttribute("aria-label", "次に授業が始まる日"); ok.type = cl.type = "button";
+    const on = backDay(), at = notifyOn() && (srv.prefs || {}).att, day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return dayKey(d); };
+    const { sh, close, show } = openBox("次の授業はいつから？"), i = el("input"), msg = el("p", "msg"), row = el("div", "brk-row");
+    i.type = "date"; i.min = day(1); i.max = day(120); i.value = on; i.setAttribute("aria-label", "次に授業が始まる日");
     const save = async (v) => {
       ok.disabled = true;
       try { await setBack(v); } catch (e) { msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; ok.disabled = false; return; }
       close(); renderHome(); if (!$("tabNt").hidden) renderNotify(); if (!$("tabSet").hidden) renderSettings();
       cheer(v ? (buddyOff() ? "休みにしました" : "ゆっくり休んでね") : buddyOff() ? "休みを終わりにしました" : "おかえり！", "happy");
     };
-    ok.addEventListener("click", () => {
+    const ok = btn("", on ? "変える" : "決める", () => {
       if (!i.value || i.value < i.min || i.value > i.max) { msg.textContent = "明日から120日以内の日を選んでください"; msg.className = "msg ng"; return i.focus(); }
       save(i.value);
     });
-    cl.addEventListener("click", close);
-    const row = el("div", "brk-row"); row.append(i, ok);
-    sh.append(el("h2", "sheet-title", ttl), row, el("p", "muted small brk-note", "今日からその前の日まで、ホームに授業を出しません。" + (at ? "出席の通知も止めます。課題の通知はそのままです。" : "")), msg);
-    if (on) { const e = el("button", "plain danger rm", "休みを終わりにする"); e.type = "button"; e.addEventListener("click", () => save("")); sh.append(e); }
-    sh.append(cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+    row.append(i, ok);
+    sh.append(el("p", "sheet-p", "今日からその前の日まで、ホームに授業を出しません。" + (at ? "出席の通知も止めます。課題の通知はそのままです。" : "")), row, msg);
+    if (on) sh.append(opts(optRed("休みを終わりにする", () => save(""))));
+    show();
   }
   function todayClasses() {
     const wd = new Date().getDay() - 1;                       // 日曜は -1
@@ -1252,14 +1269,13 @@
     const rest = back > dayKey(t1) && ttCourses().some((c) => place(c));   // 始まる日の前の日からは、いつもの「次は明日」。4月に時間割が空なら、入れる案内のほうを出す
     if (rest) {
       const d = new Date(back + "T00:00:00"), r = el("button", "card home-rest"); r.type = "button";
-      r.append(el("b", "", breakName(now) + "中"), el("span", "", `授業は ${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）から`), el("span", "chev", "›"));
+      r.append(el("b", "", breakName(now) + "中"), el("span", "", `授業は ${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）から`), chev());
       r.addEventListener("click", openBreak);
       box.append(r);
     } else if (pick) {
       const [p, c] = pick, pt = periods[p - 1] || [];
       // v0.9.89 「今日の時間割」に統合：次（いま）の授業だけ大きく、ほかは下に小さく
-      top.append(el("div", "lab", "今日の時間割"),
-        el("div", "home-when", `${cur ? "いま" : "次"}・${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
+      top.append(el("div", "home-when", `${cur ? "いま" : "次"}・${p}限${pt[0] ? "・" + pt[0] + "〜" + (pt[1] || "") : ""}`));
       const name = el("button", "home-cls", nick[c.id] || K.shortName(c.name)); name.type = "button";
       name.addEventListener("click", () => openSheet(c, wd, p));
       top.append(name);
@@ -1274,7 +1290,7 @@
         if (url) a.addEventListener("click", () => goAtt(c));
         top.append(a);
       }
-
+      if (cur && pt[0] && pt[1]) top.append(passLine(`${todayKey()} ${p} ${c.id}`, (mins - toMin(pt[0])) / (toMin(pt[1]) - toMin(pt[0]))));
     } else if (!ttCourses().some((c) => place(c))) {
       top.append(emptyBuddy("時間割がまだ空っぽです", "授業を入れると、ここに「いまの授業」と出席ボタンが出ます。", "look", 64));
       const go = el("button", "ghost home-go", "時間割に授業を入れる"); go.type = "button";
@@ -1288,7 +1304,7 @@
         const r = noClass(d) ? [] : dayClasses(d.getDay() - 1);
         if (r.length) { nd = d; nrows = r; break; }
       }
-            if (nd) {
+      if (nd) {
         const when = (k === 1 ? "明日" : k === 2 ? "あさって" : "") + `${k <= 2 ? "・" : ""}${nd.getMonth() + 1}/${nd.getDate()}（${DOW[nd.getDay()]}）`;
         top.append(el("div", "home-cls static", "次は" + when));
         const ul = el("div", "home-day");
@@ -1314,7 +1330,7 @@
     const od = overdue();
     if (od.length) {
       const w = el("button", "od-bar"); w.type = "button";
-      w.append(el("b", "", `期限切れ ${od.length}件`), el("span", "", "未提出のまま締切を過ぎています ›"));
+      w.append(el("b", "", `期限切れ ${od.length}件`), el("span", "", "未提出のまま"), chev());
       w.addEventListener("click", () => setTab("tabTasks"));
       box.append(w);
     }
@@ -1325,7 +1341,7 @@
     box.append(sec);
     if (!soon.length) { const n = el("p", "note home-empty"); const m = mascot(od.length ? "look" : "happy", 36); m.classList.add("no-pet"); n.append(m, el("span", "", od.length ? "今日・明日の締切はありません" : "今出せる課題はありません")); box.append(n); }
     else {
-      const ul = el("div", "list");
+      const ul = el("div", "list"); ul.dataset.k = "l-home";
       const dayLabel = (d) => {
         const t = new Date(now); t.setHours(0, 0, 0, 0);
         const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - t) / 86400000);
@@ -1333,7 +1349,7 @@
       };
       soon.forEach((e) => {
         const left = e.due - nowS, at = K.dueAt(e.due);
-        const row = el("div", "item u-" + K.urgency(left));
+        const row = el("div", "item u-" + K.urgency(left)); row.dataset.k = e.id;
         const a = el("a"); a.href = e.url; a.target = "_blank"; a.rel = "noopener";
         a.append(el("span", "t", e.title), courseLine(e, "c"));
         const when = el("span", "when");
@@ -1344,7 +1360,7 @@
       box.append(ul);
     }
     if (ev.length > soon.length) {
-      const all = el("button", "plain home-more", `課題をすべて見る（${ev.length}件）›`); all.type = "button";
+      const all = el("button", "plain home-more", `課題をすべて見る（${ev.length}件）`); all.type = "button"; all.dataset.k = "more"; all.append(chev());
       all.addEventListener("click", () => setTab("tabTasks"));
       box.append(all);
     }
@@ -1459,57 +1475,53 @@
     const r = hit / q.length;
     return r >= 0.6 ? Math.round(r * 50) : 0;
   }
-  // 時限が分からない授業を、曜日と時限を選んで置く
-  // v0.9.81 時間割のカスタマイズ：表ぜんたいの色と、授業ごとの色
+  // マスに授業の色を付ける（v0.9.81 自分で選んだ色。"rainbow" は虹）
+  const paintCls = (b, c) => { const v = ccol[c.id], rb = v === "rainbow"; b.style.setProperty("--cc", v && !rb ? v : K.courseColor(c.id)); b.classList.toggle("rb", rb); b.classList.toggle("own", !!v && !rb); };
+  // v0.9.144 時間割の色：上で全体の色、小さい時間割で授業を押して、下の色を押す（前は授業の数だけ、色が縦に並んでいた）
   function openCustom() {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet cust");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "時間割の色");
-    const close = () => back.remove();
-    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const { sh, show } = openBox("時間割の色", "cust"), at = {};
+    ttCourses(viewTerm).forEach((c) => { const q = place(c); if (q) at[q.d + "-" + q.p] = c; });
+    const keys = Object.keys(at), days = keys.some((k) => k.startsWith("5-")) ? 6 : 5;
+    let sel = null; for (let p = 1; p <= MAXP && !sel; p++) for (let d = 0; d < days && !sel; d++) sel = at[d + "-" + p] || null;
+    const skin = el("div", "tt-skin"), t = el("table"), nm = el("p", "cust-nm"), pal = el("div", "pal"), cls = [];
+    skin.setAttribute("role", "group"); skin.setAttribute("aria-label", "表ぜんたい");
+    pal.setAttribute("role", "group"); pal.setAttribute("aria-label", "この授業の色"); nm.setAttribute("aria-live", "polite");
     const draw = () => {
-      sh.textContent = "";
-      sh.append(el("div", "grip"), el("h2", "", "時間割の色"));
-      const skin = el("div", "tt-skin"), curC = store.get("ttColor", "none");
-      skin.setAttribute("role", "group"); skin.setAttribute("aria-label", "表ぜんたい");
-      [["none", "なし"], ["pastel", "淡い色"], ["rainbow", "虹色"]].forEach(([v, lab]) => {
-        const b = el("button", "skin"); b.type = "button"; b.dataset.v = v; b.setAttribute("aria-pressed", String(curC === v));
-        b.append(el("i", "skin-i " + v), el("span", "", lab));
-        b.addEventListener("click", () => {
-          store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy");
-          const n = sh.querySelector(`.skin[data-v="${v}"]`); if (n) n.focus({ preventScroll: true });
-        });
-        skin.append(b);
-      });
-      sh.append(skin, el("p", "muted", "授業ごとの色"));
-      const list = el("div", "cust-list");
-      ttCourses(viewTerm).filter((c) => place(c) || (tt[c.id] === "shu" && viewTerm === curTerm())).forEach((c) => {   // 画面に見えている授業だけ
-        const row = el("div", "cust-row");
-        row.append(el("span", "t", nick[c.id] || K.shortName(c.name)));
-        const sw = el("div", "sw");
-        const mk = (v, cls, label) => {
-          const b = el("button", "swatch " + cls); b.type = "button"; b.setAttribute("aria-label", label);
-          if (v && v !== "rainbow") b.style.background = v;
-          b.setAttribute("aria-pressed", String((ccol[c.id] || "") === (v || "")));
-          b.addEventListener("click", () => { if (v) ccol[c.id] = v; else delete ccol[c.id]; store.set("ccol", ccol); renderTT(); sw.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });   // 描き直すと一覧が上に戻るので、印だけ替える
-          sw.append(b);
-        };
-        mk("", "auto", "おまかせ");
-        CC_SWATCH.forEach((v, i) => mk(v, "", "色" + (i + 1)));
-        mk("rainbow", "rbw", "虹色");
-        row.append(sw); list.append(row);
-      });
-      const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-      sh.append(list, cl);
+      const v = store.get("ttColor", "none"); t.className = "grid cust-grid " + v;
+      skin.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+      cls.forEach(([b, c]) => { paintCls(b, c); b.setAttribute("aria-pressed", String(c === sel)); });
+      if (!sel) return;
+      nm.textContent = nick[sel.id] || sel.name;
+      pal.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((ccol[sel.id] || "") === b.dataset.v)));
     };
-    draw(); back.append(sh); document.body.append(back);
+    [["none", "なし"], ["pastel", "淡い色"], ["rainbow", "虹色"]].forEach(([v, lab]) => {
+      const b = btn("skin", null, () => { store.set("ttColor", v); renderTT(); draw(); if (v === "rainbow") cheer("フィーバー！", "happy"); });
+      b.dataset.v = v; b.append(el("i", "skin-i " + v), el("span", "", lab)); skin.append(b);
+    });
+    sh.append(skin);
+    if (sel) {
+      const hr = el("tr"); for (let d = 0; d < days; d++) hr.append(el("th", "", K.DAYS[d])); t.append(hr);
+      for (let p = 1; p <= MAXP; p++) {
+        const tr = el("tr");
+        for (let d = 0; d < days; d++) {
+          const td = el("td"), c = at[d + "-" + p];
+          if (c) { const b = btn("cls", null, () => { sel = c; draw(); }); b.append(cellLabel(c)); cls.push([b, c]); td.append(b); }
+          tr.append(td);
+        }
+        t.append(tr);
+      }
+      const sw = (v, k, label) => {
+        const b = btn("swatch " + k, null, () => { if (v) ccol[sel.id] = v; else delete ccol[sel.id]; store.set("ccol", ccol); renderTT(); draw(); });
+        b.dataset.v = v; b.setAttribute("aria-label", label); if (!k) b.style.setProperty("--sw", v); b.append(el("i")); pal.append(b);
+      };
+      sw("", "auto", "おまかせ"); CC_SWATCH.forEach((v, i) => sw(v, "", "色" + (i + 1))); sw("rainbow", "rbw", "虹色");
+      const w = el("div", "grid-card"); w.append(t); sh.append(w, nm, pal);
+    }
+    draw(); show();
   }
+  // 時限が分からない授業を、曜日と時限を選んで置く
   function openPlace(c, init) {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", c.name + "を置く");
-    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
-    document.addEventListener("keydown", onKey);
-    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+    const { sh, close, show } = openBox(c.name);
     let d = init ? init.d : 0, p = init ? init.p - 1 : 1;
     const seg = (labels, get, set) => {
       const g = el("div", "seg");
@@ -1522,8 +1534,7 @@
       setTimeout(() => g.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === get()))));
       return g;
     };
-    const ok = el("button", "", "ここに置く"); ok.type = "button";
-    ok.addEventListener("click", () => {
+    const ok = btn("wide", "ここに置く", () => {
       const taken = ttCourses(viewTerm).find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
       // 置いたら吹き出しで知らせて「もどす」。入っていた授業は消さずに「入っていない授業」へ（v0.9.61）
       const before = JSON.stringify(tt);
@@ -1532,50 +1543,41 @@
       tt[c.id] = { d, p: p + 1 }; saveTT(); close(); renderTT();
       cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は外したよ` : ""), "happy", undo);
     });
-    const hide = el("button", "plain", "この授業は時間割に出さない"); hide.type = "button";
-    hide.addEventListener("click", () => {
-      const before = JSON.stringify(tt);
-      tt[c.id] = "none"; saveTT(); close(); renderTT();
-      cheer("時間割から外したよ。空いているマスを押せば、いつでも戻せるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
-    });
-    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    const shuB = el("button", "plain", "集中講義（曜日・時限が決まっていない）にする"); shuB.type = "button";
-    shuB.addEventListener("click", () => {
-      const before = JSON.stringify(tt);
-      tt[c.id] = "shu"; saveTT(); close(); renderTT();
-      cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); });
-    });
-    sh.append(el("h2", "", c.name), el("p", "muted", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
-      el("p", "muted", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok, cl, shuB, hide);
-    back.append(sh); document.body.append(back); ok.focus({ preventScroll: true });
+    const put = (v, text) => { const before = JSON.stringify(tt); tt[c.id] = v; saveTT(); close(); renderTT(); cheer(text, "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); };
+    sh.append(el("p", "opts-lab", "曜日"), seg(K.DAYS.slice(0, 6), () => d, (i) => { d = i; }),
+      el("p", "opts-lab", "時限"), seg(["1限", "2限", "3限", "4限", "5限"], () => p, (i) => { p = i; }), ok,
+      opts(optGo("集中講義にする", "", () => put("shu", "集中講義の欄に入れたよ。時間割の下にあるよ"), "曜日・時限が決まっていない授業"),
+        optGo("時間割に出さない", "", () => put("none", "時間割から外したよ。空いているマスを押せば、いつでも戻せるよ"))));
+    show();
+  }
+  // 時間割に置いていない授業（pool）。now は、見ている学期のものか
+  function spare(term) {
+    const past = term && term !== curTerm(), nowS = Date.now() / 1000, placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
+    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && tt[c.id] !== "shu" && (past || !(c.end && c.end < nowS && termKeys(c)[0] < curTerm())));   // 終わった前の学期の授業は、入れても今の表に出ない
+    return { pool, placed, now: (c) => past ? termKeys(c).includes(term) : (!c.end || c.end > nowS) };
   }
   function openPicker(d, p, term) {
     const past = term && term !== curTerm();
     const back = el("div", "sheet-back");
     const sh = el("div", "sheet picker");
     sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true");
-    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
-    document.addEventListener("keydown", onKey);
-    const top = el("div", "picker-top");
-    const cl = el("button", "plain", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    const pt = periods[p - 1] || [];
+    const close = () => back.remove(), top = el("div", "picker-top");
+    const cl = xBtn(close), pt = periods[p - 1] || [];
     const slotName = `${K.DAYS[d]}曜 ${p}限` + (pt[0] ? `（${pt[0]}〜）` : "");
-    top.append(el("h2", "", slotName), cl);
+    top.append(el("h2", "sheet-title", slotName), cl);
     const inp = el("input");
     inp.type = "search"; inp.placeholder = "授業名で探す（ひらがなでもOK）";
     const list = el("div", "pick-rows");
     let shu = false;   // v0.9.136 曜日のない授業（集中講義）として入れる
-    const placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
-    const nowS = Date.now() / 1000;
-    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && tt[c.id] !== "shu" && (past || !(c.end && c.end < nowS && termKeys(c)[0] < curTerm())));   // 終わった前の学期の授業は、入れても今の表に出ない
+    const { pool, placed, now } = spare(term), nowS = Date.now() / 1000, few = pool.length <= 8 && pool.every(now);
+    if (few) sh.classList.add("few");
     const draw = () => {
       list.textContent = "";
       const q = norm(inp.value);
-      const hits = !q ? pool.filter((c) => past ? termKeys(c).includes(term) : (!c.end || c.end > nowS))
+      const hits = !q ? pool.filter(now)
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
-      if (!hits.length) list.append(el("p", "note", q ? "見つかりませんでした。" : placed.size ? "今学期の授業はぜんぶ置いてあります。" : "今学期の授業が、まだMoodleにありません。"));
+      if (!hits.length) list.append(q ? el("p", "note", "見つかりませんでした") : placed.size ? emptyBuddy("ぜんぶ置いてあります", "", "happy", 72) : emptyBuddy("授業がまだMoodleにありません", "", "look", 72));
       hits.forEach((c) => {
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", DEMO ? "" : c.cat || ""));
@@ -1589,8 +1591,8 @@
     };
     inp.addEventListener("input", draw);
     draw();
-    sh.append(top, inp, list);
-    if (!past) {
+    sh.append(top, ...(few ? [] : [inp]), list);
+    if (!past && (pool.length || !few)) {
       const sb = el("button", "plain", "集中講義（曜日なし）として入れる"); sb.type = "button";
       sb.addEventListener("click", () => { shu = !shu; top.firstChild.textContent = shu ? "集中講義に入れる授業" : slotName; sb.textContent = shu ? "曜日と時限に入れる" : "集中講義（曜日なし）として入れる"; });
       sh.append(sb);
@@ -1600,49 +1602,19 @@
   }
 
   // 授業を押したときの詳しい表示（下から出る）
+  // v0.9.144 大きいボタンは「出席する」だけに。チャットとMoodleは横に並べ、回数と名前は1行ずつにした
+  let attDraw = null;   // 開いている授業の画面の「出席した回数」を描き直す（戻ってきて「できた」を押したとき）
   function openSheet(c, d, p) {
-    const back = el("div", "sheet-back");
-    const sh = el("div", "sheet");
-    sh.setAttribute("role", "dialog");
-    sh.setAttribute("aria-modal", "true");
-    sh.setAttribute("aria-label", c.name);
-    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = () => {};   // Esc は全体の処理（closeSheet）にまかせる
-    back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    document.addEventListener("keydown", onKey);
-
-    sh.append(el("div", "grip"));
-    const pt = periods[p - 1] || [];
-    sh.append(el("div", "sheet-when", d < 0 ? "集中講義・曜日なし" : `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
-    sh.append(el("h2", "sheet-title", c.name));
-    if (c.cat && !DEMO) sh.append(el("p", "muted", c.cat));
+    const { back, sh, close, show } = openBox(c.name), pt = periods[p - 1] || [];
+    sh.querySelector(".sheet-title").before(el("div", "sheet-when", d < 0 ? "集中講義・曜日なし" : `${K.DAYS[d] || ""}曜 ${p}限` + (pt[0] ? `・${pt[0]}〜${pt[1] || ""}` : "")));
     // v0.9.103 この授業を取っている・昔とっていた友だち
     {
-      const fl = DEMO ? (typeof demoFriends === "function" ? (demoFriends(), friends) : []) : friends;
-      const now = fl.filter((f) => (f.tt || []).some((x) => x.cid === c.id)).map((f) => f.name || "（名前なし）");
-      const old = fl.filter((f) => !(f.tt || []).some((x) => x.cid === c.id) && (f.past || []).some((x) => x.cid === c.id || x.name === c.name)).map((f) => f.name || "（名前なし）");
-      if (now.length || old.length) {
-        const fb = el("div", "sheet-fr");
-        if (now.length) fb.append(el("p", "", "いっしょに取っている友だち：" + now.join("、")));
-        if (old.length) fb.append(el("p", "", "昔とっていた友だち：" + old.join("、")));
-        sh.append(fb);
-      }
+      const fl = DEMO ? (demoFriends(), friends) : friends, nmF = (f) => f.name || "（名前なし）";
+      const now = fl.filter((f) => (f.tt || []).some((x) => x.cid === c.id)).map(nmF);
+      const old = fl.filter((f) => !(f.tt || []).some((x) => x.cid === c.id) && (f.past || []).some((x) => x.cid === c.id || x.name === c.name)).map(nmF);
+      if (now.length) sh.append(el("p", "sheet-fr", "いっしょに取っている友だち：" + now.join("、")));
+      if (old.length) sh.append(el("p", "sheet-fr", "昔とっていた友だち：" + old.join("、")));
     }
-
-    if (chatInfo && chatInfo.show && ttCourses(curTerm()).some((x) => x.id === c.id)) { const cb = el("button", "ghost sheet-chat", "授業チャット"); cb.type = "button"; cb.addEventListener("click", () => openChat(c, renderTT)); sh.append(cb); }
-
-    // 時間割に出す名前（略称）
-    const nk = el("label", "nick");
-    nk.append("時間割に出す名前");
-    const ni = el("input");
-    ni.type = "text"; ni.maxLength = 12; ni.value = nick[c.id] || ""; ni.placeholder = K.shortName(c.name);
-    ni.addEventListener("change", () => {
-      const v = ni.value.trim();
-      if (v) nick[c.id] = v; else delete nick[c.id];
-      store.set("nick", nick);
-      renderTT();
-    });
-    nk.append(ni);
 
     // 出席（いちばん押しやすく）
     const attBox = el("div");
@@ -1654,88 +1626,72 @@
         b.href = a.url; b.target = "_blank"; b.rel = "noopener";
         b.addEventListener("click", () => goAtt(c));
         attBox.append(b);
-      } else if (a || !attFail.has(c.id)) {
-        // v0.9.104 出席の画面がない授業・探している途中は何も出さない
-      } else {
+      } else if (!a && attFail.has(c.id)) {   // v0.9.104 出席の画面がない授業・探している途中は何も出さない
         const n = el("div", "note note-ng");
-        n.append(el("span", "", "出席用の活動を探せませんでした。通信を確かめてください。"));
-        const r = el("button", "ghost", "もう一度探す"); r.type = "button";
-        r.addEventListener("click", async () => {
-          const p = findAtt(c); drawAtt();
-          if (await p) renderTT();
+        n.append(el("span", "", "出席用の活動を探せませんでした。通信を確かめてください。"), btn("ghost", "もう一度探す", async () => {
+          const q = findAtt(c); drawAtt();
+          if (await q) renderTT();
           drawAtt();
-        });
-        n.append(r);
+        }));
         attBox.append(n);
       }
     };
     drawAtt();
-    sh.append(attBox);
-
-    // 自分で数える出席（紙の出席など）
-    const ac = el("div", "att-count");
-    const drawAc = () => {
-      ac.textContent = "";
-      const x = cnt[c.id] || { dates: [], adj: 0 };
-      const done = x.dates.includes(todayKey());
-      const n = el("div", "ac-n");
-      n.append(el("small", "", "出席した回数"), el("b", "", String(attN(c.id))), el("small", "", "回"));
-      const save = () => { cnt[c.id] = x; store.set("cnt", cnt); drawAc(); renderTT(); renderHome(); };
-      const mk = (label, cls, fn) => { const b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); return b; };
-      const row = el("div", "ac-row");
-      row.append(
-        mk("−", "ac-step", () => { if (attN(c.id) > 0) { x.adj = (x.adj || 0) - 1; save(); } }),
-        mk(done ? "今日は記録ずみ ✓" : "今日 出席した", "ac-today" + (done ? " on" : ""), () => {
-          x.dates = done ? x.dates.filter((d) => d !== todayKey()) : x.dates.concat(todayKey()); if (!done) attBond(c.id); save(); }),
-        mk("＋", "ac-step", () => { x.adj = (x.adj || 0) + 1; save(); }));
-      ac.append(n, row);
-      const last = x.dates.slice(-3).reverse().map((d) => d.slice(5).replace("-", "/"));
-      if (last.length) ac.append(el("p", "muted", "最近：" + last.join("、") + (done ? "（今日をもう一度押すと取り消し）" : "")));
-    };
-    drawAc();
-    sh.append(ac);
+    const acts = el("div", "sheet-acts"), open = el("a", "", "Moodleで開く");
+    if (chatInfo && chatInfo.show && ttCourses(curTerm()).some((x) => x.id === c.id)) acts.append(btn("ghost", "授業チャット", () => openChat(c, renderTT)));
+    open.href = c.url; open.target = "_blank"; open.rel = "noopener"; acts.append(open);
+    sh.append(attBox, acts);
 
     // この授業の課題
-    const now = Date.now() / 1000;
-    const list = live().filter((e) => e.course && e.course.id === c.id);
-    const sec = el("div", "sec");
-    sec.append(el("h2", "", "この授業の課題"), el("span", "count", list.length + "件"));
-    sh.append(sec);
+    const now = Date.now() / 1000, list = live().filter((e) => e.course && e.course.id === c.id);
+    sh.append(el("p", "opts-lab", list.length ? "この授業の課題" : "今出せる課題はありません"));
     if (list.length) {
       const ul = el("div", "list");
       list.forEach((e) => {
-        const left = e.due - now;
-        const row = el("div", "item u-" + K.urgency(left));
-        const x = el("a");
+        const left = e.due - now, row = el("div", "item u-" + K.urgency(left)), x = el("a"), w = el("span", "when");
         x.href = e.url; x.target = "_blank"; x.rel = "noopener";
         x.append(el("span", "t", e.title), el("span", "c", K.fmtDue(e.due) + " まで"));
-        const w = el("span", "when");
         w.append(el("small", "", K.leftText(left).replace("あと", "")));
-        row.append(x, w);
-        ul.append(row);
+        row.append(x, w); ul.append(row);
       });
       sh.append(ul);
-    } else sh.append(el("p", "note", "今出せる課題はありません。"));
+    }
 
-    const open = el("a", "sub-btn", "Moodleで授業ページを開く");
-    open.href = c.url; open.target = "_blank"; open.rel = "noopener";
-    const cl = el("button", "ghost sheet-close", "閉じる");
-    cl.type = "button";
-    cl.addEventListener("click", close);
-    const rm = el("button", "plain danger rm", "この授業を時間割から外す");
-    rm.type = "button";
-    rm.addEventListener("click", () => {
-      if (!confirm(`「${c.name}」を時間割から外しますか？\n（あとで空いたマスの＋から置き直せます）`)) return;
-      tt[c.id] = "none"; saveTT(); close(); renderTT();
+    // 自分で数える出席（紙の出席など）
+    const x0 = () => cnt[c.id] || { dates: [], adj: 0 }, num = el("b", "step-n"), last = el("small");
+    const save = (x) => { cnt[c.id] = x; store.set("cnt", cnt); drawAc(); renderTT(); renderHome(); };
+    const step = (t, label, n) => {
+      const b = btn("step", t, () => { const x = x0(); if (n < 0 && attN(c.id) <= 0) return; x.adj = (x.adj || 0) + n; save(x); });
+      b.setAttribute("aria-label", label); return b;
+    };
+    const rn = el("div", "opt"), rt = optText("出席した回数"), st = el("div", "stepper"); rt.append(last); num.setAttribute("aria-live", "polite");
+    st.append(step("−", "1回減らす", -1), num, step("＋", "1回増やす", 1)); rn.append(rt, st);
+    const tdy = optSw("今日 出席した", false, (on) => {
+      const x = x0(); x.dates = x.dates.filter((k) => k !== todayKey()).concat(on ? todayKey() : []); if (on) attBond(c.id); save(x);
     });
-    if (d < 0) {   // 集中講義：曜日と時限が決まったら表に置ける
-      const mv = el("button", "plain", "曜日と時限を決めて表に置く"); mv.type = "button";
-      mv.addEventListener("click", () => { close(); openPlace(c); });
-      sh.append(nk, open, cl, mv, rm);
-    } else sh.append(nk, open, cl, rm);
-    back.append(sh);
-    document.body.append(back);
-    cl.focus({ preventScroll: true });   // 押したら上（授業名）から見えるように。下の「閉じる」まで動かさない（v0.9.139）
+    const drawAc = () => {
+      const x = x0(), n = String(attN(c.id)), l = x.dates.slice(-3).reverse().map((k) => k.slice(5).replace("-", "/"));
+      if (num.textContent && num.textContent !== n && !RM()) num.animate([{ transform: "scale(1.35)" }, { transform: "none" }], { duration: 240, easing: "ease-out" });
+      num.textContent = n; last.textContent = l.length ? "最近：" + l.join("、") : ""; tdy.querySelector("input").checked = x.dates.includes(todayKey());
+    };
+    drawAc(); attDraw = () => { if (back.isConnected) drawAc(); };
+
+    // 時間割に出す名前（略称）
+    const nk = el("label", "opt"), ni = el("input", "opt-in");
+    ni.type = "text"; ni.maxLength = 12; ni.value = nick[c.id] || ""; ni.placeholder = K.shortName(c.name);
+    ni.addEventListener("change", () => {
+      const v = ni.value.trim();
+      if (v) nick[c.id] = v; else delete nick[c.id];
+      store.set("nick", nick); renderTT(); renderHome();
+    });
+    nk.append(optText("時間割に出す名前"), ni);
+    sh.append(opts(rn, d < 0 || d === new Date().getDay() - 1 ? tdy : null, nk),
+      opts(d < 0 ? optGo("曜日と時限を決めて表に置く", "", () => { close(); openPlace(c); }) : null,   // 集中講義：決まったら表に置ける
+        optRed("この授業を時間割から外す", () => {
+          if (!confirm(`「${c.name}」を時間割から外しますか？\n（あとで空いたマスの＋から置き直せます）`)) return;
+          tt[c.id] = "none"; saveTT(); close(); renderTT();
+        })));
+    show();
   }
 
   let unMore = false;
@@ -1744,8 +1700,8 @@
     if (!data) return;
     box.textContent = "";
     const now = new Date(), today = now.getDay(), pNow = K.periodNow(periods, now);
-    const tasks = {};
-    live().forEach((e) => { if (e.course) tasks[e.course.id] = (tasks[e.course.id] || 0) + 1; });
+    const tasks = {}, hot = new Set();   // hot＝今日・明日が締切（赤くするのはこれだけ。v0.9.144）
+    live().forEach((e) => { if (!e.course) return; tasks[e.course.id] = (tasks[e.course.id] || 0) + 1; if (K.urgency(e.due - now / 1000) === "urgent") hot.add(e.course.id); });
     const terms = termList(), cur = curTerm();
     if (!viewTerm || !terms.includes(viewTerm)) viewTerm = cur;
     const past = viewTerm !== cur;
@@ -1762,6 +1718,7 @@
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
     const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none" && tt[c.id] !== "shu");   // 「出さない」「集中講義」は除く
+    const sp = past && spare(viewTerm), plus = past ? sp.pool.some(sp.now) : unplaced.length > 0;   // v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
     const hasSat = Object.keys(cell).some((k) => k.startsWith("5-"));
     const days = hasSat || (!past && store.get("sat", false)) ? 6 : 5;   // v0.9.79 土曜の列は、土曜に授業があるか「土曜を出す」のとき
     const maxP = MAXP;
@@ -1794,21 +1751,19 @@
           const inner = el("button", "cls");
           inner.type = "button";
           inner.addEventListener("click", () => openSheet(c, d, p));
-          inner.style.setProperty("--cc", ccol[c.id] && ccol[c.id] !== "rainbow" ? ccol[c.id] : K.courseColor(c.id));
-          if (ccol[c.id] === "rainbow") inner.classList.add("rb"); else if (ccol[c.id]) inner.classList.add("own");   // v0.9.81 自分で選んだ色
-          inner.append(cellLabel(c));
+          paintCls(inner, c); inner.append(cellLabel(c));
           const foot = el("span", "foot");
           if (attN(c.id)) foot.append(el("span", "cnt-badge" + (((cnt[c.id] || {}).dates || []).includes(todayKey()) ? " on" : ""), "✓" + attN(c.id)));
           if (tasks[c.id]) {
             // マスが狭い（文字が大きい）ときは「課題」を隠して数字だけにする
-            const bd = el("span", "badge"); bd.setAttribute("aria-label", `課題${tasks[c.id]}件`);
+            const bd = el("span", "badge" + (hot.has(c.id) ? " hot" : "")); bd.setAttribute("aria-label", `課題${tasks[c.id]}件`);
             bd.append(el("span", "bw", "課題"), String(tasks[c.id])); foot.append(bd);
           }
-          if (att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));
+          if (d + 1 === today && !past && att[c.id] && att[c.id].url) foot.append(el("span", "att", "出席"));   // v0.9.144 出すのは今日の列だけ（毎週同じ印が全部のマスに並んでいた）
           inner.append(foot);
           td.append(inner);
         } else {
-          const s2 = el("button", "slot", "＋");
+          const s2 = el("button", "slot", plus ? "＋" : "");
           s2.type = "button";
           s2.setAttribute("aria-label", `${K.DAYS[d]}曜${p}限に授業を入れる`);
           s2.addEventListener("click", () => openPicker(d, p, viewTerm));
@@ -2089,7 +2044,7 @@
     back.addEventListener("click", (e) => { if (e.target === back) close(); });
     const again = el("button", "sheet-close", "もう一度試す"); again.type = "button"; again.hidden = true;
     again.addEventListener("click", () => { close(); openScan(found); });
-    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
+    const cl = xBtn(close);
     // iPhone などで映像が出ないとき用：スマホの標準のカメラで撮る（ウェブのカメラの許可が要らない）
     const ph = el("button", "ghost sheet-close", "映らないときは、写真を撮って読み取る"), fi = el("input"); ph.type = "button";
     fi.type = "file"; fi.accept = "image/*"; fi.setAttribute("capture", "environment"); fi.hidden = true;
@@ -2106,7 +2061,7 @@
       } catch (e) { msg.className = "msg ng"; msg.textContent = "写真を読めませんでした。もう一度撮ってください。"; }
       ph.disabled = false;
     });
-    sh.append(el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, ph, fi, cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+    sh.append(cl, el("h2", "sheet-title", "QRコードを読み取る"), v, msg, again, ph, fi); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
     const fail = (t) => { if (!on) return; stop(); v.hidden = true; again.hidden = false; ph.textContent = "写真を撮って読み取る"; msg.className = "msg ng"; msg.textContent = t; };
     const other = "下の「写真を撮って読み取る」なら、許可がなくても使えます。";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fail("この開き方ではカメラを使えません。" + other);
@@ -2144,44 +2099,31 @@
   // v0.9.136 コードの作り直し・ブロック・やめる は、フレンドの画面から設定へ。フレンドを使っている人にだけ出す
   function friendSettings() {
     if (DEMO) demoFriends();
-    if (!srv || !srv.fr) return null;
-    const c = el("div", "card fr-set"); c.append(el("h2", "", "フレンド"));
-    const rn = el("button", "plain", "コードを作り直す"); rn.type = "button";
-    rn.addEventListener("click", async () => {
-      if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
-      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); cheer("新しいコードにしたよ", "happy"); } catch (e) { oops(e); }
-    });
-    const blBox = el("div");
+    const { sh, close, show } = openBox("フレンド"), blk = el("div");
     const drawBlocked = () => {
-      blBox.textContent = "";
-      if (!reqs.blocked.length) return;
-      const d = el("details", "fr-blocked"), sm = el("summary", "", `ブロックした人（${reqs.blocked.length}人）`);
-      d.append(sm);
-      reqs.blocked.forEach((q) => {
-        const row = el("div", "item");
-        row.append(el("span", "t req-name", (q.name || "（名前なし）") + "さん"));
-        const un = el("button", "plain", "解除"); un.type = "button";
-        un.addEventListener("click", async () => {
+      blk.textContent = ""; if (!reqs.blocked.length) return;
+      blk.append(el("p", "opts-lab", "ブロックした人"), opts(...reqs.blocked.map((q) => {
+        const r = el("div", "opt"), un = btn("plain", "解除", async () => {
           un.disabled = true;
           try { await call("DELETE", `/blocks/${q.id}`); reqs.blocked = reqs.blocked.filter((x) => x.id !== q.id); store.set("reqs", reqs); drawBlocked(); }
           catch (e) { oops(e); un.disabled = false; }
         });
-        row.append(un); d.append(row);
-      });
-      blBox.append(d);
+        r.append(optText((q.name || "（名前なし）") + "さん"), un); return r;
+      })));
     };
-    const stop = el("button", "plain danger rm", "フレンドをやめる"); stop.type = "button";
-    stop.addEventListener("click", async () => {
+    drawBlocked();
+    sh.append(opts(optGo("コードを作り直す", "", async () => {
+      if (!confirm("新しいコードにしますか？前のコードでは友だちになれなくなります（今の友だちはそのままです）。")) return;
+      try { const r = await call("POST", "/me/code"); srv.code = r.code; store.set("srv", srv); cheer("新しいコードにしたよ", "happy"); } catch (e) { oops(e); }
+    })), blk, opts(optRed("フレンドをやめる", async () => {
       if (!confirm("フレンドをやめますか？\n名前と時間割がサーバーから消え、友だち全員・参加中のグループとのつながりが切れます。元に戻せません。")) return;
       try {
         const r = await call("DELETE", "/friends"); if (r.code) srv.code = r.code;   // コードは作り直される
         srv.fr = false; srv.name = ""; friends = []; saveSrv(); store.del("friends"); store.del("picSent"); pics = {}; store.del("pics"); setGroups([]); reqs = { in: [], out: [], blocked: [] }; store.del("reqs");
-        await dropSrvIfUnused(); lastSync = ""; renderSettings(); drawBell(); cheer("フレンドをやめました");
+        await dropSrvIfUnused(); lastSync = ""; close(); renderSettings(); drawBell(); cheer("フレンドをやめました");
       } catch (e) { oops(e); }
-    });
-    drawBlocked();
-    c.append(rn, blBox, stop);
-    return c;
+    })));
+    show();
   }
 
   async function renderFriends(fetchNow) {
@@ -2190,14 +2132,10 @@
     if (DEMO) demoFriends();
     else if (!API) { box.append(el("p", "note", "フレンド機能は準備中です。")); return; }
     if (!srv || !srv.fr) {
-      const c = el("div", "card");
-      c.append(el("h2", "", "友だちと時間割を見せ合う"),
-        el("p", "muted", "同じ授業や、重なる空きコマが分かります。"));
-      const b = el("button", "", "はじめる"); b.type = "button";
-      b.addEventListener("click", () => joinFriends(() => renderFriends(true)));
+      const c = el("div", "card start");
+      c.append(emptyBuddy("友だちと時間割を見せ合う", "同じ授業や、重なる空きコマが分かります。", "wink", 84));
       if (addCode) c.append(el("p", "note", `はじめると、${fmtCode(addCode)} の人に申請できます。`));
-      c.append(b);
-      box.append(c);
+      c.append(btn("", "はじめる", () => joinFriends(() => renderFriends(true)))); box.append(c);
       return;
     }
     // 自分のコード
@@ -2212,7 +2150,7 @@
     });
     const parts = [cp];
     if (navigator.share) {
-      const sh = el("button", "", "LINEなどで送る"); sh.type = "button";
+      const sh = el("button", "ghost", "LINEなどで送る"); sh.type = "button";
       sh.addEventListener("click", () => {
         navigator.share({ text: `Mooletで友だちになろう。フレンドコード：${fmtCode(srv.code)}\nここを押すと申請できます：https://moolet.pages.dev/add/?openExternalBrowser=1#${srv.code}` }).catch(() => {});
       });
@@ -2226,7 +2164,7 @@
     const f = el("form", "fr-add");
     const inp = el("input"); inp.placeholder = "コードを入れる"; inp.autocapitalize = "characters"; inp.autocomplete = "off";
     inp.setAttribute("aria-label", "友だちのフレンドコード"); inp.maxLength = 100;
-    const go = el("button", "", "申請"); go.type = "submit";
+    const go = el("button", "ghost", "申請"); go.type = "submit";
     const msg = el("p", "msg"); msg.setAttribute("role", "status");
     f.append(inp, go);
     let addBack = null;   // 開いている「友だちを追加」の画面
@@ -2245,7 +2183,7 @@
         cheer(r.pending ? `${r.name || "相手"}さんに申請したよ。承認を待ってね` : `${r.name || "相手"}さんと友だちになったよ！`, "happy");
       } catch (err) {
         const t = /fetch|network|load failed/i.test(err.message) ? "通信できませんでした。電波を確かめて、もう一度押してください。" : err.message;
-        if (addBack) { msg.textContent = t; msg.className = "msg ng"; } else cheer(t, "worry");
+        if (addBack && addBack.isConnected) { msg.textContent = t; msg.className = "msg ng"; } else cheer(t, "worry");
       }
       go.disabled = false; go.textContent = "申請";
     };
@@ -2261,11 +2199,8 @@
     // v0.9.117 追加は1つの画面に：自分のQRを見せる・相手のを読む・コードを入れる
     const openAdd = () => {
       closeAdd(); msg.textContent = "";
-      const back = addBack = el("div", "sheet-back"), sh = el("div", "sheet");
-      sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", "友だちを追加");
-      back.addEventListener("click", (e) => { if (e.target === back) closeAdd(); });
-      const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", closeAdd);
-      sh.append(el("h2", "sheet-title", "友だちを追加"), me, add, cl); back.append(sh); document.body.append(back); cl.focus({ preventScroll: true });
+      const { back, sh, show } = openBox("友だちを追加"); addBack = back;
+      sh.append(me, add); show();
     };
 
     // 申請（届いた・出した）とブロック
@@ -2347,7 +2282,7 @@
         .sort((a, b) => b.n - a.n || b.l - a.l);
       const mi = rows.findIndex((x) => x.me), ul = el("div", "card list rank"), hd = el("button", "row-btn rank-head"); hd.type = "button";
       hd.setAttribute("aria-expanded", String(rankAll));
-      hd.append(el("b", "", "今週の仲良しランキング"), el("span", "side", me.wn ? `${mi + 1}位` : "+0"), el("span", "chev" + (rankAll ? " open" : ""), "›"));
+      hd.append(el("b", "", "今週の仲良しランキング"), el("span", "side", me.wn ? `${mi + 1}位` : "+0"), chev(rankAll));
       hd.addEventListener("click", () => { rankAll = !rankAll; drawRank(); const h = rank.querySelector(".rank-head"); if (h) h.focus({ preventScroll: true }); });
       const h0 = el("div", "item"); h0.append(hd); ul.append(h0);
       if (rankAll) rows.forEach((x, i) => {
@@ -2402,7 +2337,7 @@
         b.addEventListener("click", () => openGroup(g, drawGroups));
         b.classList.add("has-av");
         b.append(avatar(g.name, true), el("span", "one", `${g.name}（${inN}）`), el("span", "side fix", invN ? `招待中 ${invN}人` : `みんな空き ${groupFree(g).length}コマ`));
-        row.append(b, el("span", "chev", "›"));
+        row.append(b, chev());
         ul.append(row);
       });
       glist.append(ul);
@@ -2465,7 +2400,7 @@
         const l0 = by.get(c.id), l = l0 && !store.get("chatMute", []).includes(l0.who) ? l0 : null, nm = nick[c.id] || K.shortName(c.name), row = el("div", "item"), b = el("button", "row-btn has-av"); b.type = "button";
         b.append(avatar(nm, true), el("span", "one", nm), el("span", "side chat-last", l ? `${l.me ? "自分" : l.nick}：${l.body}` : ""));
         if (l && !l.me && l.id > (seen[c.id] || 0)) { const d = el("span", "chat-dot"); d.setAttribute("role", "img"); d.setAttribute("aria-label", "新しい発言"); b.append(d); }
-        b.addEventListener("click", () => openChat(c, load)); row.append(b, el("span", "chev", "›")); ul.append(row);
+        b.addEventListener("click", () => openChat(c, load)); row.append(b, chev()); ul.append(row);
       });
       if (!all && rest) { const m = el("button", "plain rank-all", talk.length ? `ほかの授業（${rest}）` : `授業を選んで話す（${rest}）`); m.type = "button"; m.addEventListener("click", () => { all = true; draw(); }); ul.append(m); }
       wrap.append(ul);
@@ -2557,16 +2492,15 @@
       catch (x) { note.textContent = x.net ? "送れませんでした。電波を確かめて、もう一度押してください" : x.message; }
       grow();
     });
-    const hd = el("div", "grp-head"), mo = el("button", "plain grp-x", "⋯"), x = el("button", "plain grp-x", "×"), end = el("p", "note chat-end", "期間が終わりました。発言はまもなく消えます。"); mo.type = x.type = "button"; end.hidden = true;
-    mo.setAttribute("aria-label", "チャットの設定"); x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", close);
-    mo.addEventListener("click", () => openMenu("授業チャット", `名前：${store.get("chatNick", "")}`, [
+    const hd = el("div", "grp-head"), end = el("p", "note chat-end", "期間が終わりました。発言はまもなく消えます。"); end.hidden = true;
+    const mo = moBtn("チャットの設定", () => openMenu("授業チャット", `名前：${store.get("chatNick", "")}`, [
       ["名前を変える", () => { const n = (prompt("チャットで使う名前（20文字まで）", store.get("chatNick", "")) || "").trim().slice(0, 20); if (n) { store.set("chatNick", n); cheer(`次の発言から「${n}」になるよ`); } }],
       muted().length ? ["隠した人を戻す", () => { store.del("chatMute"); draw(); }] : null,
       DEMO ? null : ["自分の発言を全部消してやめる", async () => {
         if (!confirm("すべての授業チャットから、自分の発言を消してやめますか？元に戻せません。")) return;
         try { await call("DELETE", "/chat/me"); srv.ch = false; saveSrv(); store.del("chatNick"); await dropSrvIfUnused(); close(); } catch (e) { oops(e); }
       }, true]]));
-    hd.append(avatar(nm, true), el("h2", "", nm), mo, x); f.append(ta, go);
+    hd.append(avatar(nm, true), el("h2", "", nm), mo, xBtn(close)); f.append(ta, go);
     sh.append(el("div", "grip"), hd, box, note, end, eb, f); back.append(sh); document.body.append(back);
     if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); }
     load(true); tick();
@@ -2590,17 +2524,15 @@
   }
   // 作る・名前を変える・友だちを招待する
   function editGroup(g, after, mode) {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet"), ttl = !g ? "グループを作る" : mode === "name" ? "名前を変える" : "友だちを招待";
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", ttl);
-    const close = () => back.remove();
+    const { sh, close, show } = openBox(!g ? "グループを作る" : mode === "name" ? "名前を変える" : "友だちを招待");
     const ni = el("input"); ni.maxLength = 20; ni.placeholder = "例：ゼミのみんな"; ni.value = g ? g.name : ""; ni.setAttribute("aria-label", "グループの名前");
-    const picks = el("div", "grp-picks");
+    const picks = el("div", "opts grp-picks");
     const inG = new Set(g ? g.members.map((m) => m.id) : []), chosen = new Set();
     const cand = friends.filter((f) => !inG.has(f.id));
     cand.forEach((f) => {
-      const l = el("label", "grp-pick"), c = el("input"); c.type = "checkbox";
+      const l = el("label", "opt has-av"), c = el("input"); c.type = "checkbox";
       c.addEventListener("change", () => { if (c.checked) chosen.add(f.id); else chosen.delete(f.id); upd(); });
-      l.append(c, el("span", "", f.name || "（名前なし）")); picks.append(l);
+      l.append(avatar(f.name, false, f.pet && f.pet.i, picOf(f.id)), optText(f.name || "（名前なし）"), c); picks.append(l);
     });
     if (!cand.length) picks.append(el("p", "muted small", g ? "招待できる友だちは、みんなもう入っています。" : "友だちがいません。"));
     const msg = el("p", "msg");
@@ -2615,12 +2547,10 @@
         close(); after && after();
       } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; upd(); }
     });
-    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(el("h2", "sheet-title", ttl));
-    if (!g || mode === "name") sh.append(el("label", "", "グループの名前"), ni);
-    if (mode !== "name") sh.append(el("p", "muted grp-lab", "招待する友だち"), picks);
-    sh.append(msg, ok, cl);
-    back.append(sh); document.body.append(back); if (!g || mode === "name") ni.focus();
+    if (!g || mode === "name") sh.append(...(g ? [] : [el("p", "opts-lab", "グループの名前")]), ni);
+    if (mode !== "name") sh.append(...(g ? [] : [el("p", "opts-lab", "招待する友だち")]), picks);
+    ok.classList.add("wide"); sh.append(msg, ok);
+    show(); if (!g || mode === "name") ni.focus();
   }
   // v0.9.119 名前の頭文字の丸（グループと友だちの一覧）
   // アイコン（v0.9.131）："neko-2" のように「相棒の種類-地の色」。種類が空なら頭文字。相棒を隠している人には、だれのアイコンも頭文字で出す
@@ -2796,24 +2726,23 @@
     function draw() {
       sh.replaceChildren(el("div", "grip"));   // 取っ手も毎回入れる（消えると、その分だけ中身がずれる）
       const inM = g.members.filter((m) => m.state === "in"), invM = g.members.filter((m) => m.state === "inv");
-      const hd = el("div", "grp-head"), x = el("button", "plain grp-x", "×"); x.type = "button"; x.setAttribute("aria-label", "閉じる"); x.addEventListener("click", close);
-      hd.append(avatar(g.name, true), el("h2", "", `${g.name}（${inM.length}）`), x);
-      const acts = el("div", "grp-acts");
-      [["招待", () => editGroup(g, again, "inv")], ["名前を変える", () => editGroup(g, again, "name")], ["抜ける", async () => {
+      const hd = el("div", "grp-head");
+      hd.append(avatar(g.name, true), el("h2", "", `${g.name}（${inM.length}）`), moBtn("グループの設定", () => openMenu(g.name, "", [["名前を変える", () => editGroup(g, again, "name")], ["グループを抜ける", async () => {
         if (!confirm(`「${g.name}」から抜けますか？あなたの時間割は、このグループのみんなに見えなくなります。`)) return;
         try { await call("DELETE", `/groups/${g.id}/me`); setGroups(groups.filter((y) => y.id !== g.id)); close(); after && after(); } catch (e) { oops(e); }
-      }]].forEach(([t, fn]) => { const b = el("button", "ghost", t); b.type = "button"; b.addEventListener("click", fn); acts.append(b); });
+      }, true]], null)), xBtn(close));
       const seg = el("div", "seg"), body = el("div", "sheet-scroll");
       [["mem", `メンバー ${g.members.length}`], ["free", "みんなの空きコマ"]].forEach(([k, t]) => {
         const b = el("button", "", t); b.type = "button"; b.setAttribute("aria-pressed", String(grpTab === k)); b.addEventListener("click", () => { grpTab = k; draw(); }); seg.append(b);
       });
-      sh.append(hd, acts, seg, body);
+      sh.append(hd, seg, body);
       if (grpTab === "free") drawFree(body, inM, invM); else drawMem(body, inM, invM);
     }
     function drawMem(body, inM, invM) {
       const lead = inM.some((m) => m.id === srv.id && m.lead);
       const isF = (m) => friends.some((f) => f.id === m.id), same = (m) => g.members.filter((x) => nmOf(x) === nmOf(m)).length > 1;
-      const ul = el("div", "list grp-mem");
+      const ul = el("div", "list grp-mem"), add = el("div", "item"), ab = btn("row-btn grp-add", null, () => editGroup(g, again, "inv")), pl = el("span", "av");
+      pl.innerHTML = icon('<path d="M12 5.5v13M5.5 12h13"/>', 2.2); pl.setAttribute("aria-hidden", "true"); ab.append(pl, el("span", "t", "友だちを招待")); add.append(ab); ul.append(add);
       const order = [...inM].sort((a, b) => (b.id === srv.id) - (a.id === srv.id) || !!b.lead - !!a.lead);   // 自分→リーダー→ほか
       order.concat(invM).forEach((m) => {
         const me = m.id === srv.id, inv = m.state === "inv", row = el("div", "item"), b = el("button", "row-btn"); b.type = "button";
@@ -2837,23 +2766,19 @@
         b.addEventListener("click", () => openMenu(nmOf(m) + (me ? "（自分）" : ""), [m.lead ? "リーダー" : "", st.t, upd, sent ? "友だち申請中" : ""].filter(Boolean).join("・"), items, icOf(m), picOf(m.id)));
         row.append(b);
         if (ask) { const q = el("button", "ghost grp-ask", got ? "承認" : "友だち申請"); q.type = "button"; q.setAttribute("aria-label", `${nmOf(m)}さん：${ask[0]}`); q.addEventListener("click", () => { q.disabled = true; ask[1](); }); row.append(q); b.querySelectorAll(".fr-free-now").forEach((z) => z.remove()); }
-        else row.append(el("span", "chev", "›"));
+        else row.append(chev());
         ul.append(row);
       });
       body.append(ul);
-      if (inM.length === 1) body.append(el("p", "note", invM.length ? "招待した人が「参加する」を押すと、時間割が入ります。" : "「招待」から友だちを呼べます。"));
+      if (inM.length === 1) body.append(el("p", "note", invM.length ? "招待した人が「参加する」を押すと、時間割が入ります。" : "友だちを招待すると、みんなの空きコマが分かります。"));
     }
     function drawFree(body, inM, invM) {
     const sh = body, people = groupPeople(g), n = people.length, none = noTT(g);
-    if (none.length) sh.append(el("p", "grp-wait", `${none.join("・")}さんは時間割がないので、数えていません。`));
-    if (n === 1 && !none.length) sh.append(el("p", "grp-wait", invM.length ? "招待した人が「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけです。" : "参加している友だちがいません。「招待」から呼んでください。"));
-    // 見るのは「何人空いているか」だけ。色の濃さと点で表し、授業名は出さない（押すと誰が空きか分かる）
-    const leg = el("div", "gq-leg");
-    leg.append(el("span", "gq gq-all", "全員空き"), el("span", "gq gq-some", "一部空き"), el("span", "gq gq-none", "空きなし"));
-    sh.append(leg);
+    if (n === 1 && !none.length) sh.append(el("p", "grp-wait", invM.length ? "招待した人が「参加する」を押すまで、相手の時間割は入りません。いまは自分の時間割だけです。" : "参加している友だちがいません。「メンバー」から招待できます。"));
+    // 見るのは「何人空いているか」だけ。全員が空いているマスにだけ色を付ける（押すと誰が空きか分かる）
     const t = el("table", "grid gq-grid"), hr = el("tr");
     hr.append(el("th", "per", ""));
-    for (let d = 0; d < 5; d++) hr.append(el("th", "", K.DAYS[d]));
+    for (let d = 0; d < 5; d++) hr.append(dayTh(d));
     t.append(hr);
     const detail = el("p", "grp-detail muted");
     for (let p = 1; p <= MAXP; p++) {
@@ -2862,13 +2787,7 @@
         const k = d + "-" + p, free = people.filter((x) => !x.cells[k]), busy = people.filter((x) => x.cells[k]);
         const fn = free.length;
         const td = el("td", "gq " + (fn === n ? "gq-all" : fn ? "gq-some" : "gq-none"));
-        if (fn && fn < n) td.style.setProperty("--r", (fn / n).toFixed(2));
         td.append(el("span", "gq-n", fn === n ? (n === 1 ? "空き" : "全員") : fn ? `${fn}人` : "－"));
-        if (n > 1 && n <= 8) {
-          const dots = el("span", "gq-dots");
-          people.forEach((x) => dots.append(el("i", x.cells[k] ? "" : "f")));
-          td.append(dots);
-        }
         td.tabIndex = 0;
         td.setAttribute("aria-label", `${K.DAYS[d]}曜${p}限 空き${fn}人／${n}人`);
         td.addEventListener("click", () => {
@@ -2884,6 +2803,7 @@
     }
     const wrap = el("div", "grid-card"); wrap.append(t);
     sh.append(wrap, detail);
+    if (none.length) sh.append(el("p", "grp-detail muted", `${none.join("・")}さんは時間割がないので、数えていません。`));
     detail.textContent = "マスを押すと、空いている人が分かります。";
     }
     draw();
@@ -2898,14 +2818,11 @@
     const cur = curTerm();
     return data.courses.concat(data.others || []).filter((c) => { const k = termKeys(c)[0]; return k && k < cur; });
   }
+  const dayTh = (d) => { const th = el("th", d + 1 === new Date().getDay() ? "today" : ""); th.append(el("span", "", K.DAYS[d])); return th; };
   function openFriend(fr) {
-    const back = el("div", "sheet-back"), sh = el("div", "sheet");
-    sh.setAttribute("role", "dialog"); sh.setAttribute("aria-modal", "true"); sh.setAttribute("aria-label", fr.name);
-    const close = () => back.remove();
-    back.addEventListener("click", (e) => { if (e.target === back) close(); });
-    const src = picOf(fr.id);
-    if (src) { const h = el("div", "icon-big"); h.append(avatar(fr.name, false, "", src)); sh.append(h); }
-    sh.append(el("h2", "sheet-title", fr.name || "（名前なし）"));
+    const { sh, close, show } = openBox(fr.name || "（名前なし）"), src = picOf(fr.id), st = nowOf(fr), hd = el("div", "fr-head"), tx = el("div");
+    tx.append(sh.querySelector(".sheet-title"), el("span", "fr-st" + (st.free ? " free" : ""), st.free ? `いま空き・${st.t}` : st.t));
+    hd.append(avatar(fr.name, false, fr.pet && fr.pet.i, src), tx); sh.append(hd);
     const mine = myCells(), theirs = {};
     fr.tt.forEach((x) => { theirs[x.d + "-" + x.p] = x; });
     const keys = Object.keys(mine).concat(Object.keys(theirs));
@@ -2916,7 +2833,7 @@
     sh.append(leg);
     const t = el("table", "grid fr-grid"), hr = el("tr");
     hr.append(el("th", "per", ""));
-    for (let d = 0; d < days; d++) hr.append(el("th", "", K.DAYS[d]));
+    for (let d = 0; d < days; d++) hr.append(dayTh(d));
     t.append(hr);
     for (let p = 1; p <= maxP; p++) {
       const tr = el("tr");
@@ -2926,7 +2843,7 @@
         let td;
         if (a && b && a.cid === b.cid) { td = el("td", "fr-same"); td.append(nameLines(a.name)); }
         else if (b) { td = el("td", "fr-them"); td.append(nameLines(K.shortName(b.name))); }
-        else if (!a) { td = el("td", "fr-free"); td.append(el("span", "cname", "空き")); }
+        else if (!a) { td = el("td", "fr-free"); td.setAttribute("aria-label", "2人とも空き"); }   // 文字は上の見本だけ（v0.9.144）
         else td = el("td", "fr-me");
         tr.append(td);
       }
@@ -2934,41 +2851,27 @@
     }
     const wrap = el("div", "grid-card"); wrap.append(t);
     sh.append(wrap);
+    if (fr.updated) { const d = new Date(fr.updated); sh.append(el("p", "opts-foot", `${d.getMonth() + 1}/${d.getDate()} 時点の時間割です。`)); }
     // v0.9.102 昔とった授業（相手が見せているときだけ）。自分も取っていた授業に印
-    if ((fr.past || []).length) {
-      const mineIds = new Set(data.courses.concat(data.others || []).map((c) => c.id));
-      const det = el("details", "fr-past");
-      const same = fr.past.filter((x) => mineIds.has(x.cid)).length;
-      det.append(el("summary", "", `昔とった授業（${fr.past.length}）` + (same ? `・いっしょだった ${same}` : "")));
-      const byT = {};
-      fr.past.forEach((x) => { (byT[x.tm] = byT[x.tm] || []).push(x); });
-      Object.keys(byT).sort().reverse().forEach((k) => {
-        det.append(el("p", "fr-past-t", termName(k)));
-        const ul = el("div", "fr-past-l");
-        byT[k].forEach((x) => { const r = el("span", "fr-past-i" + (mineIds.has(x.cid) ? " same" : ""), x.name); if (mineIds.has(x.cid)) r.title = "自分も取っていた"; ul.append(r); });
-        det.append(ul);
-      });
-      sh.append(det);
-    }
-    if (fr.updated) sh.append(el("p", "muted small", "友だちの時間割：" + new Date(fr.updated).toLocaleDateString("ja-JP") + " 時点"));
-    const rm = el("button", "plain danger rm", "友だちをやめる"); rm.type = "button";
-    rm.addEventListener("click", async () => {
+    const past = fr.past || [], mineIds = new Set(data ? data.courses.concat(data.others || []).map((c) => c.id) : []), same = past.filter((x) => mineIds.has(x.cid)).length;
+    const openPast = () => {
+      const { sh, show } = openBox("昔とった授業"), byT = {};
+      past.forEach((x) => { (byT[x.tm] = byT[x.tm] || []).push(x); });
+      Object.keys(byT).sort().reverse().forEach((k) => sh.append(el("p", "opts-lab", termName(k)), opts(...byT[k].map((x) => {
+        const r = el("div", "opt"); r.append(optText(x.name)); if (mineIds.has(x.cid)) r.append(el("span", "opt-v on", "いっしょ")); return r;
+      }))));
+      show();
+    };
+    if (past.length) sh.append(opts(optGo("昔とった授業", `${past.length}件`, openPast, same ? `いっしょだった授業 ${same}件` : "")));
+    sh.append(opts(src ? optRed("写真を通報する", async () => {
+      if (!confirm("この人の写真を通報しますか？\nあなたの画面には、この人の写真が出なくなります。3人に通報されると、写真は消えます。相手には知らせません。")) return;
+      try { await call("POST", `/friends/${fr.id}/pic/report`); delete pics[fr.id]; delete fr.pv; savePics(); store.set("friends", friends); close(); renderFriends(); cheer("通報しました"); } catch (e) { oops(e); }
+    }) : null, optRed("友だちをやめる", async () => {
       if (!confirm(`${fr.name || "この人"}さんと友だちをやめますか？お互いの時間割が見えなくなります。${groups.some((g) => g.state === "in" && g.members.some((m) => m.id === fr.id && m.state === "in")) ? "\n同じグループにいる間は、グループの中で見えます。" : ""}`)) return;
       try { await call("DELETE", "/friends/" + fr.id); friends = friends.filter((x) => x.id !== fr.id); store.set("friends", friends); close(); renderFriends(); }
       catch (e) { oops(e); }
-    });
-    const cl = el("button", "ghost sheet-close", "閉じる"); cl.type = "button"; cl.addEventListener("click", close);
-    sh.append(cl);
-    if (src) {
-      const rp = el("button", "plain danger rm", "写真を通報する"); rp.type = "button";
-      rp.addEventListener("click", async () => {
-        if (!confirm("この人の写真を通報しますか？\nあなたの画面には、この人の写真が出なくなります。3人に通報されると、写真は消えます。相手には知らせません。")) return;
-        try { await call("POST", `/friends/${fr.id}/pic/report`); delete pics[fr.id]; delete fr.pv; savePics(); store.set("friends", friends); close(); renderFriends(); cheer("通報しました"); } catch (e) { oops(e); }
-      });
-      sh.append(rp);
-    }
-    sh.append(rm);
-    back.append(sh); document.body.append(back);
+    })));
+    show();
   }
 
   let askOff = false;   // 札を1つ閉じたら、次に開くまでほかの札も出さない
@@ -2994,184 +2897,102 @@
     row.append(y, n); tx.append(row); c.append(m, tx);
     return c;
   }
-  // 長い休み（v0.9.134）：次に授業が始まる日まで、出席の通知だけ止める。締切の通知はそのまま。その日になったら自動で戻る
-  function attBreak(msg) {
-    const box = el("div", "nt-break"), p = srv.prefs || {}, on = p.back && p.back > todayKey();
-    const save = async (v) => {
-      try { await setBack(v); renderNotify(); }
-      catch (e) { msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
-    };
-    if (on) {
-      const d = new Date(p.back + "T00:00:00"), b = el("button", "ghost", "今すぐ戻す"); b.type = "button";
-      b.addEventListener("click", () => save(""));
-      box.append(el("p", "", `休み中です。${d.getMonth() + 1}/${d.getDate()}（${DOW[d.getDay()]}）の授業から、また知らせます。`), b);
-      return box;
-    }
-    const key = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-    const i = el("input"), b = el("button", "ghost", "止める"), l = el("label", "", "長い休みの間は止める（次に授業が始まる日）");
-    i.type = "date"; i.min = key(1); i.max = key(120); b.type = "button";
-    b.addEventListener("click", () => {
-      if (!i.value || i.value < i.min || i.value > i.max) { msg.textContent = "明日から120日以内で、次に授業が始まる日を選んでください"; msg.className = "msg ng"; return i.focus(); }
-      save(i.value);
-    });
-    const row = el("div", "nt-break-row"); row.append(i, b); l.append(row); box.append(l);
-    return box;
-  }
-
-  // ベルのボタンから開く「締切の通知」のページ
+  // ベルのボタンから開く「通知」のページ
+  // v0.9.144 まとまりに分けて、1行に1つ。時刻の追加・長い休み・届かないときのテストは、押すと下から出る
   function renderNotify() {
-    const box = $("tabNt");
-    box.textContent = ""; ntSeen = ntState();
-    const head = el("div", "set-head");
-    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
-    bk.addEventListener("click", () => setTab(lastTab));
-    head.append(bk, el("h2", "", "通知"));
-    box.append(head);
-    if (srv && srv.fr && reqs.in.length) {
-      const rc = el("div", "card grp-inv");
-      rc.append(el("p", "", `友だち申請が ${reqs.in.length}件 届いています（${reqs.in.map((q) => (q.name || "名前なし") + "さん").join("・")}）。`));
-      const go = el("button", "", "フレンドで確かめる"); go.type = "button";
-      go.addEventListener("click", () => setTab("tabFr"));
-      rc.append(go); box.append(rc);
-    }
-    const c = el("div", "card");
-    box.append(c);
-    if (!API) { c.append(el("p", "muted", "通知は準備中です。")); return; }
+    const box = $("tabNt"), p = (srv && srv.prefs) || {};
+    box.replaceChildren(setHead("通知")); ntSeen = ntState();
+    if (srv && srv.fr && reqs.in.length) box.append(opts(optGo(`友だち申請が ${reqs.in.length}件 届いています`, "", () => setTab("tabFr"), reqs.in.map((q) => (q.name || "名前なし") + "さん").join("・"))));
+    const start = (title, sub, ...rest) => { const c = el("div", "card start"); c.append(emptyBuddy(title, sub, "look", 84), ...rest); box.append(c); };
+    if (!API) { box.append(el("p", "note", "通知は準備中です。")); return; }
     if (!srv || !srv.nt) {
-      c.append(el("h2", "", "締切が近づいたら知らせる"),
-        el("p", "muted", "「明日締切」「あと3時間」などを知らせます。"));
-      const b = el("button", "", "通知を始める"); b.type = "button";
-      b.addEventListener("click", async () => { b.disabled = true; try { await startNotify(); renderNotify(); } catch (e) { b.disabled = false; oops(e); } });
-      c.append(b);
+      const b = btn("", "通知を始める", async () => { b.disabled = true; try { await startNotify(); renderNotify(); } catch (e) { b.disabled = false; oops(e); } });
+      start("締切が近づいたら知らせる", "「明日締切」「あと3時間」などを知らせます。", b);
       return;
     }
     const ios = /iPhone|iPad/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
     const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-    const p = srv.prefs || {};
-    const opts = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時にまとめて"],
-      ["att", "授業が始まるころに出席"]];
-    const msg = el("p", "msg");
+    const DUE = [["day1", "前日の21時"], ["h3", "3時間前"], ["h1", "1時間前"], ["morning", "毎朝8時にまとめて"]];
     if (!can && ios && !standalone) {
-      c.append(el("h2", "", "あと1歩"),
-        el("p", "note", "iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」で入れたMooletからだけ通知を受け取れます。ホーム画面のMooletを開いて、もう一度ベルを押してください。"));
+      start("あと1歩", "iPhoneでは、Safariの共有ボタン →「ホーム画面に追加」で入れたMooletからだけ通知を受け取れます。ホーム画面のMooletを開いて、もう一度ベルを押してください。");
     } else if (!can) {
-      c.append(el("p", "note", "このブラウザは通知に対応していません。"));
+      box.append(el("p", "note", "このブラウザは通知に対応していません。"));
     } else if (!srv.push || Notification.permission !== "granted" || pushHere === false) {
-      c.append(el("h2", "", "あと1歩"), el("p", "muted", "通知を受け取るには、このスマホで許可が必要です。"));
-      const b = el("button", "", "通知を許可する"); b.type = "button";
-      b.addEventListener("click", async () => {
+      const msg = el("p", "msg"), b = btn("", "通知を許可する", async () => {
         b.disabled = true;
         try {
           if (await Notification.requestPermission() !== "granted") throw new Error("通知が許可されませんでした。スマホの設定から許可できます。");
           const sub = await newPush(await navigator.serviceWorker.ready);
-          if (!opts.some(([k]) => p[k]) && !(p.my || []).length) srv.prefs = Object.assign({}, p, { day1: true, h3: true });
+          if (![...DUE.map(([k]) => k), "att"].some((k) => p[k]) && !(p.my || []).length) srv.prefs = Object.assign({}, p, { day1: true, h3: true });
           await call("PUT", "/me", { push: sub.toJSON(), prefs: srv.prefs });
           srv.push = pushHere = true; saveSrv(); store.set("pushEp", sub.endpoint); store.del("pushAsk"); lastSync = ""; srvSync(); drawBell();
           renderNotify();
         } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; b.disabled = false; }
       });
-      c.append(b);
+      start("あと1歩", "通知を受け取るには、このスマホで許可が必要です。", b, msg);
     } else {
-      c.append(el("h2", "", "いつ知らせるか"));
-      const list = el("div", "nt-opts");
-      opts.forEach(([k, label]) => {
-        const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = !!p[k];
-        i.addEventListener("change", async () => {
-          srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }, k === "att" && i.checked && backDay() ? { back: backDay() } : {}); saveSrv(); drawBell();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); lastSync = ""; srvSync(); if (k === "att") renderNotify(); }
-          catch (e) {   // 保存できなかったら元にもどす（v0.9.52）
-            i.checked = !i.checked; srv.prefs = Object.assign({}, srv.prefs, { [k]: i.checked }); saveSrv(); drawBell();
-            msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng";
-          }
-        });
-        l.append(i, " " + label); list.append(l);
-        if (k === "att") {   // 対象の授業が何件あるか
-          const DN = "日月火水木金土", tg = ttCourses().map((c) => [c, place(c)]).filter(([c, q]) => q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url);
-          list.append(el("p", "muted small nt-sub", tg.length
-            ? `対象：${tg.length}件（${tg.map(([, q]) => DN[(q.d + 1) % 7] + q.p).join("・")}）`
-            : "対象の授業がまだありません"));
-          if (p.att) list.append(attBreak(msg));
-        }
-      });
-      const t = el("button", "ghost", "試しに1通送る"); t.type = "button";
-      t.addEventListener("click", async () => {
-        try { await call("POST", "/test-push"); msg.textContent = "送りました。数秒で届きます。"; msg.className = "msg ok"; }
-        catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
-      });
-      // サーバーを通さず、このスマホだけで通知を出す（設定の問題か、アプリの問題かを分ける）
-      const local = el("button", "ghost", "このスマホで表示を試す"); local.type = "button";
-      local.addEventListener("click", async () => {
-        try {
-          const reg = await navigator.serviceWorker.ready;
-          await reg.showNotification("Moolet（表示テスト）", { body: "これが見えれば、このスマホは通知を表示できます。", icon: "icon-m-192.png", tag: "moolet-local" });
-          msg.textContent = "出しました。見えなければ、スマホの通知の設定を確かめてください。"; msg.className = "msg ok";
-        } catch (e) { msg.textContent = "出せませんでした：" + e.message; msg.className = "msg ng"; }
-      });
-      const btns = el("div", "nt-btns"); btns.append(t, local);
-      const diag = el("p", "muted small nt-diag", "受け取りの準備を確かめています…");
-      if (srv.fr) {
-        const fl = el("label", "agree"), fi = el("input"); fi.type = "checkbox"; fi.checked = p.freq !== false;
-        fi.addEventListener("change", async () => {
-          const was = srv.prefs; srv.prefs = Object.assign({}, srv.prefs, { freq: fi.checked }); saveSrv();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); }
-          catch (e) { srv.prefs = was; saveSrv(); fi.checked = !fi.checked; msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
-        });
-        fl.append(fi, " 友だち申請が届いたとき"); list.append(fl);
-      }
-      // 相棒から届く：題名が相棒の名前になり、性格の口調でひとこと添える
-      const vl = el("label", "agree"), vi = el("input"); vi.type = "checkbox"; vi.checked = p.voice !== false;
-      vi.addEventListener("change", async () => {
-        srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv();
-        try { await call("PUT", "/me", { prefs: srv.prefs }); }
-        catch (e) { vi.checked = !vi.checked; srv.prefs = Object.assign({}, srv.prefs, { voice: vi.checked }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
-      });
-      vl.append(vi, ` 相棒（${buddyName()}・${persona().name}）から届く`);
-      if (!buddyOff()) list.append(vl);
+      // 変えたらすぐ送る。保存できなかったら元にもどす（v0.9.52）
+      const put = async (up) => {
+        const was = srv.prefs || {}, old = {}; Object.keys(up).forEach((k) => { old[k] = was[k]; });
+        srv.prefs = Object.assign({}, was, up); saveSrv(); drawBell();
+        try { await call("PUT", "/me", { prefs: srv.prefs }); return true; }
+        catch (e) { srv.prefs = Object.assign({}, srv.prefs, old); saveSrv(); drawBell(); cheer("保存できませんでした：" + e.message, "worry"); return false; }
+      };
+      const sw = (k, label, sub) => optSw(label, !!p[k], async (on, i) => {
+        if (await put(Object.assign({ [k]: on }, k === "att" && on && backDay() ? { back: backDay() } : {}))) { lastSync = ""; srvSync(); } else i.checked = !on;
+        if (k === "att") brk.disabled = !i.checked;
+      }, sub);
+      const swOn = (k, label, sub) => optSw(label, p[k] !== false, async (on, i) => { if (!await put({ [k]: on })) i.checked = !on; }, sub);   // はじめから入っているもの
       // 自分で決めた時刻（v0.9.55）：決めた時刻に、7日以内の締切を1通。自分で決めて知っている通知なら頼りすぎになりにくい（Nobbe 2024）
-      {
-        const box2 = el("div", "my-times"), save = async (arr, undo) => {
-          srv.prefs = Object.assign({}, srv.prefs, { my: arr }); saveSrv();
-          try { await call("PUT", "/me", { prefs: srv.prefs }); renderNotify(); }
-          catch (e) { srv.prefs = Object.assign({}, srv.prefs, { my: undo }); saveSrv(); msg.textContent = "保存できませんでした：" + e.message; msg.className = "msg ng"; }
-        };
-        const cur = (p.my || []).slice(), hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-        box2.append(el("b", "my-h", "自分で決めた時刻にも知らせる"),
-          el("p", "muted small", "決めた時刻に、7日以内の締切を知らせます。3つまで。"));
-        const row = el("div", "chips");
-        cur.forEach((m) => {
-          const c = el("button", "chip my-chip", hm(m) + " ×"); c.type = "button"; c.setAttribute("aria-label", hm(m) + "をやめる");
-          c.addEventListener("click", () => save(cur.filter((x) => x !== m), cur));
-          row.append(c);
-        });
-        if (cur.length < 3) {
-          const ti = el("input"); ti.type = "time"; ti.step = 600; ti.value = "21:00"; ti.setAttribute("aria-label", "知らせる時刻");
-          const ad = el("button", "ghost", "追加"); ad.type = "button";
-          ad.addEventListener("click", () => { const m = toMin(ti.value); if (ti.value && !cur.includes(m)) save(cur.concat(m).sort((x, y) => x - y), cur); });
-          const f = el("div", "my-add"); f.append(ti, ad); row.append(f);
-        }
-        box2.append(row); list.append(box2);
-      }
-      if ("setAppBadge" in navigator) {
-        const bl = el("label", "agree"), bi = el("input"); bi.type = "checkbox"; bi.checked = store.get("badge", true);
-        bi.addEventListener("change", () => { store.set("badge", bi.checked); drawBadge(); });
-        bl.append(bi, " アプリのアイコンに締切の数を出す"); list.append(bl);
-      }
-      const chk = el("details", "nt-check"); chk.append(el("summary", "", "通知が届かないとき"), btns, diag);
-      c.append(list, chk);
-      checkPush(diag);
+      const my = (p.my || []).slice(), hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`, setMy = async (arr) => { if (await put({ my: arr })) { lastSync = ""; srvSync(); renderNotify(); } };
+      const addTime = () => {
+        const { sh, close, show } = openBox("知らせる時刻を決める"), row = el("div", "brk-row"), ti = el("input");
+        ti.type = "time"; ti.step = 600; ti.value = "21:00"; ti.setAttribute("aria-label", "知らせる時刻");
+        row.append(ti, btn("", "追加", () => { if (!ti.value) return; const m = toMin(ti.value); close(); if (!my.includes(m)) setMy(my.concat(m).sort((x, y) => x - y)); }));
+        sh.append(el("p", "sheet-p", "毎日その時刻に、7日以内の締切を知らせます。3つまで決められます。"), row); show();
+      };
+      const times = my.map((m) => {
+        const r = el("div", "opt"), x = btn("plain opt-x", null, () => setMy(my.filter((y) => y !== m))); x.setAttribute("aria-label", hm(m) + "をやめる"); x.innerHTML = X_SVG;
+        r.append(optText(hm(m), "7日以内の締切"), x); return r;
+      });
+      // 出席：対象の授業が何件あるか。長い休みの間は止まる（v0.9.134。その日になったら自動で戻る）
+      const tg = ttCourses().filter((c) => { const q = place(c); return q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url; }).length, bd = backDay().split("-");
+      const brk = optGo("長い休み", bd.length > 1 ? `${+bd[1]}/${+bd[2]} の授業から知らせる` : "", openBreak, bd.length > 1 ? "" : "次の授業の日まで、止められます");
+      brk.disabled = !p.att;
+      box.append(el("p", "opts-lab", "いつ知らせるか"),
+        opts(...DUE.map(([k, t]) => sw(k, t)), ...times, my.length < 3 ? btn("opt add", "＋ 時刻を決めて知らせる", addTime) : null),
+        el("p", "opts-lab", "出席"),
+        opts(sw("att", "授業が始まるころに出席", tg ? `出席の画面がある授業 ${tg}件` : "対象の授業がまだありません"), brk),
+        el("p", "opts-lab", "そのほか"),
+        opts(srv.fr ? swOn("freq", "友だち申請が届いたとき") : null,
+          buddyOff() ? null : swOn("voice", "相棒から届く", `${buddyName()}・${persona().name}`),   // 題名が相棒の名前になり、性格の口調でひとこと添える
+          "setAppBadge" in navigator ? optSw("アイコンに締切の数を出す", store.get("badge", true), (on) => { store.set("badge", on); drawBadge(); }) : null,
+          optGo("通知が届かないとき", "", ntCheck)));
+      checkPush();
     }
-    c.append(msg);
-    const stop = el("button", "plain danger rm", "通知をやめる"); stop.type = "button";
-    stop.addEventListener("click", async () => {
+    box.append(opts(optRed("通知をやめる", async () => {
       if (!confirm("通知をやめますか？\nスマホに通知が届かなくなり、選んだタイミングや自分で決めた時刻もリセットされます。課題の一覧はそのまま残ります。")) return;
       try {
         await call("PUT", "/me", { push: null, prefs: {}, dl: [], ntt: [] });
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
         srv.nt = false; srv.push = false; srv.prefs = {}; saveSrv();
         await dropSrvIfUnused(); lastSync = ""; drawBell(); renderNotify();
-      } catch (e) { msg.textContent = e.message; msg.className = "msg ng"; }
-    });
-    box.append(stop);
+      } catch (e) { oops(e); }
+    })));
+  }
+  // 届かないときに試すこと：サーバーから1通送る／サーバーを通さず、このスマホだけで出す（設定の問題か、アプリの問題かを分ける）
+  function ntCheck() {
+    const { sh, show } = openBox("通知が届かないとき"), out = el("p", "msg"), diag = el("p", "opts-foot", "受け取りの準備を確かめています…"); out.setAttribute("role", "status");
+    const say = (t, ng) => { out.textContent = t; out.className = "msg " + (ng ? "ng" : "ok"); };
+    sh.append(opts(optGo("試しに1通送る", "", async () => { try { await call("POST", "/test-push"); say("送りました。数秒で届きます。"); } catch (e) { say(e.message, true); } }),
+      optGo("このスマホで表示を試す", "", async () => {
+        try {
+          const reg = await navigator.serviceWorker.ready;
+          await reg.showNotification("Moolet（表示テスト）", { body: "これが見えれば、このスマホは通知を表示できます。", icon: "icon-m-192.png", tag: "moolet-local" });
+          say("出しました。見えなければ、スマホの通知の設定を確かめてください。");
+        } catch (e) { say("出せませんでした：" + e.message, true); }
+      })), diag, out);
+    show(); checkPush(diag);
   }
   // 通知の届け先を作る（許可はもう出ているとき）
   async function newPush(reg) {
@@ -3259,54 +3080,45 @@
   ];
   function renderHelp() {
     const box = $("tabHelp");
-    box.textContent = "";
-    const head = el("div", "set-head");
-    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
-    bk.addEventListener("click", () => setTab("tabSet"));
-    head.append(bk, el("h2", "", "使い方"));
-    box.append(head);
-    const again = el("button", "ghost", "画面を使って、もう一度教えてもらう"); again.type = "button";
-    again.style.cssText = "margin:0 0 12px";
-    again.addEventListener("click", () => startTour());
-    box.append(again);
-    const c = el("div", "card help-list");
-    HELP.forEach(([title, lines], i) => {
-      const d = el("details", "help-item");
-      if (i === 0) d.open = true;
-      d.append(el("summary", "", title));
-      lines.forEach((t) => d.append(el("p", "", t)));
-      c.append(d);
-    });
-    box.append(c);
+    box.replaceChildren(setHead("使い方", "tabSet"), opts(optGo("画面を使って、もう一度教えてもらう", "", () => startTour())),
+      opts(...HELP.map(([title, lines]) => optGo(title, "", () => { const { sh, show } = openBox(title); lines.forEach((t) => sh.append(el("p", "help-p", t))); show(); }))));
   }
+  // v0.9.144 設定は1つの一覧に。前は見出しを押すと下に広がり、その下の項目が全部ずれていた。中身のある項目は、下から出る画面で開く
   function renderSettings() {
-    const box = $("tabSet");
-    box.textContent = "";
-    const head = el("div", "set-head");
-    const bk = el("button", "plain", "‹ もどる"); bk.type = "button";
-    bk.addEventListener("click", () => setTab(lastTab));
-    head.append(bk, el("h2", "", "設定"));
-    box.append(head);
-    const hc = el("div", "card help-card");
-    hc.classList.add("fold");
-    const hb = el("button", "fold-head"); hb.type = "button";
-    hb.append(el("span", "", "使い方"), el("span", "fold-mark", "›"));
-    hb.addEventListener("click", () => setTab("tabHelp"));
-    const hh = el("h2"); hh.append(hb); hc.append(hh);
-    box.append(hc);
-    // 時限
-    const per = el("div", "card");
-    per.append(el("h2", "", "時間割"));
-    // v0.9.136 土曜の列は、時間割の下からここへ。土曜に授業を置いた人には自動で出る
-    const satL = el("label", "agree"), satI = el("input"); satI.type = "checkbox"; satI.checked = !!store.get("sat", false);
-    satI.addEventListener("change", () => { store.set("sat", satI.checked); renderTT(); });
-    satL.append(satI, " 土曜の列をいつも出す");
-    // 長い休み（v0.9.141）：休み中かどうかと、次の授業の日
-    const rsL = el("label", "agree"), rsI = el("input"), bd = backDay().split("-"); rsI.type = "checkbox"; rsI.checked = bd.length > 1;
-    rsI.addEventListener("change", () => { rsI.checked = !!backDay(); openBreak(); });
-    rsL.append(rsI, bd.length > 1 ? ` 休み中（授業は ${+bd[1]}/${+bd[2]} から）` : " 長い休みの間は、今日の授業を出さない");
-    per.append(satL, rsL, el("p", "per-lab", "時限の時刻"));
-    const tbl = el("table", "per-tbl");
+    const box = $("tabSet"), th = { auto: "スマホに合わせる", light: "ライト", dark: "ダーク" }, bd = backDay().split("-"), fr = !!(DEMO || (srv && srv.fr));
+    const val = (row, t) => { row.querySelector(".opt-v").textContent = t; };
+    const theme = optGo("画面の明るさ", th[store.get("theme", "auto")], () => setTheme((v) => val(theme, th[v])));
+    // v0.9.105 相棒とランキングの表示
+    const rank = optSw("仲良しランキングに参加する", !rankOff(), (on) => { store.set("rankOff", !on); srvSync(); }, "切ると、友だちの画面にも出ません");
+    const ri = rank.querySelector("input"), syncRank = () => { ri.disabled = buddyOff(); ri.checked = !rankOff(); };
+    const buddy = optSw("相棒を表示する", !buddyOff(), (on) => {
+      store.set("buddyOff", !on); applyBuddy(); drawTopBuddy(); syncRank(); srvSync(); buddyVoice(on);
+      cheer(on ? "ただいま！またよろしくね" : "相棒を隠しました");
+    });
+    syncRank();
+    box.replaceChildren(setHead("設定"),
+      opts(optGo("使い方", "", () => setTab("tabHelp"))),
+      opts(theme, buddy, rank),
+      el("p", "opts-lab", "時間割"),
+      opts(optSw("土曜の列をいつも出す", store.get("sat", false), (on) => { store.set("sat", on); renderTT(); }),   // v0.9.136 土曜に授業を置いた人には自動で出る
+        optGo("長い休み", bd.length > 1 ? `授業は ${+bd[1]}/${+bd[2]} から` : "", openBreak, bd.length > 1 ? "" : "その間は、今日の授業を出しません"),   // v0.9.141
+        optGo("時限の時刻", "", setPeriods)),
+      opts(fr ? optGo("フレンド", "", friendSettings) : null, optGo("データの引き継ぎ", "", setMove), optGo("アカウント", "", setAccount)));
+    const ab = el("p", "set-foot");
+    [["privacy/", "プライバシーポリシー"], ["contact/", "問い合わせ"], ["#about", "このアプリについて"]].forEach(([h, t]) => { const a = el("a", "", t); a.href = h; ab.append(a); });
+    box.append(ab, el("p", "set-ver", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), el("p", "set-ver", "Moolet Ver. " + APP_VERSION));
+  }
+  // 画面の明るさ（v0.9.86）
+  function setTheme(after) {
+    const { sh, show } = openBox("画面の明るさ"), seg = el("div", "seg");
+    [["auto", "スマホに合わせる"], ["light", "ライト"], ["dark", "ダーク"]].forEach(([v, lab]) => {
+      const b = btn("", lab, () => { store.set("theme", v); applyTheme(v); seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); after(v); });
+      b.setAttribute("aria-pressed", String(store.get("theme", "auto") === v)); seg.append(b);
+    });
+    sh.append(seg); show();
+  }
+  function setPeriods() {
+    const { sh, show } = openBox("時限の時刻"), tbl = el("table", "per-tbl");
     periods.forEach((p, i) => {
       const tr = el("tr");
       const mk = (j) => {
@@ -3319,74 +3131,37 @@
         });
         const td = el("td"); td.append(inp); return td;
       };
-      tr.append(el("td", "", `${i + 1}限`), mk(0), el("td", "", "〜"), mk(1));
-      tbl.append(tr);
+      tr.append(el("th", "", `${i + 1}限`), mk(0), el("td", "to", "〜"), mk(1)); tbl.append(tr);
     });
-    per.append(tbl);
-
-    // v0.9.78 データの引き継ぎ（機種変更・ブラウザを変えるとき）。Moodle の合鍵は入れない（新しいスマホでログインし直す）
-    {
-      const xc = el("div", "card xfer-card");
-      xc.append(el("h2", "", "データの引き継ぎ"),
-        el("p", "muted", "時間割や出席の回数、相棒などを、新しいスマホに移せます。"));
-      const withFr = el("label", "chk-line");
-      const cb = el("input"); cb.type = "checkbox"; cb.checked = !!(srv && srv.id);
-      withFr.append(cb, el("span", "", "フレンド・通知のつながりも入れる（ファイルは人に渡さないでください）"));
-      if (srv && srv.id) xc.append(withFr);
-      const row = el("div", "fr-row");
-      const save = el("button", "", "書き出す"); save.type = "button";
-      save.addEventListener("click", () => {
-        if (cb.checked && srv) store.set("moved", 1);   // ログアウトのときに、新しいスマホで続けるかを聞く
-        const blob = new Blob([JSON.stringify(exportData(cb.checked))], { type: "application/json" });
-        const d = new Date(), name = `moolet-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
-        const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        cheer(`「${name}」をダウンロードに保存したよ。新しいスマホに送って「読み込む」で戻せるよ`, "happy");
-      });
-      const load = el("button", "ghost", "読み込む"); load.type = "button";
-      const fi = el("input"); fi.type = "file"; fi.accept = ".json,application/json,text/plain"; fi.hidden = true;
-      load.addEventListener("click", () => fi.click());
-      fi.addEventListener("change", async () => {
-        const f = fi.files && fi.files[0]; fi.value = "";
-        if (!f) return;
-        try { await importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
-      });
-      row.append(save, load, fi);
-      xc.append(row, el("p", "muted small", "新しいスマホでは、ログインしてから「読み込む」を押します。パスワードは含みません。"));
-      box.append(xc);
-      // v0.9.86 外観（ライト・ダーク）
-      const th = el("div", "card theme-card");
-      th.append(el("h2", "", "画面の明るさ"));
-      const seg = el("div", "seg"), cur = store.get("theme", "auto");
-      [["auto", "スマホに合わせる"], ["light", "ライト"], ["dark", "ダーク"]].forEach(([v, lab]) => {
-        const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", String(cur === v));
-        b.addEventListener("click", () => { store.set("theme", v); applyTheme(v); seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); });
-        seg.append(b);
-      });
-      th.append(seg);
-      box.insertBefore(th, xc);
-      // v0.9.105 相棒とランキングの表示
-      const bc = el("div", "card buddy-card");
-      bc.append(el("h2", "", "相棒とランキング"));
-      const sw = (lab, on, fn) => { const l = el("label", "agree"), i = el("input"); i.type = "checkbox"; i.checked = on; i.addEventListener("change", () => fn(i.checked)); l.append(i, " " + lab); bc.append(l); return i; };
-      sw("相棒を表示する", !buddyOff(), (on) => { store.set("buddyOff", !on); applyBuddy(); drawTopBuddy(); syncRank(); srvSync(); buddyVoice(on);
-        cheer(on ? "ただいま！またよろしくね" : "相棒を隠しました"); });
-      const ri = sw("仲良しランキングに参加する", !rankOff(), (on) => { store.set("rankOff", !on); srvSync(); });
-      const syncRank = () => { ri.disabled = buddyOff(); ri.checked = !rankOff(); };
-      syncRank();
-      bc.append(el("p", "muted small", "ランキングに参加しないと、友だちの画面にも自分は出ません。"));
-      box.insertBefore(bc, xc);
-    }
-
-    // アカウント
-    const acc = el("div", "card");
-    acc.append(el("h2", "", "アカウント"),
-      el("p", "muted", `${K.plain(auth.sitename) || auth.site} にログイン中`));
-    const out2 = el("button", "plain danger rm", "ログアウトしてデータを消す");
-    out2.type = "button";
+    sh.append(tbl); show();
+  }
+  // v0.9.78 データの引き継ぎ（機種変更・ブラウザを変えるとき）。Moodle の合鍵は入れない（新しいスマホでログインし直す）
+  function setMove() {
+    const { sh, show } = openBox("データの引き継ぎ"), can = !!(srv && srv.id); let withFr = can;
+    const fi = el("input"); fi.type = "file"; fi.accept = ".json,application/json,text/plain"; fi.hidden = true;
+    fi.addEventListener("change", async () => {
+      const f = fi.files && fi.files[0]; fi.value = "";
+      if (!f) return;
+      try { await importData(JSON.parse(await f.text())); } catch (e) { cheer("読み込めなかったよ。Mooletで書き出したファイルか確かめてね", "worry"); }
+    });
+    const save = btn("", "書き出す", () => {
+      if (withFr && srv) store.set("moved", 1);   // ログアウトのときに、新しいスマホで続けるかを聞く
+      const blob = new Blob([JSON.stringify(exportData(withFr))], { type: "application/json" });
+      const d = new Date(), name = `moolet-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+      const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      cheer(`「${name}」をダウンロードに保存したよ。新しいスマホに送って「読み込む」で戻せるよ`, "happy");
+    });
+    const row = el("div", "sheet-acts"); row.append(save, btn("ghost", "読み込む", () => fi.click()));
+    sh.append(el("p", "sheet-p", "時間割や出席の回数、相棒などを、新しいスマホに移せます。新しいスマホでは、ログインしてから「読み込む」を押してください。パスワードは含みません。"),
+      ...(can ? [opts(optSw("フレンド・通知のつながりも入れる", true, (on) => { withFr = on; }, "入れたファイルは、人に渡さないでください"))] : []), row, fi);
+    show();
+  }
+  function setAccount() {
+    const { sh, show } = openBox("アカウント");
     // keep＝サーバーのデータは残す。つながりごと書き出した人が、前のスマホでログアウトすると、新しいスマホのフレンドまで消えていた（v0.9.141）
     const bye = async (keep) => {
-      if (keep ? !confirm("このスマホのデータを消します。元に戻せません。\n新しいスマホで「読み込む」は終わっていますか？") : !confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。\n（残したいときは、先に上の「データの引き継ぎ」→「書き出す」）" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
+      if (keep ? !confirm("このスマホのデータを消します。元に戻せません。\n新しいスマホで「読み込む」は終わっていますか？") : !confirm("ログアウトしますか？\nこのスマホの課題・時間割・出席の記録・相棒の設定がすべて消えます。元に戻せません。\n（残したいときは、先に設定の「データの引き継ぎ」→「書き出す」）" + (srv ? "\n通知とフレンドのデータもサーバーから消え、友だち全員とのつながりが切れます。" : ""))) return;
       if (srv) {
         if (!keep) try { await call("DELETE", "/me"); } catch (e) { if (srv) { cheer("サーバーのデータを消せなかったので、ログアウトを止めたよ。電波を確かめて、もう一度押してね", "worry"); return; } }
         try { const reg = await navigator.serviceWorker.getRegistration(); const s = reg && await reg.pushManager.getSubscription(); if (s) await s.unsubscribe(); } catch (e) {}
@@ -3396,34 +3171,11 @@
       if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
       location.reload();
     };
-    out2.addEventListener("click", () => {
+    sh.append(el("p", "sheet-p", `${K.plain(auth.sitename) || auth.site} にログインしています。`), opts(optRed("ログアウトしてデータを消す", () => {
       if (!srv || !store.get("moved", 0)) return bye();
       openMenu("新しいスマホで続けますか？", "このスマホのデータは、どちらでも消えます", [["続ける（フレンドと通知は残す）", () => bye(true)], ["続けない（フレンドと通知も消す）", () => bye(), true]], null);
-    });
-    const ab = el("p", "small");
-    [["privacy/", "プライバシーポリシー"], ["contact/", "問い合わせ"], ["#about", "このアプリについて"]].forEach(([h, t], i) => { const a = el("a", "", t); a.href = h; ab.append(i ? "・" : "", a); });
-    acc.append(out2, el("p", "muted small", "個人が作った非公式アプリです。大学・Moodle社とは関係ありません。"), ab);
-    const ver = el("p", "small", "Moolet Ver. " + APP_VERSION);
-    const fs = friendSettings();
-    box.append(per, ...(fs ? [fs] : []), acc, ver);
-    foldCards(box);
-  }
-
-  // 設定のカードを、見出しだけの1行に畳む（押すと開く）。画面を1枚に収めるため
-  function foldCards(box) {
-    box.querySelectorAll(":scope > .card").forEach((card) => {
-      const h = card.querySelector(":scope > h2");
-      if (!h || h.querySelector("button")) return;   // 押すとすぐ開く行（使い方）はそのまま
-      const body = el("div", "fold-body");
-      [...card.children].filter((c) => c !== h).forEach((c) => body.append(c));
-      const bt = el("button", "fold-head"); bt.type = "button";
-      bt.append(el("span", "", h.textContent), el("span", "fold-mark", "›"));
-      bt.setAttribute("aria-expanded", "false");
-      body.hidden = true;
-      bt.addEventListener("click", () => { body.hidden = !body.hidden; bt.setAttribute("aria-expanded", String(!body.hidden)); });
-      h.textContent = ""; h.append(bt);
-      card.classList.add("fold"); card.append(body);
-    });
+    })));
+    show();
   }
 
   // v0.9.58 学内Wi-Fiでは大学のMoodleが学内の住所に見え、Chromeが「ローカルネットワーク」の許可を聞く。
@@ -3515,14 +3267,14 @@
       const lab = pulled > 70 ? "はなすと更新" : "引っぱって更新";
       tb.classList.add("pulling");
       tb.style.setProperty("--pull", Math.min(pulled, 110) / 110);
-      if (tb.hidden) { if (!st0) st0 = $("status").textContent; $("status").textContent = lab; }   // 相棒を消している人には上の文字で
+      if (tb.hidden) { if (!st0) st0 = $("status").textContent; $("status").textContent = lab; $("status").parentNode.classList.add("say"); }   // 相棒を消している人には上の文字で
       else nm().textContent = lab;
     }, { passive: true });
     document.addEventListener("touchend", () => {
       if (y0 == null) return;
       const go = pulled > 70 && tb.classList.contains("pulling");
       y0 = null; tb.classList.remove("pulling"); tb.style.removeProperty("--pull");
-      if (st0) { $("status").textContent = st0; st0 = ""; }
+      if (st0) { $("status").textContent = st0; st0 = ""; if (!$("status").classList.contains("ng")) $("status").parentNode.classList.remove("say"); }
       drawTopBuddy();
       if (go) refresh();
     });

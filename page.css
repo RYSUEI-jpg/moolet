@@ -1,6 +1,6 @@
 /* プライバシーポリシー・データの削除・問い合わせのページ（アプリ本体とは別） */
-:root{--bg:#f7f2e8;--card:#fffdf7;--fg:#2a2520;--muted:#675e54;--line:#e6ddcc;--accent:#2b7a57;--on:#fff;--ng:#b8361f}
-@media (prefers-color-scheme:dark){:root{--bg:#191714;--card:#221f1b;--fg:#f2ece2;--muted:#b3a99b;--line:#4a443b;--accent:#82cfa6;--on:#10261b;--ng:#ff8a73;color-scheme:dark}}
+:root{--bg:#fbf8f1;--card:#fff;--fg:#20382d;--muted:#54665c;--line:#e3e2d6;--accent:#2b7a57;--on:#fff;--ng:#b8361f}
+@media (prefers-color-scheme:dark){:root{--bg:#131816;--card:#1b211e;--fg:#eaf0eb;--muted:#a6b4ab;--line:#3c4741;--accent:#82cfa6;--on:#10261b;--ng:#ff8a73;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.8 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:640px;margin:0 auto;padding:24px 20px calc(48px + env(safe-area-inset-bottom))}
