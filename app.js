@@ -257,6 +257,7 @@
   let auth = store.get("auth", null);         // { site, token, userid, sitename }
   let data = store.get("data", null);         // { events, courses, others, fetchedAt }
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
+  const shown = store.get("shown", {});       // 授業id → 1（Moodle では非表示のまま、時間割に入れた授業。v0.9.147）
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
   /* ---------- 下から出る画面（Base UI の Drawer にならった動き） ----------
@@ -435,7 +436,8 @@
   // Moodle の「all」には、本人が Moodle のトップで非表示にした授業が入らない。それも受け取り、断られたら今までの取り方で（v0.9.147）
   const myCourses = () => {
     const get = (classification) => ws("core_course_get_enrolled_courses_by_timeline_classification", { classification, limit: 0, offset: 0, sort: "fullname" });
-    return get("allincludinghidden").catch(() => get("all"));
+    const t0 = Date.now();
+    return get("allincludinghidden").catch((e) => { if (e.net && Date.now() - t0 > 9000) throw e; return get("all"); });   // 待ち切れなかったあとに、もう一度待たせない
   };
   async function loadData() {
     const now = Math.floor(Date.now() / 1000);
@@ -477,8 +479,9 @@
     allCourses.forEach((c) => {
       const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", start: c.startdate || 0, end: c.enddate || 0,
         hint: [c.shortname, c.idnumber, (c.summary || "").replace(/<[^>]*>/g, " ")].join(" ") };
-      if (c.hidden) x.hid = 1;   // 非表示にした授業は、マスを押したときに選べるだけ（一覧にも、友だちに見える「昔とった授業」にも出さない）
-      (cats.has(c.coursecategory) && !c.hidden ? courses : others).push(x);
+      // 非表示にした授業は、マスを押したときに選べるだけ。前に置いてあっても、選び直すまでは表にも友だちにも出さない（やめた授業が勝手に戻らないように）
+      if (c.hidden && !shown[c.id]) x.hid = 1;
+      (cats.has(c.coursecategory) && !x.hid ? courses : others).push(x);
     });
     // v0.9.125 授業の一覧だけ取れなかったときは、前の一覧のまま（時間割が空になり、友だちにも空で送られていた）
     if (all.status !== "fulfilled") {
@@ -1450,9 +1453,9 @@
   function ttCourses(term) {
     if (!data) return [];
     // v0.9.101 前の学期に置いた授業（もう終わった授業）は今の学期に出さない
-    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none" && (tt[c.id].t ? tt[c.id].t === curTerm() : !oldEnd(c))));
+    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => !c.hid && tt[c.id] && tt[c.id] !== "none" && (tt[c.id].t ? tt[c.id].t === curTerm() : !oldEnd(c))));
     // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
-    return data.courses.concat(data.others || []).filter((c) => termsOf(c).includes(term) && (!c.hid || tt[c.id]));
+    return data.courses.concat(data.others || []).filter((c) => !c.hid && termsOf(c).includes(term));
   }
   // 選べる学期：いちばん古い授業の学期から今の学期まで、前期・後期を全部（新しい順）
   function termList() {
@@ -1572,8 +1575,10 @@
   // 時間割に置いていない授業（pool）。now は、見ている学期のものか
   function spare(term) {
     const past = term && term !== curTerm(), nowS = Date.now() / 1000, placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
-    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && tt[c.id] !== "shu"), mine = new Set(data.courses.map((c) => c.id));
-    return { pool, placed, now: (c) => past ? termsOf(c).includes(term) && !c.hid : mine.has(c.id) || !c.end || c.end > nowS || !oldEnd(c) };   // 終わる日を過ぎても、今の学期のうちは出す（v0.9.147）
+    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && (c.hid || tt[c.id] !== "shu")), mine = new Set(data.courses.map((c) => c.id));
+    const from = new Date(+curTerm().slice(0, 4), 1, 15) / 1000;   // 今年度の少し前（2/15）
+    return { pool, placed, sure: (c) => mine.has(c.id) || !!c.end || c.start >= from,   // sure は、いまの授業らしいもの。図書館の案内など、終わる日がなく前からある登録は「＋」に数えない
+      now: (c) => past ? termsOf(c).includes(term) : mine.has(c.id) || !c.end || c.end > nowS || !oldEnd(c) };   // 終わる日を過ぎても、今の学期のうちは出す（v0.9.147）
   }
   function openPicker(d, p, term) {
     const past = term && term !== curTerm();
@@ -1603,6 +1608,7 @@
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", DEMO ? "" : c.cat || ""));
         b.addEventListener("click", () => {
+          if (c.hid) { delete c.hid; delete tt[c.id]; shown[c.id] = 1; store.set("shown", shown); store.set("data", data); }   // 選んだら、ここからはふつうの授業と同じ
           if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); checkAttendance(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
           ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
           tt[c.id] = slotFor(c, d, p, term); saveTT(); close(); renderTT(); checkAttendance();
@@ -1740,7 +1746,7 @@
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
     const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none" && tt[c.id] !== "shu");   // 「出さない」「集中講義」は除く
-    const sp = spare(viewTerm), plus = sp.pool.some((c) => sp.now(c) && !c.hid && (past || tt[c.id] !== "none"));   // ゼミ・教職など、分類が違う授業が残っているときも出す（v0.9.147）。 v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
+    const sp = spare(viewTerm), plus = sp.pool.some((c) => sp.now(c) && !c.hid && (past || tt[c.id] !== "none" && sp.sure(c)));   // ゼミ・教職など、分類が違う授業が残っているときも出す（v0.9.147）。 v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
     const hasSat = Object.keys(cell).some((k) => k.startsWith("5-"));
     const days = hasSat || (!past && store.get("sat", false)) ? 6 : 5;   // v0.9.79 土曜の列は、土曜に授業があるか「土曜を出す」のとき
     const maxP = MAXP;
@@ -1873,7 +1879,7 @@
   }
   const saveSrv = () => store.set("srv", srv);
   // 引き継ぎで運ぶもの（このスマホの中だけにあるもの）。課題の一覧などはMoodleから読み直すので入れない
-  const XFER_KEYS = ["tt", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "ttFix", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic", "back", "breakAsk"];
+  const XFER_KEYS = ["tt", "shown", "nick", "cnt", "done", "buddy", "buddyName", "buddyHome", "persona", "pets", "petm", "prof", "periods", "ttFix", "badge", "sat", "ttColor", "ccol", "theme", "bond", "buddyOff", "rankOff", "icon", "myPic", "back", "breakAsk"];
   function exportData(withSrv) {
     const out = { app: "moolet", v: 1, at: Date.now(), site: auth && auth.site, data: {} };
     XFER_KEYS.forEach((k) => { const v = localStorage.getItem(PFX + k); if (v != null) out.data[k] = JSON.parse(v); });
