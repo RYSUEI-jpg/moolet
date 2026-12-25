@@ -542,9 +542,9 @@ svg.mascot.petted{animation:pet-squish .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes cheer-drop{from{opacity:0;transform:translate(-50%,-10px) scale(.92)}}
 @keyframes cheer-up{to{opacity:0;transform:translate(-50%,-8px)}}
 .cheer.from-top{width:max-content}.cheer-undo{white-space:nowrap;flex:none}
-/* 「出席でき／た？」と途中で折れないように（.nb）。ほかの文は、できるブラウザだけ文節で折る。字の場所が狭すぎるときは、ボタンを組のまま下の段へ（v0.9.146） */
-.cheer{flex-wrap:wrap;justify-content:center}
-.cheer-t{flex:1 1 9em;text-wrap:balance;word-break:auto-phrase}
+/* 「出席でき／た？」と途中で折れないように（.nb）。ほかの文は、できるブラウザだけ文節で折る。字の場所が狭すぎるときは、ボタンを組のまま下の段へ。相棒を隠している人（下に出る）は、長い文が画面の外に切れていた（v0.9.146） */
+.cheer{flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100vw - 32px);border-radius:28px;text-align:center;line-height:1.45}
+.cheer-t{flex:1 1 9em;max-width:max-content;text-wrap:balance;word-break:auto-phrase}
 .cheer-b{display:flex;gap:10px;flex:none}.nb{white-space:nowrap}
 /* v0.9.45 起動のアニメを相棒の色・飾り・名前に */
 #splash{grid-template-rows:auto;align-content:center;justify-items:center}
