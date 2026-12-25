@@ -5,11 +5,19 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.145"
+  const APP_VERSION = "0.9.146"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
   const DEMO = new URLSearchParams(location.search).has("demo");
+  // デモの中だけ、時計をいちばん近い平日の授業の途中に合わせる。夜や休みの日に開いても、ホームに「出席」と歩く相棒が出るように（v0.9.146）
+  if (DEMO) {
+    const R = Date, d = new R(), at = [, [9, 40], [11, 10], [9, 40], [11, 10], [13, 40]];   // 月〜金の、demoData の授業の時刻
+    while (!at[d.getDay()] || K.newYear(d)) d.setDate(d.getDate() - 1);
+    d.setHours(...at[d.getDay()], 0, 0);
+    const off = d - R.now();
+    globalThis.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } };
+  }
   // 紹介サイトの中（v0.9.123）。?demo&embed=home はスマホの画面まるごと、tasks・tt・group はその部分だけ（v0.9.124）
   const EMBED = DEMO && window.parent !== window ? new URLSearchParams(location.search).get("embed") : null;
   const OVERDUE_S = 7 * 86400;
@@ -822,6 +830,7 @@
   // （大学の自動出欠は記録をアプリから読めないため。押しただけでは数えない）
   function goAtt(c) {
     store.set("attAsk", { cid: c.id, at: Date.now(), day: todayKey() });
+    if (DEMO) return void setTimeout(askAtt, 4600);   // デモでは Moodle が開かない。説明（setupDemo）を読んでもらってから、戻ってきたつもりで聞く（v0.9.146）
     setTimeout(() => cheer(persona().att, "wink"), 400);
   }
   function askAtt() {
@@ -835,7 +844,7 @@
     const x = cnt[c.id] || { dates: [], adj: 0 };
     if (x.dates.includes(todayKey())) { store.del("attAsk"); return; }
     const name = nick[c.id] || K.shortName(c.name);
-    cheer(`${name}、出席できた？`, "look", () => {
+    cheer([name + "、", el("span", "nb", "出席できた？")], "look", () => {
       x.dates = x.dates.concat(todayKey()); cnt[c.id] = x; store.set("cnt", cnt); store.del("attAsk"); attBond(c.id);
       renderHome(); renderTT(); if (attDraw) attDraw(); setTimeout(() => cheer(buddyOff() ? "出席を1回記録しました" : pickLine(persona().done), "happy"), 200);
     }, "できた");
@@ -844,14 +853,14 @@
     clearTimeout(cheerT);   // 答えるまで出しておく
     const no = el("button", "cheer-undo cheer-no", "まだ"); no.type = "button";
     no.addEventListener("click", () => { store.del("attAsk"); box.remove(); cheer("Moodleで「出席」を送ってから、もう一度ボタンを押してね", "worry"); });
-    box.append(no);
+    box.querySelector(".cheer-b").append(no);
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(askAtt, 500); });
   // 通信の失敗は alert ではなく相棒の吹き出しで（v0.9.61）
   const oops = (e) => cheer(/fetch|network|load failed/i.test((e && e.message) || "") || !(e && e.message) ? "通信できませんでした。電波を確かめて、もう一度押してね" : e.message, "worry");
   function cheer(text, mood = "happy", undo, undoLabel = "もどす") {
     document.querySelectorAll(".cheer").forEach((n) => n.remove());
-    const c = el("div", "cheer"); c.setAttribute("role", "status");
+    const c = el("div", "cheer"), say = el("span", "cheer-t"); say.append(...[].concat(text ?? "")); c.setAttribute("role", "status");
     // 上のバーに相棒がいれば、その相棒の口から吹き出しを出す（顔は上の相棒が変える）。いなければ下に顔つきで
     const tb = $("topBuddy"), face = tb && !tb.hidden && tb.querySelector(".tb-face svg");
     if (face) {
@@ -861,18 +870,18 @@
       setMood(face, mood); face.classList.remove("petted");
       clearTimeout(face._t);
       face._t = setTimeout(() => { face.setAttribute("class", "mascot"); drawTopBuddy(); }, undo ? 6000 : 1800);
-      c.append(el("span", "cheer-t", text));
-    } else c.append(mascot(mood, 40), el("span", "cheer-t", text));
+      c.append(say);
+    } else c.append(mascot(mood, 40), say);
     if (undo) {
       const u = el("button", "cheer-undo", undoLabel); u.type = "button";
       u.addEventListener("click", () => { undo(); c.remove(); });
-      c.append(u);
+      const bs = el("span", "cheer-b"); bs.append(u); c.append(bs);
     }
     document.body.append(c);
     clearTimeout(cheerT);
     // 「もどす」付きは6秒。指やフォーカスが乗っている間は消さない
     const bye = () => { if (c.matches(":hover, :focus-within")) { cheerT = setTimeout(bye, 1000); return; } c.classList.add("out"); setTimeout(() => c.remove(), 300); };
-    cheerT = setTimeout(bye, Math.min(9000, Math.max(undo ? 6000 : 1800, String(text).length * 110)));   // 長い文は読める時間だけ残す（v0.9.58）
+    cheerT = setTimeout(bye, Math.min(9000, Math.max(undo ? 6000 : 1800, say.textContent.length * 110)));   // 長い文は読める時間だけ残す（v0.9.58）
   }
   // 相棒の性格（v0.9.51）。済・全部片づいた・出席のときのセリフ。傷つける言い方・脅し・束縛はしない
   // 性格（v0.9.56）：セリフは talk.js の MOOLET_LINES に性格ごと100個。all と att は読むたびに1つ選ぶ
@@ -3323,7 +3332,7 @@
 
   /* ---------- デモ ---------- */
   function demoData() {
-    const now = new Date(), t0 = Math.floor(now / 1000), H = 3600, D = 86400;
+    const now = new Date(), at = (d, h, m) => Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h, m) / 1000);
     const site = "https://demo.invalid";
     const list = [
       ["データサイエンス演習", "月1限"], ["統計学Ⅱ", "月3限"], ["経営戦略論", "火2限"], ["英語コミュニケーションB", "水1限"],
@@ -3332,11 +3341,11 @@
     ];
     const courses = list.map(([n, h], i) => ({ id: 9001 + i, name: n, url: site + "/course/" + (i + 1), cat: "demo", start: 0, end: 0, hint: h }));
     const tasks = [
-      ["第10回 課題レポート", 0, 5 * H], ["小テスト 第9回", 1, 20 * H], ["リアクションペーパー", 2, 1 * D + 6 * H],
-      ["期末レポート 構想メモ", 3, 2 * D + 3 * H], ["演習問題 5", 5, 3 * D + 10 * H], ["グループ発表資料", 4, 5 * D], ["中間テスト", 6, 8 * D],
-      ["第9回 振り返りシート", 2, -(1 * D + 4 * H)],   // 期限切れ
+      ["第10回 課題レポート", 0, at(0, 17, 0)], ["小テスト 第9回", 1, at(1, 12, 0)], ["リアクションペーパー", 2, at(1, 23, 59)],
+      ["期末レポート 構想メモ", 3, at(2, 17, 0)], ["演習問題 5", 5, at(3, 23, 59)], ["グループ発表資料", 4, at(5, 12, 0)], ["中間テスト", 6, at(8, 14, 40)],
+      ["第9回 振り返りシート", 2, at(-1, 23, 59)],   // 期限切れ
     ];
-    const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, mod: /テスト/.test(title) ? "quiz" : "assign", url: site + "/mod/" + (/テスト/.test(title) ? "quiz" : "assign") + "/" + (i + 1),
+    const events = tasks.map(([title, ci, due], i) => ({ id: 80001 + i, title, due, mod: /テスト/.test(title) ? "quiz" : "assign", url: site + "/mod/" + (/テスト/.test(title) ? "quiz" : "assign") + "/" + (i + 1),
       course: { id: courses[ci].id, name: courses[ci].name } }));
     const att = {};
     [0, 1, 2, 3, 5, 6, 7].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
@@ -3347,7 +3356,7 @@
   function setupDemo() {
     // 上に「デモ中」の帯。最初からやり直せる
     const bar = el("div", "demo-bar");
-    bar.append(el("span", "", "デモ中（自分のデータとは別です）"));
+    bar.append(el("span", "", "デモ中（日時もデータも見本です）"));
     const again = el("button", "", "最初から"); again.type = "button";
     again.addEventListener("click", () => { sessionStorage.removeItem("moolet-demo"); location.href = location.pathname + "?demo"; });
     bar.append(again);
@@ -3366,7 +3375,7 @@
     // デモの中の Moodle へのリンクは開かない
     document.addEventListener("click", (e) => {
       const a = e.target.closest && e.target.closest('a[href^="https://demo.invalid"]');
-      if (a) { e.preventDefault(); cheer("デモなので、ここではMoodleは開かないよ。本物ではMoodleの画面が開くよ"); }
+      if (a) { e.preventDefault(); cheer(`本物では、ここでMoodleの${/attendance/.test(a.href) ? "出席画面" : "画面"}が開くよ`); }
     }, true);
     const lf = $("loginForm");
     lf.addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); $("loginMsg").textContent = "デモでは本物のログインはしません。下の「デモのデータで入る」を押してください。"; $("loginMsg").className = "msg ng"; }, true);
