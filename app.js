@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.144"
+  const APP_VERSION = "0.9.145"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -3339,7 +3339,7 @@
     const events = tasks.map(([title, ci, dt], i) => ({ id: 80001 + i, title, due: t0 + dt, mod: /テスト/.test(title) ? "quiz" : "assign", url: site + "/mod/" + (/テスト/.test(title) ? "quiz" : "assign") + "/" + (i + 1),
       course: { id: courses[ci].id, name: courses[ci].name } }));
     const att = {};
-    [0, 1, 3, 5].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
+    [0, 1, 2, 3, 5, 6, 7].forEach((i) => { att[courses[i].id] = { url: site + "/mod/attendance/" + (i + 1), at: Date.now() }; });
     att[courses[4].id] = { url: null, at: Date.now(), past: "水 14:50", open: [{ id: "m1", title: "第10回 事後学修課題", url: site + "/mod/feedback/1" }] };
     return { auth: { site, token: "demo", userid: 1, sitename: "デモ大学" }, data: { events, courses, others: [], fetchedAt: Date.now() }, att };
   }
