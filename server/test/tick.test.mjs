@@ -45,3 +45,15 @@ test("止めるスイッチが入っていたら、何も送らない", async ()
   const w = world([201, 201]); await tick({ ...w.env, STOP: "1" });
   assert.equal(w.posts.length, 0);
 });
+
+test("120人に同時に通知：1回の問い合わせも送信も50回まで。1時間で全員に1通ずつ（無料プランの上限）", async () => {
+  const db = new DatabaseSync(":memory:"), real = Date.now, t0 = real(); let q = 0, out = 0; const got = {};
+  db.exec(fs.readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  for (let i = 0; i < 120; i++) db.prepare("INSERT INTO users (id, secret_hash, code, name, created, updated, push, prefs, dl, ntt) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, '[]')").run("u" + i, "h" + i, "C" + i, t0, t0,
+    push.replace("/abc", "/u" + i), JSON.stringify({ h1: true, voice: false }), JSON.stringify([{ id: 7, title: "レポート", due: Math.floor(t0 / 1000) + 3500, course: "" }]));
+  globalThis.fetch = async (url) => { out++; got[url] = (got[url] || 0) + 1; return { status: 201, text: async () => "" }; };
+  const st = (sql, a = []) => ({ bind: (...b) => st(sql, b), all: async () => { q++; return { results: db.prepare(sql).all(...a) }; }, first: async () => { q++; return db.prepare(sql).get(...a) || null; }, run: async () => { q++; return db.prepare(sql).run(...a); }, go: () => db.prepare(sql).run(...a) });
+  const env = { ...VAPID, DB: { prepare: (sql) => st(sql), batch: async (l) => { q++; for (const x of l) x.go(); } } };
+  try { for (let k = 0; k < 6; k++) { q = out = 0; Date.now = () => t0 + k * 6e5; await tick(env); assert.ok(q <= 50, "問い合わせ " + q); assert.ok(out <= 50, "送信 " + out); } } finally { Date.now = real; }
+  assert.equal(Object.keys(got).length, 120); assert.ok(Object.values(got).every((n) => n === 1), "二重に送らない");
+});

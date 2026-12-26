@@ -57,12 +57,15 @@ async function encrypt(sub, payload) {
 
 // 送る。戻り値は HTTP の状態（404/410 は購読が切れている）
 // ttl＝届くのを待つ秒数。その間に電源が入らなければ、届けずに捨てる
-export async function sendPush(sub, data, env, ttl = 86400) {
+// auth＝同じ届け先の会社あての署名を、1回の見回りの中で使い回す箱（計算を減らす）
+export async function sendPush(sub, data, env, ttl = 86400, auth = new Map()) {
   const body = await encrypt(sub, JSON.stringify(data));
+  const to = new URL(sub.endpoint).origin;
+  if (!auth.has(to)) auth.set(to, await vapidHeader(sub.endpoint, env));
   const r = await fetch(sub.endpoint, {
     method: "POST",
     headers: {
-      Authorization: await vapidHeader(sub.endpoint, env),
+      Authorization: auth.get(to),
       "Content-Encoding": "aes128gcm",
       "Content-Type": "application/octet-stream",
       TTL: String(ttl),

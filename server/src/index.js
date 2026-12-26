@@ -786,15 +786,26 @@ export function plan(user, now, sentKeys) {
 }
 
 const TTL_DAY = 12 * 3600, TTL_ATT = 90 * 60;   // 朝のまとめ・決めた時刻は半日、出席は授業のあいだ
+const MAX_PUSH = 20;
 export async function tick(env) {
   if (env.STOP === "1") return;
   const now = Date.now();
   const users = (await env.DB.prepare("SELECT id, prefs, dl, ntt, push, updated FROM users WHERE push IS NOT NULL").all()).results;
-  for (const u of users) {
+  // 無料プランは1回の実行で、DBへの問い合わせも外への送信も50回まで、計算は10ミリ秒まで。送った記録は1回でまとめて読む。
+  // 送るのは1回20通まで。残りは10分後の次の回に（毎回ちがう人から始めるので、同じ人が後回しになり続けない）
+  const sentOf = new Map(), todo = [];
+  (await env.DB.prepare("SELECT s.user, s.key FROM sent s JOIN users u ON u.id = s.user WHERE u.push IS NOT NULL").all()).results
+    .forEach((r) => { if (!sentOf.has(r.user)) sentOf.set(r.user, new Set()); sentOf.get(r.user).add(r.key); });
+  const save = async () => { try { if (todo.length) await env.DB.batch(todo.splice(0)); } catch (e) { console.log("sent", e.message); } };
+  const from = users.length ? Math.floor(now / 6e5) * MAX_PUSH % users.length : 0;
+  const auth = new Map();
+  let pushes = 0;
+  for (const u of [...users.slice(from), ...users.slice(0, from)]) {
+    if (pushes >= MAX_PUSH) break;
     try {
-      const sent = new Set((await env.DB.prepare("SELECT key FROM sent WHERE user = ?").bind(u.id).all()).results.map((r) => r.key));
-      const { keys, msg, att, mine } = plan(u, now, sent);
+      const { keys, msg, att, mine } = plan(u, now, sentOf.get(u.id) || new Set());
       if (!keys.length) continue;
+      const before = pushes;
       // 届いた分だけ「送った」と記録する。1通だけ失敗したとき、届いたほうを次の回にもう一度送らないように（v0.9.141）
       const kind = (k) => k.startsWith("a:") ? 1 : k.startsWith("my:") ? 2 : 0, done = [], sub = JSON.parse(u.push);
       let gone = false;
@@ -802,16 +813,20 @@ export async function tick(env) {
         const ks = keys.filter((k) => kind(k) === i);
         if (!ks.length) continue;
         if (m) {
-          const { ttl, ...body } = m, st = await sendPush(sub, body, env, ttl).catch((e) => { console.log("push", u.id, e.message); return 599; });
+          if (pushes >= MAX_PUSH) break;   // 残りは次の回に
+          pushes++;
+          const { ttl, ...body } = m, st = await sendPush(sub, body, env, ttl, auth).catch((e) => { console.log("push", u.id, e.message); return 599; });
           if (st === 404 || st === 410) { gone = true; break; }
           if (st >= 300) continue;   // 次の回にもう一度
         }
         done.push(...ks);
       }
-      if (gone) { await env.DB.prepare("UPDATE users SET push = NULL WHERE id = ?").bind(u.id).run(); continue; }
-      if (done.length) await env.DB.batch(done.map((k) => env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
+      if (gone) todo.push(env.DB.prepare("UPDATE users SET push = NULL WHERE id = ? AND push = ?").bind(u.id, u.push));
+      else done.forEach((k) => todo.push(env.DB.prepare("INSERT OR IGNORE INTO sent (user, key, at) VALUES (?, ?, ?)").bind(u.id, k, now)));
+      if (pushes > before) await save();   // 送った人の分は、すぐ記録する（途中で止まっても二度送らない）
     } catch (e) { console.log("tick", u.id, e.message); }
   }
+  await save();
   await env.DB.prepare("DELETE FROM sent WHERE at < ?").bind(now - 40 * 24 * H).run();
   try { await sweep(env, now); } catch (e) { console.log("sweep", e.message); }
 }
