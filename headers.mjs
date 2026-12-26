@@ -16,7 +16,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' ${[...hashes].join(" ")}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:", "media-src 'self' blob:",
+  "img-src 'self' data: blob:",
   "connect-src 'self' https:",          // 大学ごとに Moodle の住所が違うので、https は広く許す
   "frame-src 'self'", "frame-ancestors 'self'",   // 紹介ページが見本のアプリを中に出す
   "object-src 'none'", "base-uri 'none'", "form-action 'self'",
