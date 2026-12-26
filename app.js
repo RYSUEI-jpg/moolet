@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.148"
+  const APP_VERSION = "0.9.149"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -458,9 +458,9 @@
       course: e.course ? { id: e.course.id, name: K.plain(e.course.fullname) } : null,
     }));
     // タイムラインに出ない締切（カレンダーにだけ出るもの）を足す
+    const have = new Set(events.map((e) => e.id));
+    const haveKey = new Set(events.map((e) => (e.course && e.course.id) + ":" + e.title));
     if (up.status === "fulfilled") {
-      const have = new Set(events.map((e) => e.id));
-      const haveKey = new Set(events.map((e) => (e.course && e.course.id) + ":" + e.title));
       (up.value.events || []).forEach((e) => {
         const due = e.timesort || e.timestart;
         const title = K.plain(e.activityname || e.name);
@@ -469,6 +469,8 @@
         events.push({ id: e.id, title, due, extra: true, url: e.url || auth.site + "/calendar/view.php?view=upcoming",
           course: e.course ? { id: e.course.id, name: K.plain(e.course.fullname) } : null });
       });
+    } else if (data) {   // v0.9.149 カレンダーだけ取れなかったときは、前に出ていた分を残す（黙って消えて、通知も来なくなっていた）
+      events.push(...data.events.filter((e) => e.extra && e.due > now && !have.has(e.id) && !haveKey.has((e.course && e.course.id) + ":" + e.title)));
     }
     events.sort((a, b) => a.due - b.due);
 
