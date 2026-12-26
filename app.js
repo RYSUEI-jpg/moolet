@@ -258,6 +258,7 @@
   let data = store.get("data", null);         // { events, courses, others, fetchedAt }
   let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
   const shown = store.get("shown", {});       // 授業id → 1（Moodle では非表示のまま、時間割に入れた授業。v0.9.147）
+  const off = (c) => !!c.hid && !(shown[c.id] && tt[c.id] && tt[c.id] !== "none");   // 非表示で、いま時間割に入れていない授業
   let done = store.get("done", {});           // 課題id → 締切
   let att = store.get("att", {});             // 授業id → { url, at }
   /* ---------- 下から出る画面（Base UI の Drawer にならった動き） ----------
@@ -474,22 +475,22 @@
     // 今学期 = 締切のある授業と同じカテゴリ・名前が今の学期のカテゴリ・同じ学期に前に決めたカテゴリ（K.termCats、v0.9.137）。ほかは検索して置ける
     const sure = data && (data.guess === false || (data.guess === undefined && data.events.length));   // 仮に選んだ分類は引き継がない
     const prev = sure && termOfDate(new Date(data.fetchedAt || 0)) === curTerm() ? data.courses.map((c) => K.plain(c.cat)) : [];
-    const { cats, guess } = K.termCats(allCourses, rawEv.map((e) => e.course && K.plain(e.course.coursecategory)), prev, new Date());
-    const courses = [], others = [];
+    const { cats, guess } = K.termCats(allCourses.filter((c) => !off({ id: c.id, hid: c.hidden })), rawEv.map((e) => e.course && K.plain(e.course.coursecategory)), prev, new Date());
+    const courses = [], others = [], hid = [];
     allCourses.forEach((c) => {
       const x = { id: c.id, name: c.fullname, url: c.viewurl, cat: c.coursecategory || "", start: c.startdate || 0, end: c.enddate || 0,
         hint: [c.shortname, c.idnumber, (c.summary || "").replace(/<[^>]*>/g, " ")].join(" ") };
-      // 非表示にした授業は、マスを押したときに選べるだけ。前に置いてあっても、選び直すまでは表にも友だちにも出さない（やめた授業が勝手に戻らないように）
-      if (c.hidden && !shown[c.id]) x.hid = 1;
-      (cats.has(c.coursecategory) && !x.hid ? courses : others).push(x);
+      if (c.hidden) x.hid = 1;
+      // 非表示にした授業は別の箱へ。前に置いてあっても、マスを押して選ぶまでは表にも友だちにも出さない（やめた授業が勝手に戻らないように）
+      (off(x) ? hid : cats.has(c.coursecategory) ? courses : others).push(x);
     });
     // v0.9.125 授業の一覧だけ取れなかったときは、前の一覧のまま（時間割が空になり、友だちにも空で送られていた）
     if (all.status !== "fulfilled") {
       if (!data) throw all.reason;
-      courses.push(...data.courses); others.push(...(data.others || []));
+      courses.push(...data.courses); others.push(...(data.others || [])); hid.push(...(data.hid || []));
     }
     others.sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
-    data = { events, courses, others, guess, fetchedAt: Date.now() };
+    data = { events, courses, others, hid, guess, fetchedAt: Date.now() };
     store.set("data", data);
   }
 
@@ -1453,16 +1454,16 @@
   function ttCourses(term) {
     if (!data) return [];
     // v0.9.101 前の学期に置いた授業（もう終わった授業）は今の学期に出さない
-    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => !c.hid && tt[c.id] && tt[c.id] !== "none" && (tt[c.id].t ? tt[c.id].t === curTerm() : !oldEnd(c))));
+    if (!term || term === curTerm()) return data.courses.concat((data.others || []).filter((c) => tt[c.id] && tt[c.id] !== "none" && (tt[c.id].t ? tt[c.id].t === curTerm() : !oldEnd(c))));
     // 前の学期：その学期に開かれていた授業（通年の授業は前期・後期の両方に出る）
-    return data.courses.concat(data.others || []).filter((c) => !c.hid && termsOf(c).includes(term));
+    return data.courses.concat(data.others || []).filter((c) => termsOf(c).includes(term));
   }
   // 選べる学期：いちばん古い授業の学期から今の学期まで、前期・後期を全部（新しい順）
   function termList() {
     const cur = curTerm();
     let first = cur;
     if (prof.enroll) first = prof.enroll + "-1";             // 入学した年度の前期から
-    else data.courses.concat((data.others || []).filter((c) => !c.hid)).forEach((c) => termKeys(c).forEach((k) => { if (k < first) first = k; }));
+    else data.courses.concat(data.others || []).forEach((c) => termKeys(c).forEach((k) => { if (k < first) first = k; }));
     const out = [];
     let [y, h] = first.split("-").map(Number);
     while (y + "-" + h <= cur && out.length < 20) { out.push(y + "-" + h); if (h === 1) h = 2; else { h = 1; y++; } }
@@ -1572,13 +1573,17 @@
         optGo("時間割に出さない", "", () => put("none", "時間割から外したよ。空いているマスを押せば、いつでも戻せるよ"))));
     show();
   }
-  // 時間割に置いていない授業（pool）。now は、見ている学期のものか
+  // 分類の名前が言っている学期：1＝今の学期（2026後期講義）、0＝書いていない・年度だけ、-1＝ほかの学期
+  const catNow = (c) => { const k = K.catTerm(c.cat), [y, h] = curTerm().split("-"); return !k ? 0 : k.y !== +y || (k.h && k.h !== +h) ? -1 : k.h ? 1 : 0; };
+  // 時間割に置いていない授業（v0.9.147）。now＝選ぶ画面にはじめから並べるもの、left＝「＋」と下の一覧に数えるもの。残りは「ほかの授業も見る」から
   function spare(term) {
-    const past = term && term !== curTerm(), nowS = Date.now() / 1000, placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
-    const pool = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && (c.hid || tt[c.id] !== "shu")), mine = new Set(data.courses.map((c) => c.id));
-    const from = new Date(+curTerm().slice(0, 4), 1, 15) / 1000;   // 今年度の少し前（2/15）
-    return { pool, placed, sure: (c) => mine.has(c.id) || !!c.end || c.start >= from,   // sure は、いまの授業らしいもの。図書館の案内など、終わる日がなく前からある登録は「＋」に数えない
-      now: (c) => past ? termsOf(c).includes(term) : mine.has(c.id) || !c.end || c.end > nowS || !oldEnd(c) };   // 終わる日を過ぎても、今の学期のうちは出す（v0.9.147）
+    const past = term && term !== curTerm(), placed = new Set(ttCourses(term).filter((c) => place(c)).map((c) => c.id));
+    const free = data.courses.concat(data.others || []).filter((c) => !placed.has(c.id) && tt[c.id] !== "shu"), mine = new Set(data.courses.map((c) => c.id));
+    const due = new Set(data.events.map((e) => e.course && e.course.id)), from = new Date(+curTerm().slice(0, 4), 1, 15) / 1000;   // from＝今年度の少し前（2/15）
+    const now = (c) => !off(c) && (past ? termsOf(c).includes(term) : !oldEnd(c) || catNow(c) === 1 || due.has(c.id));
+    // 図書館の案内など（終わる日がなく前からある）と、分類の名前がほかの学期のものは left に数えない
+    const left = free.filter((c) => now(c) && (past || (tt[c.id] !== "none" && (mine.has(c.id) || ((c.end || c.start >= from) && catNow(c) >= 0)))));
+    return { pool: free.concat(data.hid || []), placed, now, left };
   }
   function openPicker(d, p, term) {
     const past = term && term !== curTerm();
@@ -1590,17 +1595,20 @@
     const slotName = `${K.DAYS[d]}曜 ${p}限` + (pt[0] ? `（${pt[0]}〜）` : "");
     top.append(el("h2", "sheet-title", slotName), cl);
     const inp = el("input");
-    inp.type = "search"; inp.placeholder = "授業名で探す（ひらがなでもOK）";
+    inp.type = "search"; inp.placeholder = "授業名で探す";
     const list = el("div", "pick-rows");
-    let old = false;   // 「終わった授業」を開いたか
+    let more = false;   // 「ほかの授業も見る」を開いたか
     let shu = false;   // v0.9.136 曜日のない授業（集中講義）として入れる
-    const { pool: every, placed, now } = spare(term), nowS = Date.now() / 1000, few = every.length <= 8 && every.every(now);
+    const { pool: every, placed, now } = spare(term), nowS = Date.now() / 1000, n0 = every.filter(now).length;
+    let few = n0 <= 8 && (!past || n0 === every.length);   // 並ぶ授業が少なければ、低い形で検索も出さない
+    const sb = btn("plain", "集中講義（曜日なし）として入れる", () => { shu = !shu; top.firstChild.textContent = shu ? "集中講義に入れる授業" : slotName; sb.textContent = shu ? "曜日と時限に入れる" : "集中講義（曜日なし）として入れる"; draw(); });
     if (few) sh.classList.add("few");
     const draw = () => {
       list.textContent = "";
       const q = norm(inp.value), pool = shu ? every.filter((c) => now(c) || !oldEnd(c)) : every;   // 終わった授業は、集中講義には入れられない
-      const ended = q || past ? [] : pool.filter((c) => !now(c));
-      const hits = !q ? pool.filter(now).concat(old ? ended : [])
+      const rest = q || past ? [] : pool.filter((c) => !now(c)).sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
+      sb.hidden = past || !(shu || n0 || (more && every.some((c) => !oldEnd(c))));
+      const hits = !q ? pool.filter(now).concat(more ? rest : [])
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
       if (!hits.length) list.append(q ? el("p", "note", "見つかりませんでした") : placed.size ? emptyBuddy("ぜんぶ置いてあります", "", "happy", 72) : emptyBuddy("授業がまだMoodleにありません", "", "look", 72));
@@ -1608,23 +1616,27 @@
         const b = el("button", "pick-row"); b.type = "button";
         b.append(el("span", "t", c.name), el("span", "c", DEMO ? "" : c.cat || ""));
         b.addEventListener("click", () => {
-          if (c.hid) { delete c.hid; delete tt[c.id]; shown[c.id] = 1; store.set("shown", shown); store.set("data", data); }   // 選んだら、ここからはふつうの授業と同じ
-          if (shu) { const before = JSON.stringify(tt); tt[c.id] = "shu"; saveTT(); close(); renderTT(); checkAttendance(); cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); return; }
-          ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
-          tt[c.id] = slotFor(c, d, p, term); saveTT(); close(); renderTT(); checkAttendance();
+          const rare = !past && !now(c);
+          if (off(c)) {   // 非表示の授業も、選んだらここからはふつうの授業と同じ（開いている間に読み直していても、いまの一覧のほうを動かす）
+            const k = (data.hid || []).findIndex((x) => x.id === c.id); if (k >= 0) data.others.push(...data.hid.splice(k, 1));
+            delete tt[c.id]; shown[c.id] = 1; store.set("shown", shown); store.set("data", data);
+          }
+          const before = JSON.stringify(tt), undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
+          if (!shu) ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
+          tt[c.id] = shu ? "shu" : slotFor(c, d, p, term); saveTT(); close(); renderTT(); checkAttendance();
+          if (shu) cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", undo); else if (rare) cheer(`${K.DAYS[d]}曜${p}限に置いたよ`, "happy", undo);   // 前の学期に置いた場所ごと戻せるように
         });
         list.append(b);
       });
-      if (ended.length && !old) list.append(btn("plain", `終わった授業も見る（${ended.length}）`, () => { old = true; draw(); }));
+      if (rest.length && !more) list.append(btn("plain", `ほかの授業も見る（${rest.length}）`, () => {
+        more = true; if (few) { few = false; sh.classList.remove("few"); list.before(inp); } draw();
+        const r = list.children[n0]; if (r) r.focus({ preventScroll: true });
+        list.style.pointerEvents = "none"; setTimeout(() => { list.style.pointerEvents = ""; }, 400);   // 続けて押したときに、下に出た授業が入らないように
+      }));
     };
     inp.addEventListener("input", draw);
     draw();
-    sh.append(top, ...(few ? [] : [inp]), list);
-    if (!past && (every.length || !few)) {
-      const sb = el("button", "plain", "集中講義（曜日なし）として入れる"); sb.type = "button";
-      sb.addEventListener("click", () => { shu = !shu; top.firstChild.textContent = shu ? "集中講義に入れる授業" : slotName; sb.textContent = shu ? "曜日と時限に入れる" : "集中講義（曜日なし）として入れる"; draw(); });
-      sh.append(sb);
-    }
+    sh.append(top, ...(few ? [] : [inp]), list, sb);
     back.append(sh);
     document.body.append(back);
   }
@@ -1745,8 +1757,7 @@
     }
     const cell = {}, used = new Set();
     ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
-    const unplaced = past ? [] : data.courses.filter((c) => !used.has(c.id) && tt[c.id] !== "none" && tt[c.id] !== "shu");   // 「出さない」「集中講義」は除く
-    const sp = spare(viewTerm), plus = sp.pool.some((c) => sp.now(c) && !c.hid && (past || tt[c.id] !== "none" && sp.sure(c)));   // ゼミ・教職など、分類が違う授業が残っているときも出す（v0.9.147）。 v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
+    const { left } = spare(viewTerm), plus = left.length > 0, unplaced = past ? [] : left;   // v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
     const hasSat = Object.keys(cell).some((k) => k.startsWith("5-"));
     const days = hasSat || (!past && store.get("sat", false)) ? 6 : 5;   // v0.9.79 土曜の列は、土曜に授業があるか「土曜を出す」のとき
     const maxP = MAXP;
@@ -1824,8 +1835,8 @@
     // v0.9.136 並べるのは、置いた授業より置いていない授業のほうが多いときだけ（始めたばかりの人）。ふだんは空いたマスを押して入れる
     if (!past) unMore = unplaced.length > 0 && (unMore || unplaced.length > used.size);   // 一度出たら、置き終わるまで消さない
     if (!past && unMore) {
-      const sec = el("div", "sec tt-unplaced-sec"), total = ttCourses().filter((c) => tt[c.id] !== "none").length;
-      sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${total - unplaced.length}/${total}つ置いた`));
+      const sec = el("div", "sec tt-unplaced-sec"), set = ttCourses().filter((c) => place(c) || tt[c.id] === "shu").length;
+      sec.append(el("h2", "", "時間割に入っていない授業"), el("span", "count", `${set}/${set + unplaced.length}つ置いた`));
       const list = el("div", "list");
       unplaced.forEach((c) => {
         const row = el("div", "item unplaced-row"), b = el("button", "row-btn unplaced"); b.type = "button";
@@ -2844,7 +2855,7 @@
   function pastCourses() {
     if (!data) return [];
     const cur = curTerm();
-    return data.courses.concat(data.others || []).filter((c) => { const k = termsOf(c)[0]; return !c.hid && k && k < cur; });
+    return data.courses.concat(data.others || []).filter((c) => { const k = termsOf(c)[0]; return !off(c) && k && k < cur; });
   }
   const dayTh = (d) => { const th = el("th", d + 1 === new Date().getDay() ? "today" : ""); th.append(el("span", "", K.DAYS[d])); return th; };
   function openFriend(fr) {
@@ -3101,7 +3112,7 @@
       "グループを作った人がリーダーです。メンバーの名前を押すと、外したり、リーダーを増やしたりできます。"]],
     ["困ったとき", [
       "通知が来ない：アプリを閉じて開き直し、ベル →「通知が届かないとき」で試してください。",
-      "「更新できず」と出る：少し待って、画面を下に引っぱってください。",
+      "授業が出てこない：空いているマスを押して、「ほかの授業も見る」を開いてください。Moodleにない授業は入れられません。",
       "「ローカルネットワーク」の確認が出る：大学のWi-Fiでは大学のMoodleが学内の住所に見えるためです。行き先は大学のMoodleだけなので「許可する」で大丈夫です。ブロックしたら、アドレスの左のアイコン →「権限」で戻せます。",
       "機種変更：設定 →「データの引き継ぎ」。",
       "やめたい：設定 → アカウント →「ログアウトしてデータを消す」。サーバーのデータも消えます。"]],

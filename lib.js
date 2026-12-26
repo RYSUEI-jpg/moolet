@@ -421,6 +421,6 @@
 
   g.KYM = {
     MSU, DEFAULTS, DOW, DAYS, getSettings, setSettings, originOf, fetchSesskey, loadData, getDone, setDone, notDone,
-    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, newYear, termCats, plain,
+    detectSlot, courseColor, leftText, agoText, urgency, fmtDue, dueAt, periodNow, shortName, cellLines, chunksOf, qr, undated, bareJpeg, breakOf, newYear, termCats, catTerm, plain,
   };
 })(globalThis);
