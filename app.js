@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = globalThis.KYM;
-  const APP_VERSION = "0.9.147"
+  const APP_VERSION = "0.9.148"
   const TERMS_VER = 3;                         // 「はじめに確認」の内容を変えたら上げる; // 拡張機能と共通の表示用の関数（lib.js）
   // デモ：?demo で開くと、自分のデータ（kym:）とは別の保存場所（kymdemo:）で動く。
   // 新しく開くたびに（タブごとに）デモの分を消して、最初の確認画面から始める。Moodle にも作者のサーバーにもつながない
@@ -256,7 +256,7 @@
   applyBuddy();
   let auth = store.get("auth", null);         // { site, token, userid, sitename }
   let data = store.get("data", null);         // { events, courses, others, fetchedAt }
-  let tt = store.get("tt", {});               // 授業id → {d,p} | "none"
+  let tt = store.get("tt", {});               // 授業id → {d,p} | "none"。週2回・2コマ続きなら {d,p,more:[{d,p}…]}（v0.9.148）
   const shown = store.get("shown", {});       // 授業id → 1（Moodle では非表示のまま、時間割に入れた授業。v0.9.147）
   const off = (c) => !!c.hid && !(shown[c.id] && tt[c.id] && tt[c.id] !== "none");   // 非表示で、いま時間割に入れていない授業
   let done = store.get("done", {});           // 課題id → 締切
@@ -516,7 +516,7 @@
   async function checkAttendance() {
     if (DEMO) return;
     const OLD = 3 * 3600000;   // v0.9.132 新しく開いた課題も拾うので、1日→3時間
-    const wd = new Date().getDay() - 1, today = (c) => { const q = place(c); return !!q && q.d === wd; };
+    const wd = new Date().getDay() - 1, today = (c) => slots(c).some((q) => q.d === wd);
     let changed = false;
     // 今日の授業から先に調べて、すぐ画面に出す（ホームの出席ボタンを待たせない。v0.9.138）
     for (const some of [today, (c) => !today(c)]) {
@@ -1189,7 +1189,7 @@
   // その曜日（月=0 … 土=5）の授業を時限の順に
   function dayClasses(wd) {
     const rows = [];
-    ttCourses().forEach((c) => { const p = place(c); if (p && p.d === wd && p.p >= 1 && p.p <= MAXP) rows.push([p.p, c]); });
+    ttCourses().forEach((c) => slots(c).forEach((q) => { if (q.d === wd) rows.push([q.p, c]); }));
     return rows.sort((a, b) => a[0] - b[0]);
   }
   // 休み中（v0.9.141）：「次に授業が始まる日」を決めた人。その前の日まで、今日の授業は無いものとして扱う
@@ -1419,7 +1419,14 @@
   setInterval(tick, 60 * 1000);
 
   // 表に無いマス（前の版の6限など）に入っている授業は、置いていない扱いにする（表からも一覧からも見えなくなるので。v0.9.138）
-  function place(c) { const s = tt[c.id]; return s && s.d >= 0 && s.d <= 5 && s.p >= 1 && s.p <= MAXP ? s : null; }
+  const inTable = (s) => !!s && s.d >= 0 && s.d <= 5 && s.p >= 1 && s.p <= MAXP;
+  // その授業を置いたマス全部（v0.9.148 週2回・2コマ続き）。place は1つ目
+  const slots = (c) => { const s = tt[c.id]; return s ? [s].concat(Array.isArray(s.more) ? s.more : []).filter(inTable) : []; };
+  const place = (c) => slots(c)[0] || null;
+  const packSlots = (l, t) => Object.assign({ d: l[0].d, p: l[0].p }, t ? { t } : {}, l.length > 1 ? { more: l.slice(1).map((q) => ({ d: q.d, p: q.p })) } : {});
+  const addSlot = (c, d, p) => { tt[c.id] = packSlots(slots(c).concat({ d, p }), tt[c.id].t); };
+  // そのマスだけ空ける。ほかに置いたマスがなければ、授業ごと none にする
+  const dropSlot = (c, d, p, none) => { const l = slots(c).filter((q) => q.d !== d || q.p !== p); if (l.length) tt[c.id] = packSlots(l, tt[c.id].t); else if (none) tt[c.id] = none; else delete tt[c.id]; };
   // v0.9.137 授業名から曜日・時限を読んで自動で置くのをやめた（代表）。前の版で自動で入っていた授業は、消えないように1回だけ「置いた」ことにする
   function keepAuto() {
     if (store.get("ttFix")) return;
@@ -1503,7 +1510,7 @@
   // v0.9.144 時間割の色：上で全体の色、小さい時間割で授業を押して、下の色を押す（前は授業の数だけ、色が縦に並んでいた）
   function openCustom() {
     const { sh, show } = openBox("時間割の色", "cust"), at = {};
-    ttCourses(viewTerm).forEach((c) => { const q = place(c); if (q) at[q.d + "-" + q.p] = c; });
+    ttCourses(viewTerm).forEach((c) => slots(c).forEach((q) => { at[q.d + "-" + q.p] = c; }));
     const keys = Object.keys(at), days = keys.some((k) => k.startsWith("5-")) ? 6 : 5;
     let sel = null; for (let p = 1; p <= MAXP && !sel; p++) for (let d = 0; d < days && !sel; d++) sel = at[d + "-" + p] || null;
     const skin = el("div", "tt-skin"), t = el("table"), nm = el("p", "cust-nm"), pal = el("div", "pal"), cls = [];
@@ -1558,11 +1565,11 @@
       return g;
     };
     const ok = btn("wide", "ここに置く", () => {
-      const taken = ttCourses(viewTerm).find((x) => x.id !== c.id && (() => { const q = place(x); return q && q.d === d && q.p === p + 1; })());
+      const taken = ttCourses(viewTerm).find((x) => x.id !== c.id && slots(x).some((q) => q.d === d && q.p === p + 1));
       // 置いたら吹き出しで知らせて「もどす」。入っていた授業は消さずに「入っていない授業」へ（v0.9.61）
       const before = JSON.stringify(tt);
       const undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
-      if (taken) delete tt[taken.id];
+      if (taken) dropSlot(taken, d, p + 1);
       tt[c.id] = slotFor(c, d, p + 1, viewTerm); saveTT(); close(); renderTT();
       cheer(`${K.DAYS[d]}曜${p + 1}限に置いたよ` + (taken ? `。「${taken.name}」は外したよ` : ""), "happy", undo);
     });
@@ -1600,31 +1607,33 @@
     let more = false;   // 「ほかの授業も見る」を開いたか
     let shu = false;   // v0.9.136 曜日のない授業（集中講義）として入れる
     const { pool: every, placed, now } = spare(term), nowS = Date.now() / 1000, n0 = every.filter(now).length;
+    const again = past ? [] : ttCourses(term).filter((c) => placed.has(c.id));   // もう置いてある授業。週2回・2コマ続きなら、ここからもう1マスに置ける（v0.9.148）
     let few = n0 <= 8 && (!past || n0 === every.length);   // 並ぶ授業が少なければ、低い形で検索も出さない
     const sb = btn("plain", "集中講義（曜日なし）として入れる", () => { shu = !shu; top.firstChild.textContent = shu ? "集中講義に入れる授業" : slotName; sb.textContent = shu ? "曜日と時限に入れる" : "集中講義（曜日なし）として入れる"; draw(); });
     if (few) sh.classList.add("few");
     const draw = () => {
       list.textContent = "";
-      const q = norm(inp.value), pool = shu ? every.filter((c) => now(c) || !oldEnd(c)) : every;   // 終わった授業は、集中講義には入れられない
-      const rest = q || past ? [] : pool.filter((c) => !now(c)).sort((a, b) => (b.end || 9e9) - (a.end || 9e9));
+      const q = norm(inp.value), pool = shu ? every.filter((c) => now(c) || !oldEnd(c)) : every.concat(again);   // 終わった授業は、集中講義には入れられない
+      const old = q || past ? [] : pool.filter((c) => !now(c) && !placed.has(c.id)).sort((a, b) => (b.end || 9e9) - (a.end || 9e9)), rest = shu || q ? old : again.concat(old);
       sb.hidden = past || !(shu || n0 || (more && every.some((c) => !oldEnd(c))));
-      const hits = !q ? pool.filter(now).concat(more ? rest : [])
+      const hits = !q ? pool.filter((c) => now(c) && !placed.has(c.id)).concat(more ? rest : [])
         : pool.map((c) => [c, score(c, q) + (!c.end || c.end > nowS ? 5 : 0)])
           .filter((x) => x[1] > 5).sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 40);
       if (!hits.length) list.append(q ? el("p", "note", "見つかりませんでした") : placed.size ? emptyBuddy("ぜんぶ置いてあります", "", "happy", 72) : emptyBuddy("授業がまだMoodleにありません", "", "look", 72));
       hits.forEach((c) => {
         const b = el("button", "pick-row"); b.type = "button";
-        b.append(el("span", "t", c.name), el("span", "c", DEMO ? "" : c.cat || ""));
+        b.append(el("span", "t", c.name), el("span", "c", placed.has(c.id) ? slots(c).map((q) => `${K.DAYS[q.d]}曜${q.p}限`).join("・") + "に入っています" : DEMO ? "" : c.cat || ""));
         b.addEventListener("click", () => {
-          const rare = !past && !now(c);
+          const twice = placed.has(c.id) && !!place(c), rare = !past && !now(c);
           if (off(c)) {   // 非表示の授業も、選んだらここからはふつうの授業と同じ（開いている間に読み直していても、いまの一覧のほうを動かす）
             const k = (data.hid || []).findIndex((x) => x.id === c.id); if (k >= 0) data.others.push(...data.hid.splice(k, 1));
             delete tt[c.id]; shown[c.id] = 1; store.set("shown", shown); store.set("data", data);
           }
           const before = JSON.stringify(tt), undo = () => { tt = JSON.parse(before); saveTT(); renderTT(); };
-          if (!shu) ttCourses(term).forEach((x) => { const v = tt[x.id]; if (v && v.d === d && v.p === p) tt[x.id] = "none"; });   // 同じ学期のマスだけ空ける
-          tt[c.id] = shu ? "shu" : slotFor(c, d, p, term); saveTT(); close(); renderTT(); checkAttendance();
-          if (shu) cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", undo); else if (rare) cheer(`${K.DAYS[d]}曜${p}限に置いたよ`, "happy", undo);   // 前の学期に置いた場所ごと戻せるように
+          if (!shu) ttCourses(term).forEach((x) => { if (slots(x).some((q) => q.d === d && q.p === p)) dropSlot(x, d, p, "none"); });   // 同じ学期のマスだけ空ける
+          if (twice) addSlot(c, d, p); else tt[c.id] = shu ? "shu" : slotFor(c, d, p, term);
+          saveTT(); close(); renderTT(); checkAttendance();
+          if (shu) cheer("集中講義の欄に入れたよ。時間割の下にあるよ", "happy", undo); else if (twice || rare) cheer(`${K.DAYS[d]}曜${p}限に${twice ? "も" : ""}置いたよ`, "happy", undo);   // 前の学期に置いた場所ごと戻せるように
         });
         list.append(b);
       });
@@ -1727,6 +1736,7 @@
     nk.append(optText("時間割に出す名前"), ni);
     sh.append(opts(rn, d < 0 || d === new Date().getDay() - 1 ? tdy : null, nk),
       opts(d < 0 ? optGo("曜日と時限を決めて表に置く", "", () => { close(); openPlace(c); }) : null,   // 集中講義：決まったら表に置ける
+        d >= 0 && slots(c).length > 1 ? optGo(`${K.DAYS[d]}曜${p}限だけ外す`, "", () => { const before = JSON.stringify(tt); dropSlot(c, d, p); saveTT(); close(); renderTT(); cheer(`${K.DAYS[d]}曜${p}限から外したよ`, "happy", () => { tt = JSON.parse(before); saveTT(); renderTT(); }); }) : null,
         optRed("この授業を時間割から外す", () => {
           if (!confirm(`「${c.name}」を時間割から外しますか？\n（空いているマスを押せば、いつでも戻せます）`)) return;
           tt[c.id] = "none"; saveTT(); close(); renderTT();
@@ -1756,7 +1766,7 @@
       if (past) box.append(el("p", "help", "前の学期の時間割です。"));
     }
     const cell = {}, used = new Set();
-    ttCourses(viewTerm).forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) { cell[p.d + "-" + p.p] = c; used.add(c.id); } });
+    ttCourses(viewTerm).forEach((c) => slots(c).forEach((q) => { cell[q.d + "-" + q.p] = c; used.add(c.id); }));
     const { left } = spare(viewTerm), plus = left.length > 0, unplaced = past ? [] : left;   // v0.9.144 入れる授業が残っていなければ、空いたマスに「＋」を出さない（押せば選ぶ画面は開く）
     const hasSat = Object.keys(cell).some((k) => k.startsWith("5-"));
     const days = hasSat || (!past && store.get("sat", false)) ? 6 : 5;   // v0.9.79 土曜の列は、土曜に授業があるか「土曜を出す」のとき
@@ -1961,7 +1971,7 @@
     clearTimeout(syncTimer);
     syncTimer = setTimeout(async () => {
       if (!srv) return;   // 待っている間に、やめた・消えた
-      const ttOut = !srv.fr ? [] : ttCourses().map((c) => [c, place(c)]).filter(([, p]) => p && p.d >= 0 && p.p >= 1)
+      const ttOut = !srv.fr ? [] : ttCourses().flatMap((c) => slots(c).map((q) => [c, q]))
         .map(([c, p]) => ({ d: p.d, p: p.p, cid: c.id, name: c.name }));
       const dl = notifyOn() ? live().map((e) => ({ id: e.id, title: e.title, due: e.due, course: e.course ? e.course.name : "" })) : [];
       const body = { tt: ttOut, dl };
@@ -1972,7 +1982,7 @@
       if (srv.nt) {
         body.bud = { bn: store.get("buddyName", ""), ps: store.get("persona", "tomo") };
         const pa = (srv.prefs || {}).att;
-        body.ntt = !pa ? [] : ttCourses().map((c) => [c, place(c)]).filter(([c, q]) => q && q.d >= 0 && q.p >= 1 && att[c.id] && att[c.id].url)
+        body.ntt = !pa ? [] : ttCourses().filter((c) => att[c.id] && att[c.id].url).flatMap((c) => slots(c).map((q) => [c, q]))
           .map(([c, q]) => { const t = (periods[q.p - 1] || [])[0] || ""; return { w: (q.d + 1) % 7, s: toMin(t), cid: c.id, name: nick[c.id] || K.shortName(c.name), url: att[c.id].url }; })
           .filter((x) => x.s > 0);
       }
@@ -2409,7 +2419,7 @@
   // 自分の時間割（"曜-限" → 授業）
   function myCells() {
     const m = {};
-    ttCourses().forEach((c) => { const p = place(c); if (p && p.d >= 0 && p.p >= 1) m[p.d + "-" + p.p] = { cid: c.id, name: nick[c.id] || K.shortName(c.name) }; });
+    ttCourses().forEach((c) => slots(c).forEach((q) => { m[q.d + "-" + q.p] = { cid: c.id, name: nick[c.id] || K.shortName(c.name) }; }));
     return m;
   }
 
